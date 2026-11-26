@@ -1,0 +1,53 @@
+name: verify
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install the tools' requirement
+        run: python -m pip install --quiet -r tools/requirements.txt
+      - name: The registry's own files
+        run: python tools/registry.py check
+      - name: Clone formcompiler, formadaptor and formportal for their checks and schemas
+        run: |
+          for repo in formcompiler formadaptor formportal; do
+            git clone --quiet --depth 1 "https://github.com/nodemode-dev/$repo.git" "$RUNNER_TEMP/$repo"
+            echo "$repo at $(git -C "$RUNNER_TEMP/$repo" rev-parse HEAD)"
+          done
+      - name: Check the changed submissions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          python tools/check.py --changed \
+            --formcompiler "$RUNNER_TEMP/formcompiler" \
+            --formadaptor "$RUNNER_TEMP/formadaptor" \
+            --formportal "$RUNNER_TEMP/formportal" | tee "$RUNNER_TEMP/check-report.txt"
+      - name: Report
+        if: always()
+        run: |
+          {
+            echo "## Registry checks"
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/check-report.txt" 2>/dev/null || echo "the check did not run"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
