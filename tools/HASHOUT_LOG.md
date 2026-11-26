@@ -2,6 +2,10 @@
 
 Why the registry's tools, schemas, data files and workflows are the way they are. Newest entry first.
 
+## Shape keeps two registry rules the kit's schema leaves open · 0.2.0 (tools/check.py)
+
+The kit's schema admits a version with a `-beta.N` or `-rc.N` suffix, while the registry approves releases only and its approved list, block list and formcompiler's registry all take x.yy.z; so Shape refuses a suffix as `shape.version` once the schema has passed. The kit's `origin.fork` names the fork in nodemode-dev, and the checker, the hand-off and check 7 all derive that name from `repository` (the fork keeps the original repository's name, the owner's answer of 26 November 2026), so a `fork` that says anything else is refused as `shape.origin` rather than letting the two disagree after approval. Both stop checks 2 to 8, as a schema failure does. Run here: on the FormBlocks throwaway, `0.1.0-rc.1` and a `fork` of `nodemode-dev/other` each failed Shape at their lines, and the file as written passed.
+
 ## The tree keeps the executable bit · 0.2.0 (tools/check.py)
 
 The app is written out blob by blob, and 0.1.0 wrote every file with the default mode, so the kit's clause 2.1 (the launcher is executable) failed on every app once check 3 ran. A blob of mode `100755` at the commit is now written `0755` and every other `0644`, which is what a checkout of the commit gives. Setting the bit runs nothing: the checks still only read the tree. Run here: before the change check 3 failed FormBlocks at 1a8a787 on clause 2.1 although `git ls-tree` gives its launcher mode 100755; after it the clause holds.

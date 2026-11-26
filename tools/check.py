@@ -199,6 +199,11 @@ def check_shape(ctx: Context, out: Outcome) -> None:
     sub = ctx.submission
     if sub["id"] != folder.name:
         out.error("shape.folder", f"the folder is named {folder.name} but the id is {sub['id']}; they must be the same", ctx.sub_file("submission.json"), json_line(ctx.text, "id"))
+    if not registry.version_ok(sub["version"]):
+        out.error("shape.version", f"version {sub['version']!r} is a pre-release; the registry takes a released version, x.yy.z with no suffix", ctx.sub_file("submission.json"), json_line(ctx.text, "version"))
+    fork = registry.fork_repository(sub["repository"])
+    if sub["origin"]["fork"] != fork:
+        out.error("shape.origin", f"origin.fork is {sub['origin']['fork']} but the fork of {sub['repository']} is {fork}, kept under the original repository's name", ctx.sub_file("submission.json"), json_line(ctx.text, "origin", "fork"))
     ctx.valid = not out.errors or all(f.rule == "shape.files" for f in out.errors)
     check_readme(ctx, out)
     check_changelog(ctx, out)
