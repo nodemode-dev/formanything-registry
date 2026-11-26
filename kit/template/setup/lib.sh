@@ -27,7 +27,7 @@ app_python() {
 app_venv() {
   local act="$FORMSTARTER_ROOT/backend/venv/bin/activate"
   [ -f "$act" ] || act="$FORMSTARTER_ROOT/backend/venv/Scripts/activate"
-  [ -f "$act" ] || app_die "engine venv missing, run ./formstarter install"
+  [ -f "$act" ] || app_die "backend venv missing, run ./formstarter install"
   source "$act"
 }
 app_node_ok() {

@@ -11,5 +11,5 @@ pids+=($!)
 setup/boot_frontend &
 pids+=($!)
 trap 'kill "${pids[@]}" 2>/dev/null' EXIT INT TERM
-app_say "window http://localhost:$FORMSTARTER_WINDOW_PORT · engine http://127.0.0.1:$FORMSTARTER_PORT"
+app_say "frontend http://localhost:$FORMSTARTER_WINDOW_PORT · engine http://127.0.0.1:$FORMSTARTER_PORT"
 wait

@@ -3,5 +3,4 @@ set -e
 source "$(dirname "$0")/lib.sh"
 cd "$FORMSTARTER_ROOT/frontend"
 [ -d node_modules ] || app_die "window packages missing, run ./formstarter install"
-export FORMSTARTER_BACKEND_PORT="${FORMSTARTER_BACKEND_PORT:-$FORMSTARTER_PORT}"
 exec npm run dev
