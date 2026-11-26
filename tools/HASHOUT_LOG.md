@@ -2,6 +2,10 @@
 
 Why the registry's tools, schemas, data files and workflows are the way they are. Newest entry first.
 
+## The licence list · 0.1.0 (registry/licences.json)
+
+The eight licences the plan proposes: Apache-2.0, MIT, BSD-2-Clause, BSD-3-Clause, ISC, MPL-2.0, GPL-3.0-only and GPL-3.0-or-later. Another open-source licence is accepted by an owner adding a row here in the same pull request, so the list is data and not code. Each row carries `markers`, phrases that must all appear in the repository's `LICENSE` (compared case-blind with whitespace collapsed), and `absent`, phrases that must not, which is how BSD-2-Clause is told from BSD-3-Clause and the GPL from the AGPL and LGPL. The text of a licence cannot say "only" or "or later", so both GPL-3.0 rows share their markers and the declared id decides. `copyleft` marks the licences after which the review must say the app cannot share code with the Apache-2.0 apps.
+
 ## The submission schema · 0.1.0 (schema/submission.schema.json)
 
 A submission names its format as `format` and `format_version`, the way formadaptor's `ids.json` and FormPortal's `products.json` do, because `version` is taken by the app's own version. The `id` follows FormPortal's catalogue id pattern, since it becomes the catalogue id, the folder name and, for a new app, the formcompiler file name. `kind`, `identifier`, `project_extensions` and `minimum_os` use FormPortal's and formcompiler's own patterns so a submission that passes here cannot be refused there for shape. `version` is the family rule x.yy.z with no zero padding. `origin` holds the original repository and author, so the hand-off can credit them when the app is forked into nodemode-dev (the owner's answer of 26 November 2026); it is usually the same as `repository`, and differs when the submitted repository is itself someone else's fork. `licence` is an SPDX id by pattern only; whether it is accepted is a registry decision kept in `registry/licences.json`, not in the schema.
