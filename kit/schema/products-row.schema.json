@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/nodemode-dev/formanything/blob/main/kit/schema/products-row.schema.json",
+  "title": "Form app products row",
+  "description": "apps/products-row.json in a Form app: the one row the app proposes for FormPortal's list of products. On approval an owner adds it to that list. Form App Contract version 1, clause 11.7.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "name", "kind", "summary", "identifier", "repository", "licence"],
+  "properties": {
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$", "description": "The catalogue id, the same as catalog.id in apps/<app>.json."},
+    "name": {"type": "string", "minLength": 1, "description": "The display name FormPortal shows."},
+    "kind": {"type": "string", "pattern": "^[a-z][a-z-]{1,23}$", "description": "One word for the kind of work, the same as catalog.kind."},
+    "summary": {"type": "string", "minLength": 1, "description": "One sentence: what the app does."},
+    "alt_of": {"type": "string", "maxLength": 60, "description": "The products a person might use instead. The only place in an app's files where another product's name is written, and only as data."},
+    "note": {"type": "string", "maxLength": 80, "description": "A short line FormPortal shows under the name."},
+    "group": {"enum": ["other", "next", "tools"], "description": "The group FormPortal lists the app in; a new app proposes other. FormPortal's list has one more group, kept for the family's own apps."},
+    "status": {"enum": ["available", "in-progress", "in-development"], "description": "Where the app stands; a new app proposes in-development."},
+    "identifier": {"type": "string", "pattern": "^[a-z0-9]+(\\.[a-z0-9-]+)+$", "description": "The bundle identifier, the same as in src-tauri/tauri.conf.json."},
+    "repository": {"type": "string", "pattern": "^https://github\\.com/[^/]+/[^/]+$", "description": "The repository FormPortal links to: https://github.com/nodemode-dev/<repo> for an approved app."},
+    "licence": {"type": "string", "minLength": 1, "description": "The SPDX id of the app's licence."},
+    "project_extensions": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^\\.[a-z0-9]+$"}, "description": "The file extensions of the app's own project files."},
+    "minimum_os": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "macos": {"type": "string"},
+        "windows": {"type": "string"},
+        "linux": {"type": "string"}
+      }
+    }
+  }
+}

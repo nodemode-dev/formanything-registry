@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/nodemode-dev/formanything/blob/main/kit/schema/template.schema.json",
+  "title": "Form app template map",
+  "description": "template/TEMPLATE.json in the kit: the template app's identity, the tokens tools/formapp.py new replaces to make a new app from it, and which files it copies unchanged or leaves out.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "format_version", "template", "tokens", "names", "locks", "verbatim", "never_copied"],
+  "$defs": {
+    "port": {"type": "integer", "minimum": 1024, "maximum": 65535},
+    "paths": {"type": "array", "items": {"type": "string", "minLength": 1, "pattern": "^[^/][^\\\\]*$"}, "uniqueItems": true}
+  },
+  "properties": {
+    "format": {"const": "form-app-template", "description": "The file's format name."},
+    "format_version": {"const": 1, "description": "The version of this file's format."},
+    "template": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "env_prefix", "identifier", "window_port", "preview_port", "engine_port", "version", "kind", "summary", "licence"],
+      "description": "How the template names itself, as every file of it spells it.",
+      "properties": {
+        "id": {"type": "string", "pattern": "^[a-z][a-z0-9]{1,31}$", "description": "The catalogue id, launcher and registry name."},
+        "name": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9]{1,39}$", "description": "The display name."},
+        "env_prefix": {"type": "string", "pattern": "^[A-Z][A-Z0-9]*_$", "description": "The prefix of the app's environment variables: the id in capitals and an underscore."},
+        "identifier": {"type": "string", "pattern": "^[a-z0-9]+(\\.[a-z0-9-]+)+$", "description": "The bundle identifier."},
+        "window_port": {"$ref": "#/$defs/port"},
+        "preview_port": {"$ref": "#/$defs/port", "description": "The window port plus one."},
+        "engine_port": {"$ref": "#/$defs/port"},
+        "version": {"type": "string", "pattern": "^[0-9]\\.(0|[1-9][0-9]?)\\.[0-9]$", "description": "The template app's own version, which a new app starts from."},
+        "kind": {"type": "string", "pattern": "^[a-z][a-z-]{1,23}$", "description": "The catalogue kind."},
+        "summary": {"type": "string", "minLength": 1, "maxLength": 160, "description": "The one-line catalogue summary."},
+        "licence": {"type": "string", "minLength": 1, "description": "The SPDX id of the template's licence."}
+      }
+    },
+    "tokens": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Each spelling new replaces, in this order: earlier tokens win where two could match at one place, so a longer token comes before a shorter one inside it.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["token", "field", "match"],
+        "properties": {
+          "token": {"type": "string", "minLength": 1, "description": "The text as the template spells it."},
+          "field": {"enum": ["id", "name", "env", "identifier", "kind", "summary", "licence", "window_port", "preview_port", "engine_port"], "description": "Which of the new app's values replaces it; env is the new id in capitals."},
+          "match": {"enum": ["text", "number", "keyed"], "description": "text: anywhere; number: not next to another digit; keyed: only as the quoted value of one of keys."},
+          "keys": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1, "description": "For keyed tokens, the JSON or TOML keys whose value it is."},
+          "locks": {"type": "boolean", "description": "True when the token is also replaced in the lock files; every other token leaves them alone."}
+        }
+      }
+    },
+    "names": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true, "description": "The text tokens that are also replaced in file and folder names."},
+    "locks": {"$ref": "#/$defs/paths", "description": "Lock files: only tokens marked locks are replaced in them."},
+    "verbatim": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What is copied byte for byte. Any file that is not UTF-8 text is copied so as well.",
+      "properties": {
+        "folders": {"$ref": "#/$defs/paths"},
+        "files": {"$ref": "#/$defs/paths"},
+        "suffixes": {"type": "array", "items": {"type": "string", "pattern": "^\\.[a-z0-9]+$"}, "uniqueItems": true}
+      }
+    },
+    "never_copied": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What new leaves out of the new app.",
+      "properties": {
+        "folders": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true, "description": "Folder names left out wherever they are."},
+        "paths": {"$ref": "#/$defs/paths", "description": "Paths from the template's root left out with all they hold."},
+        "files": {"type": "array", "items": {"type": "string", "minLength": 1}, "uniqueItems": true, "description": "File names left out wherever they are."},
+        "suffixes": {"type": "array", "items": {"type": "string", "pattern": "^\\.[a-z0-9]+$"}, "uniqueItems": true},
+        "kept": {"$ref": "#/$defs/paths", "description": "Paths copied even though a rule above would leave them out."}
+      }
+    }
+  }
+}

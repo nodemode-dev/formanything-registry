@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/nodemode-dev/formanything/blob/main/kit/schema/contract-report.schema.json",
+  "title": "Form App Contract report",
+  "description": "What python3 -I kit/tools/formapp.py validate <folder> --json prints: one report on one app folder against the Form App Contract. FormAnything's Check pane and formanything-registry's checks read it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "format_version", "contract", "folder", "app", "version", "ok", "counts", "problems", "review"],
+  "$defs": {
+    "clause": {"type": "string", "pattern": "^(?:[1-9]|1[0-2])\\.[1-9][0-9]?$", "description": "The clause number in CONTRACT.md, section and clause."}
+  },
+  "properties": {
+    "format": {"const": "form-app-contract-report"},
+    "format_version": {"const": 1},
+    "contract": {"type": "integer", "minimum": 1, "description": "The contract version the report checks by."},
+    "folder": {"type": "string", "description": "The folder as it was given to the checker."},
+    "app": {"type": ["string", "null"], "description": "The registry name the checker found (clause 1.1), or null when it found none."},
+    "version": {"type": ["string", "null"], "description": "The version in src-tauri/tauri.conf.json, or null when there is none."},
+    "ok": {"type": "boolean", "description": "True when no MUST clause failed. The checker exits 0 exactly when this is true."},
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["checked", "must_failed", "should_failed", "review"],
+      "properties": {
+        "checked": {"type": "integer", "minimum": 0, "description": "How many clauses the tool checked."},
+        "must_failed": {"type": "integer", "minimum": 0, "description": "How many MUST clauses failed."},
+        "should_failed": {"type": "integer", "minimum": 0, "description": "How many SHOULD clauses did not hold."},
+        "review": {"type": "integer", "minimum": 0, "description": "How many clauses are left to an owner at review."}
+      }
+    },
+    "problems": {
+      "type": "array",
+      "description": "Every finding, MUST failures first, each in clause order.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["clause", "level", "rule", "message", "file", "line"],
+        "properties": {
+          "clause": {"$ref": "#/$defs/clause"},
+          "level": {"enum": ["MUST", "SHOULD"]},
+          "rule": {"type": "string", "description": "The clause's rule in a few words."},
+          "message": {"type": "string", "description": "What the checker found, in one sentence."},
+          "file": {"type": ["string", "null"], "description": "The file, relative to the folder, with forward slashes; null when the finding is about the folder as a whole."},
+          "line": {"type": ["integer", "null"], "minimum": 1, "description": "The line in that file, counted from 1, where there is one."}
+        }
+      }
+    },
+    "review": {
+      "type": "array",
+      "description": "The clauses only an owner can check, in clause order.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["clause", "rule"],
+        "properties": {
+          "clause": {"$ref": "#/$defs/clause"},
+          "rule": {"type": "string"}
+        }
+      }
+    }
+  }
+}
