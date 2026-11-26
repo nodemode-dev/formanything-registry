@@ -2,6 +2,10 @@
 
 Why the registry's tools, schemas, data files and workflows are the way they are. Newest entry first.
 
+## The kit's submission schema is the authority · 0.2.0 (schema/submission.schema.json, tools/registry.py)
+
+The kit carries its own `schema/submission.schema.json` (contract section 11), the file FormAnything's Submit step writes `submission.json` by, and it had moved on from this registry's 0.1.0 schema: `origin` now requires the author's GitHub `login` and the `fork` name and drops `author_url`, `minimum_os` requires all three systems, `summary` is at most 160 characters, `contact` is any text of 3 to 200 characters, and `version` admits a `-beta.N` or `-rc.N` suffix. Two schemas for one file would let an app pass one gate and fail the other, so the kit's copy is the authority: `tools/registry.py` loads `kit/schema/submission.schema.json`, and `schema/submission.schema.json` is kept byte for byte the same so the path the documents and 0.1.0 links give still answers, with `tools/check_kit.py` failing when the two differ. A change to the format is made in FormAnything's kit and arrives here with the next copy of the kit. Run here: `python3 tools/registry.py check` loads the kit's schema and reports no problem; `cmp` finds the two files identical.
+
 ## An approved row names its approver · 0.1.0 (tools/registry.py)
 
 `tools/handoff.py` writes `registry/approved-row.json` with `approved_by` empty for the owner to fill in, and the loader only asked that the key exist, so a row pasted unfilled passed the self-check and the record of who approved was lost. `approved_by` must now be a GitHub login and `date` must be `YYYY-MM-DD`. Run here: in a throwaway clone, a row with an empty `approved_by` fails `tools/registry.py check` and passes once a login is written.
