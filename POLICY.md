@@ -19,7 +19,8 @@ file and the line.
    submission's `version` and an identifier equal to its `identifier`, `agents/manifest.json` valid against
    formadaptor's agent manifest schema, a skills folder whose packs have valid `SKILL.md` front matter, `.mcp.json`,
    `NOTICE.md`, `.github/workflows/ci.yml`, `CLAUDE.md`, `apps/<id>.json` and `apps/products-row.json`. In 0.1.0
-   the kit copy is not here yet, and this check reports that it was not run (see the [README](README.md)).
+   the kit copy is not here yet, so this check reports NOT RUN, which fails the run unless `check.py` is given
+   `--allow-missing-kit`; the owners then check the contract by reading (see the [README](README.md)).
 4. **The proposed registry entry.** `apps/<id>.json` from the repository, with `repository` set to
    `nodemode-dev/<repo>`, is accepted by formcompiler's own `scripts/registry.py check`, cloned at run time.
 5. **Dependencies.** A lock file is present for each toolchain the entry names: `package-lock.json` for Node, a

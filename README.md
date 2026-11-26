@@ -96,7 +96,8 @@ against the live contract and no code of theirs is copied here.
 > 13 December 2026 this repository is private, and so are FormAnything and FormBlocks; on that day the three go
 > public together, and FormBlocks is the first submission. The Form App Contract kit that check 3 runs is not yet
 > copied here: it arrives in 0.2.0 as `kit/` with its hash list, the way form.ext-registry keeps its contract kit.
-> Until then check 3 says it was not run, and the owners check the contract by reading the repository.
+> Until then check 3 reports NOT RUN (`tools/check.py --allow-missing-kit` lets the rest of the report pass), and
+> the owners check the contract by reading the repository.
 
 ## Contributing
 
