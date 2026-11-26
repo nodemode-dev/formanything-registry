@@ -30,6 +30,11 @@ builds a release, signs anything or holds a key. Python 3.12 tools and GitHub Ac
 11. No tests until the owner asks in words; until then the planning sidecar holds `TEST_PLAN.md`.
 12. Planning documents (DEV_PLAN, BUILD_NOTES, TEST_PLAN, the root HASHOUT_LOG) live in the planning sidecar zip,
     not in this tree. `dist/` is never committed.
+13. `kit/` is never edited here, not even one byte or a line ending. A change to the contract, its schemas, its
+    tools or the template is made in FormAnything's `kit/` with its `kit.sha256` in the same commit; then every file
+    FormAnything's git lists under `kit/` at that commit is copied here whole with `cp`, the hash list included,
+    `kit/schema/submission.schema.json` is copied to `schema/`, `python3 -I tools/check_kit.py` passes, and each
+    commit names the FormAnything commit. Nothing else changes in those commits.
 
 ## Layout
 

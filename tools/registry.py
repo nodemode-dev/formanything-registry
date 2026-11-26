@@ -7,12 +7,14 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SUBMISSIONS = ROOT / "submissions"
-SCHEMA = ROOT / "schema" / "submission.schema.json"
 LICENCES = ROOT / "registry" / "licences.json"
 BLOCKLIST = ROOT / "registry" / "blocklist.json"
 APPROVED = ROOT / "registry" / "approved.json"
 KIT = ROOT / "kit"
 KIT_VALIDATOR = KIT / "tools" / "formapp.py"
+KIT_REPORT_SCHEMA = KIT / "schema" / "contract-report.schema.json"
+SCHEMA = KIT / "schema" / "submission.schema.json"
+SCHEMA_MIRROR = ROOT / "schema" / "submission.schema.json"
 
 REPO = "nodemode-dev/formanything-registry"
 FORK_OWNER = "nodemode-dev"
@@ -263,9 +265,9 @@ def self_check() -> int:
     try:
         jsonschema.Draft202012Validator.check_schema(load_schema())
     except (OSError, ValueError) as e:
-        problems.append(f"schema/submission.schema.json: {e}")
+        problems.append(f"kit/schema/submission.schema.json: {e}")
     except jsonschema.SchemaError as e:
-        problems.append(f"schema/submission.schema.json: not a valid schema: {e.message}")
+        problems.append(f"kit/schema/submission.schema.json: not a valid schema: {e.message}")
     for loader in (load_licences, load_blocklist, load_approved):
         problems.extend(loader()[1])
     licences, _ = load_licences()

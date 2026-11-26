@@ -55,10 +55,13 @@ It does not say:
 
 ```
 submissions/<id>/                 one proposed app: submission.json, README.md, PROVENANCE.md, CHANGELOG.md
-schema/submission.schema.json     the shape of submission.json
+kit/                              the Form App Contract kit, an unchanged copy of FormAnything's kit/
+kit/kit.sha256                    the SHA-256 of every file of that copy
+schema/submission.schema.json     the shape of submission.json, an exact copy of kit/schema/submission.schema.json
 registry/approved.json            every approved app: id, fork, origin, commit, version, approver, date
 registry/licences.json            the licences a submission may declare
 registry/blocklist.json           ids and versions that are refused
+tools/check_kit.py                fails when the kit copy or the schema copy differs from kit/kit.sha256
 tools/check.py                    the eight checks of POLICY.md, one report
 tools/registry.py                 the helpers the tools share: licence list, block list, name rules
 tools/handoff.py                  the files and pull request texts for an approved app, into dist/handoff/<id>/
@@ -93,15 +96,26 @@ afterwards; it runs nothing it fetched (`--source <checkout>` reads the same com
 run time and passes them in, as above, so the checks are judged against the live contract and no code of theirs is
 copied here. Without `--formcompiler`, checks 4 and 7 report NOT RUN, and a NOT RUN fails the run.
 
+Check 3 runs the kit's own checker, `python3 -I kit/tools/formapp.py validate <folder> --json`, from the copy in
+`kit/`, and every MUST clause it finds broken is a line of the report with the clause, its rule, the file and the
+line. `python3 -I tools/check_kit.py` confirms the copy first; `verify` and `self-check` run it before anything else.
+
+## The kit copy
+
+`kit/` is FormAnything's `kit/` at one commit, copied whole and never edited here, so the checks judge every app by
+a fixed copy that a pull request cannot quietly change. The kit's submission schema is the authority for
+`submission.json`; `schema/submission.schema.json` is the same file, kept so its path still answers. To update the
+kit, change it in FormAnything first, where its `kit.sha256` is written in the same commit; then copy every file
+FormAnything's git lists under `kit/` at that commit, the hash list with them, over this repository's `kit/`, copy
+`kit/schema/submission.schema.json` to `schema/`, run `tools/check_kit.py` and the checks, and name the FormAnything
+commit in the pull request.
+
 ## Status
 
 > [!IMPORTANT]
-> **0.1.0.** The rules, the submission schema, the checker, the hand-off tool and the workflows are in place. Until
-> 13 December 2026 this repository is private, and so are FormAnything and FormBlocks; on that day the three go
-> public together, and FormBlocks is the first submission. The Form App Contract kit that check 3 runs is not yet
-> copied here: it arrives in 0.2.0 as `kit/` with its hash list, the way form.ext-registry keeps its contract kit.
-> Until then check 3 reports NOT RUN (`tools/check.py --allow-missing-kit` lets the rest of the report pass), and
-> the owners check the contract by reading the repository.
+> **0.2.0.** The rules, the submission schema, the checker, the hand-off tool, the workflows and the Form App Contract
+> kit are in place, so all eight checks run. Until 13 December 2026 this repository is private, and so are
+> FormAnything and FormBlocks; on that day the three go public together, and FormBlocks is the first submission.
 
 ## Contributing
 

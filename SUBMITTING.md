@@ -49,17 +49,17 @@ The commit you submit must be pushed to your public repository before you submit
 
    They need Python 3.12, git and a network connection to GitHub, and they read the three family repositories the
    way the `verify` workflow does. Fix every error they print; [POLICY.md](POLICY.md) says what each check wants.
-   In 0.1.0 check 3 reports NOT RUN and fails the run for every submission, because the contract kit is not copied
-   here yet; add `--allow-missing-kit` to see whether everything else passes, and the owners check the contract by
-   reading your repository.
+   Check 3 runs the Form App Contract kit copied in `kit/`; to see its whole report on your own checkout, with the
+   SHOULD clauses and the clauses left to review, run `python3 -I kit/tools/formapp.py validate <your checkout>`.
 5. Commit on a branch, push it to your fork and open a pull request against `main`. Fill in the pull request
    template: what the app does, what it sends over the network, and its licence.
 
 ## `submission.json`
 
-The format is `formanything-submission`, version 1, and its schema is
-[`schema/submission.schema.json`](schema/submission.schema.json). Every field is required; a field the schema does
-not list is refused.
+The format is `formanything-submission`, version 1, and its schema is the Form App Contract kit's
+[`kit/schema/submission.schema.json`](kit/schema/submission.schema.json), which
+[`schema/submission.schema.json`](schema/submission.schema.json) copies exactly. Every field is required; a field
+the schema does not list is refused.
 
 ```json
 {
@@ -77,13 +77,14 @@ not list is refused.
   "alt_of": "",
   "platforms": ["macos-arm64", "macos-x64", "linux-x64", "windows-x64"],
   "project_extensions": [".tide"],
-  "minimum_os": { "macos": "macOS 13" },
+  "minimum_os": { "macos": "macOS 13", "windows": "", "linux": "" },
   "author": "Example Author",
   "contact": "https://github.com/example-author",
   "origin": {
     "repository": "https://github.com/example-author/tidechart",
     "author": "Example Author",
-    "author_url": "https://github.com/example-author"
+    "login": "example-author",
+    "fork": "nodemode-dev/tidechart"
   }
 }
 ```
@@ -94,19 +95,19 @@ not list is refused.
 | `id` | The app's id: lower-case letters, digits and hyphens, starting with a letter, 2 to 32 characters. It is the folder name here, the catalogue id in FormPortal and the name of the app's file in formcompiler's `apps/`. It must not be taken there (check 7). |
 | `name` | The display name, up to 40 characters. No other vendor's product or company name. |
 | `kind` | The catalogue kind FormPortal groups apps by, for example `cad` or `bricks`: lower-case letters and hyphens, 2 to 24 characters. |
-| `summary` | One sentence saying what the app does, up to 200 characters. FormPortal shows it. |
+| `summary` | One sentence saying what the app does, up to 160 characters. FormPortal shows it. |
 | `licence` | The SPDX id of the app's licence, for example `Apache-2.0`. It must be on [`registry/licences.json`](registry/licences.json) and match the `LICENSE` at the repository's root (check 2). |
 | `repository` | The public GitHub repository the commit is in, as `https://github.com/<owner>/<repo>`. |
 | `commit` | The full 40-character commit the submission is reviewed at. The checks, the review and the first build all use this commit and no other. |
-| `version` | The app's version at that commit, by the family rule x.yy.z (x 0 to 9, yy 0 to 99, z 0 to 9, no zero padding). It equals the version in `src-tauri/tauri.conf.json`. |
+| `version` | The app's version at that commit, by the family rule x.yy.z (x 0 to 9, yy 0 to 99, z 0 to 9, no zero padding). It equals the version in `src-tauri/tauri.conf.json`. The kit's schema allows a `-beta.N` or `-rc.N` suffix, but the registry takes released versions only (check 1). |
 | `identifier` | The bundle identifier in `src-tauri/tauri.conf.json`, in reverse domain form, for example `io.example.tidechart`. |
 | `alt_of` | What the app is offered instead of, as FormPortal shows it, up to 60 characters; empty when nothing. This is the one field that may name other products. |
 | `platforms` | The desktop targets, by formcompiler's platform names: `macos-arm64`, `macos-x64`, `macos-universal`, `linux-x64`, `linux-arm64`, `windows-x64`, `windows-x86`, `windows-arm64`. |
 | `project_extensions` | The file extensions of the app's own project files, each with its leading dot, for example `[".tide"]`; empty when it has none. |
-| `minimum_os` | The oldest system the app runs on, per system, with any of `macos`, `windows` and `linux`, for example `{"macos": "macOS 13"}`. Leave a system out when there is nothing to say. |
-| `author` | The person or organisation submitting the app, up to 100 characters. |
-| `contact` | An email address or a URL where the owners reach you during the review. |
-| `origin` | The original repository and its author, who are credited by name when the app is forked into nodemode-dev: `repository` (as above), `author`, and optionally `author_url`. Usually the same as `repository` and `author`; it differs when the submitted repository is itself a fork of someone else's work. |
+| `minimum_os` | The oldest system the app runs on, with all three of `macos`, `windows` and `linux`, for example `{"macos": "macOS 13", "windows": "", "linux": ""}`. Leave a value empty when there is nothing to say. |
+| `author` | The person or organisation who made the app, as they want to be credited, up to 100 characters. |
+| `contact` | An email address or a URL where the owners reach you during the review, 3 to 200 characters. |
+| `origin` | The original repository and its author, who are credited by name when the app is forked into nodemode-dev: `repository` (as above), `author`, `login` (the author's GitHub login, added as a maintainer of the fork) and `fork` (`nodemode-dev/<repo>`, with the submitted repository's name). Usually `repository` is the same as above; it differs when the submitted repository is itself a fork of someone else's work. |
 
 The fields are the ones FormPortal's catalogue row and formcompiler's entry need, so `tools/handoff.py` can write
 both from this file and the app's own `apps/<id>.json` after approval.
@@ -144,8 +145,8 @@ changed since the last one. Later versions add an entry above it.
 
 - The `verify` workflow runs `tools/check.py --changed` and puts the report in the job summary. A red check is fixed
   in your app's repository: push the fix, put the new commit (and the new version, if it changed) into
-  `submission.json` on your branch, and the checks run again. In 0.1.0 check 3 is NOT RUN and keeps `verify` red
-  for every submission; that one is not yours to fix, and the owners read the contract instead.
+  `submission.json` on your branch, and the checks run again. A red check 3 names the contract clause, its rule,
+  the file and the line; a red step before the checks, the kit copy's own check, is not yours to fix.
 - `@nodemode-ai` or `@gbarnai` reads the submission, the repository at the pinned commit and the clean-room
   statement, following [docs/REVIEWING.md](docs/REVIEWING.md), and asks for changes in the pull request where
   something does not meet [POLICY.md](POLICY.md).

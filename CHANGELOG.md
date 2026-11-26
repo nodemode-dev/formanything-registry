@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.2.0 · 2026-11-26
+
+The Form App Contract kit is in, so all eight checks run. The repository is still private until 13 December 2026 and holds no submission yet.
+
+- `kit/`: FormAnything's Form App Contract kit copied unchanged from its 0.2.0 kit (first taken at commit b8ce07e, then again at 46462da when the kit was final), 246 files and `kit.sha256`: the contract, its four schemas, `formapp.py`, `kit_hashes.py` and the app template. It is never edited here; it is changed in FormAnything and copied again whole.
+- `tools/check_kit.py` fails, naming the file, when the kit copy differs from `kit/kit.sha256` or `schema/submission.schema.json` is not the kit's. It runs the kit's own hash tool, which reads CR LF as LF in `.bat`, `.cmd` and `.ps1` files, so a checkout that writes the template's batch files with CR LF still matches. `verify` and `self-check` run it first.
+- Check 3 runs `kit/tools/formapp.py validate <folder> --json` and reads the report the kit's report schema describes: each broken MUST clause is a line with the clause, its rule, the file and the line; SHOULD clauses are notes and the clauses left to people are listed for the owners. `--allow-missing-kit` only matters in a copy of the tools without `kit/`.
+- The kit's `schema/submission.schema.json` is the authority for `submission.json`, and `schema/submission.schema.json` is its exact copy: `origin` now carries the author's `login` and the `fork` name in place of `author_url`, `minimum_os` names all three systems and `summary` is at most 160 characters. Shape keeps two registry rules on top: a released version with no suffix, and a fork named after the submitted repository. The hand-off credits the author by login.
+- The app's tree is written out with its executable bits, so the contract's launcher clause can hold.
+- The documents say check 3 runs and how the kit copy is updated; `NOTICE.md` lists the kit, the template's fonts (OFL-1.1) and the family's dock module; `CLAUDE.md` forbids editing `kit/`.
+- Run for this version: `python3 -I kit/tools/kit_hashes.py --check` and `tools/check_kit.py` here (246 files match), `check_kit.py` and the kit's `kit_hashes.py --check` in a fresh clone, the eight checks on a throwaway FormBlocks submission read with `--source` and formcompiler, formadaptor and formportal checkouts while FormBlocks 0.2.0 was still being built (checks 1, 2, 3, 4, 6, 7 and 8 pass; check 5 failed first because FormBlocks' `NOTICE.md` named none of its dependencies, and at the last run only for a missing `tauri-build` row), check 3 on a copy with `.mcp.json` removed (fails at clause 6.1), and `tools/handoff.py`, whose entry formcompiler's `scripts/registry.py check` accepted in a copy of formcompiler under `/tmp`.
+- Not run for this version: the three workflows on GitHub, and a fetch of FormBlocks from GitHub, which is private until 13 December.
+
 ## v0.1.0 · 2026-11-26
 
 The first version: the rules, the submission format, the checker and the workflows. The repository is private until 13 December 2026 and holds no submission yet.

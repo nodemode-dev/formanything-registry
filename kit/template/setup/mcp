@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -e
+source "$(dirname "$0")/lib.sh"
+app_venv
+cd "$FORMSTARTER_ROOT/backend"
+exec python formstarter_engine.py mcp "$@"

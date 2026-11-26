@@ -6,15 +6,13 @@ rule, the file and the line.
 
 ## 1. The checks
 
-- [ ] `verify` is green on the latest push, and the report in its job summary shows all eight checks. In 0.1.0
-      `verify` is red for every submission because check 3 is NOT RUN: confirm that it is the only check not
-      PASS in the report.
-- [ ] In 0.1.0 check 3 is not run: open the repository at the pinned commit and confirm by reading that the
-      launcher and its `.bat` twin, `src-tauri/tauri.conf.json`, `agents/manifest.json`, the skills folder,
-      `.mcp.json`, `NOTICE.md`, `.github/workflows/ci.yml`, `CLAUDE.md`, `apps/<id>.json` and
-      `apps/products-row.json` are there.
+- [ ] `verify` is green on the latest push: its first step, the kit copy's check, passed, and the report in its job
+      summary shows all eight checks PASS.
+- [ ] Check 3's notes are read: each SHOULD clause that does not hold is understood, and every clause listed "for
+      the owners' review" is judged against `kit/CONTRACT.md` at the pinned commit. Ask for the ones that fail.
 - [ ] Anything check 5 reported for the owners (a dependency licence) is understood and acceptable.
-- [ ] The pull request changes only this one folder, and `commit` is the commit the author wants built.
+- [ ] The pull request changes only this one folder, and `commit` is the commit the author wants built. A pull
+      request that also changes `kit/` is refused: the kit is changed in FormAnything and copied here whole.
 
 ## 2. Where it came from
 

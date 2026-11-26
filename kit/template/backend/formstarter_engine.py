@@ -1,0 +1,160 @@
+import json
+import os
+import sys
+
+PORT_NAME = "engine.port"
+
+
+def resource_dir() -> str:
+    return getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
+
+
+def selfcheck() -> int:
+    info = {"python": sys.version.split()[0]}
+    for name in ("fastapi", "uvicorn", "pydantic", "winpty" if os.name == "nt" else "ptyprocess"):
+        try:
+            module = __import__(name)
+            info[name] = getattr(module, "__version__", "ok")
+        except Exception as exc:
+            info[name] = f"missing: {exc}"
+    from app import __version__
+
+    info["formstarter"] = __version__
+    info["dist_bundled"] = os.path.isdir(os.path.join(resource_dir(), "frontend_dist"))
+    try:
+        import importlib
+
+        import app.main
+        from app.automation import mcp
+        from app.cmd import registry
+
+        for path, _prefix in app.main.ROUTERS:
+            importlib.import_module(path)
+        info["app"] = "ok"
+        info["routers"] = len(app.main.ROUTERS)
+        info["commands"] = len(registry.catalogue())
+        info["tools"] = len(mcp.tool_list())
+    except Exception as exc:
+        info["app"] = f"failed: {exc!r}"
+        print(json.dumps(info))
+        return 1
+    print(json.dumps(info))
+    missing = [k for k, v in info.items() if isinstance(v, str) and v.startswith("missing")]
+    return 1 if missing else 0
+
+
+def watch_parent() -> None:
+    if os.name != "posix":
+        return
+    shell = os.environ.get("FORMSTARTER_SHELL_PID", "")
+    watched = int(shell) if shell.isdigit() and int(shell) > 0 else 0
+    parent = os.getppid()
+    if not watched and parent <= 1:
+        return
+    import shutil
+    import threading
+    import time
+
+    def alive(pid: int) -> bool:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            return True
+        return True
+
+    def run() -> None:
+        if watched:
+            while alive(watched):
+                time.sleep(2)
+        else:
+            while os.getppid() == parent:
+                time.sleep(2)
+        unpacked = getattr(sys, "_MEIPASS", "")
+        if os.path.basename(unpacked).startswith("_MEI"):
+            shutil.rmtree(unpacked, ignore_errors=True)
+        os._exit(0)
+
+    threading.Thread(target=run, name="formstarter-parent-watch", daemon=True).start()
+
+
+def run_cli(argv: list[str]) -> int:
+    from app.automation import cli
+
+    return cli.main(argv)
+
+
+def announce_port(server, data) -> None:
+    import threading
+    import time
+
+    def run() -> None:
+        for _ in range(600):
+            if server.started and server.servers:
+                break
+            time.sleep(0.1)
+        else:
+            return
+        try:
+            port = server.servers[0].sockets[0].getsockname()[1]
+            (data / PORT_NAME).write_text(json.dumps({"pid": os.getpid(), "port": port}), encoding="utf-8")
+        except (OSError, IndexError):
+            return
+
+    threading.Thread(target=run, name="formstarter-port-file", daemon=True).start()
+
+
+def main() -> int:
+    if len(sys.argv) > 1 and not sys.argv[1].startswith("-"):
+        return run_cli(sys.argv[1:])
+    if len(sys.argv) > 1 and sys.argv[1] in ("--help", "-h", "--version"):
+        return run_cli(sys.argv[1:])
+    if "--selfcheck" in sys.argv:
+        return selfcheck()
+    from app.core import runtime
+
+    runtime.apply_switches(sys.argv[1:])
+    from app.core import config
+
+    data = config.data_dir()
+    try:
+        runtime.claim(data)
+    except runtime.AlreadyRunning as err:
+        print(err, file=sys.stderr)
+        return 2
+    watch_parent()
+    bundled = os.path.join(resource_dir(), "frontend_dist")
+    if os.path.isdir(bundled):
+        os.environ.setdefault("FORMSTARTER_DIST", bundled)
+    os.environ.setdefault("FORMSTARTER_DESKTOP", "1")
+    import uvicorn
+
+    from app.core import guard
+    from app.main import app as fastapi_app
+
+    if guard.stdout_mode():
+        print(guard.KEY_LINE + guard.TOKEN, flush=True)
+    port = int(os.environ.get("FORMSTARTER_PORT", "0") or 0)
+    host = os.environ.get("FORMSTARTER_HOST", "127.0.0.1")
+    if host.strip().lower() not in guard.LOOPBACK:
+        print("[formstarter] warning: FORMSTARTER_HOST=%s makes the engine listen beyond this computer; it answers only requests whose Host is 127.0.0.1 or localhost" % host, file=sys.stderr, flush=True)
+    server = uvicorn.Server(uvicorn.Config(fastapi_app, host=host, port=port, log_level="info"))
+    announce_port(server, data)
+    try:
+        server.run()
+    finally:
+        try:
+            if json.loads((data / PORT_NAME).read_text(encoding="utf-8")).get("pid") == os.getpid():
+                (data / PORT_NAME).unlink()
+        except (OSError, ValueError, AttributeError):
+            pass
+        runtime.release(data)
+    return 0 if server.started else 3
+
+
+if __name__ == "__main__":
+    import multiprocessing
+
+    multiprocessing.freeze_support()
+    sys.exit(main())

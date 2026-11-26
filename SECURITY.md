@@ -37,6 +37,11 @@ build without an owner seeing it.
   launcher, no package manager, no build script. The `verify` workflow runs on `pull_request` with a read-only
   token and no secrets, so a pull request from a fork gets nothing worth taking. `pull_request_target` is never
   used here.
+- **The contract is judged by a fixed copy of the kit.** Check 3 runs the Form App Contract kit's checker from this
+  repository's `kit/`, an unchanged copy of FormAnything's kit with the SHA-256 of every file in `kit/kit.sha256`,
+  never a checker from the submission. `tools/check_kit.py` runs first in `verify` and `self-check` and fails when
+  any file of the copy differs from that list, so a pull request cannot loosen the contract quietly. The kit is
+  changed only in FormAnything and copied here whole; a way to change `kit/` past that check is a vulnerability.
 - **A candidate build is started only by an owner.** The `candidate` workflow runs only when an owner starts it by
   hand for one submission, behind an environment that needs an owner's approval, and only in
   `nodemode-dev/formanything-registry`. It builds the pinned commit unsigned, with no secrets and a read-only token,

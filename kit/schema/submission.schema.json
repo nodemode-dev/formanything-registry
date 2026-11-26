@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/nodemode-dev/formanything/blob/main/kit/schema/submission.schema.json",
+  "title": "Form app submission",
+  "description": "submission.json in submissions/<id>/ of formanything-registry: the app a person proposes for the Form family, pinned to one commit of its public repository. Form App Contract version 1, section 11.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "format_version", "id", "name", "kind", "summary", "licence", "repository", "commit", "version", "identifier", "alt_of", "platforms", "project_extensions", "minimum_os", "author", "contact", "origin"],
+  "$defs": {
+    "github_repository": {"type": "string", "pattern": "^https://github\\.com/[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}$"},
+    "github_login": {"type": "string", "pattern": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$"}
+  },
+  "properties": {
+    "format": {"const": "formanything-submission"},
+    "format_version": {"const": 1, "description": "The version of this file's format."},
+    "id": {"type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$", "description": "The app's registry name, launcher name and catalogue id. The submission folder is named by it."},
+    "name": {"type": "string", "minLength": 1, "maxLength": 40, "description": "The display name."},
+    "kind": {"type": "string", "pattern": "^[a-z][a-z-]{1,23}$", "description": "The catalogue kind, one word for the kind of work."},
+    "summary": {"type": "string", "minLength": 1, "maxLength": 160, "description": "One sentence: what the app does."},
+    "licence": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9.+-]{1,40}$", "description": "The SPDX id of the licence in LICENSE at the repository's root. It must be on the registry's licence list."},
+    "repository": {"$ref": "#/$defs/github_repository", "description": "The public repository the app is submitted from."},
+    "commit": {"type": "string", "pattern": "^[0-9a-f]{40}$", "description": "The full commit every check and the review read."},
+    "version": {"type": "string", "pattern": "^[0-9]\\.(?:0|[1-9][0-9]?)\\.[0-9](?:-(?:beta|rc)\\.[0-9]+)?$", "description": "The version at that commit, as src-tauri/tauri.conf.json gives it, x.yy.z."},
+    "identifier": {"type": "string", "pattern": "^[a-z0-9]+(\\.[a-z0-9-]+)+$", "description": "The bundle identifier in src-tauri/tauri.conf.json."},
+    "alt_of": {"type": "string", "maxLength": 60, "description": "The products a person might use instead, for FormPortal's row; empty when there is none."},
+    "platforms": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"enum": ["macos-arm64", "macos-x64", "macos-universal", "linux-x64", "linux-arm64", "windows-x64", "windows-x86", "windows-arm64"]}
+    },
+    "project_extensions": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^\\.[a-z0-9]+$"}},
+    "minimum_os": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["macos", "windows", "linux"],
+      "properties": {
+        "macos": {"type": "string"},
+        "windows": {"type": "string"},
+        "linux": {"type": "string"}
+      }
+    },
+    "author": {"type": "string", "minLength": 1, "maxLength": 100, "description": "The person or organisation who made the app, as they want to be credited."},
+    "contact": {"type": "string", "minLength": 3, "maxLength": 200, "description": "An email address or a public URL where the owners can reach the author."},
+    "origin": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["repository", "author", "login", "fork"],
+      "description": "The credit the fork keeps when the app is approved: the family forks the original repository into nodemode-dev, builds the fork, credits the original repository and its author in the fork's README.md and NOTICE.md, in the registry's approved list and in FormPortal's row, and adds the author as a maintainer of the fork only.",
+      "properties": {
+        "repository": {"$ref": "#/$defs/github_repository", "description": "The original repository to credit; the same as repository."},
+        "author": {"type": "string", "minLength": 1, "maxLength": 100, "description": "The author's name as the credit shows it."},
+        "login": {"$ref": "#/$defs/github_login", "description": "The author's GitHub login, added as a maintainer of the fork."},
+        "fork": {"type": "string", "pattern": "^nodemode-dev/[A-Za-z0-9._-]+$", "description": "The fork's name in nodemode-dev, which is the repository of apps/<id>.json."}
+      }
+    }
+  }
+}

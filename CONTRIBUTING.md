@@ -16,7 +16,7 @@ rarely and carefully.
 | Withdraw your app | Close your pull request, or after approval open an issue here that says why. |
 | Propose a licence for the list | Add it to `registry/licences.json` in the pull request of the app that needs it, with a reason ([POLICY.md](POLICY.md), "Licences"). |
 | Improve the registry itself: the checks, the hand-off, the schema, the workflows, the documents | A pull request as described under [Changing the registry itself](#changing-the-registry-itself). |
-| Change the Form App Contract: the launcher, the files an app must have | **Not here.** The contract is FormAnything's `kit/`, and from 0.2.0 this repository keeps an unchanged copy of it. Open an issue on FormAnything; once the kit changes, the maintainers copy the whole kit here again. |
+| Change the Form App Contract: the launcher, the files an app must have, the submission format | **Not here.** The contract is FormAnything's `kit/`, and this repository keeps an unchanged copy of it in `kit/` with its `kit.sha256`. Open an issue or pull request on FormAnything; once the kit changes there, a maintainer copies every file of the kit at that commit here again, hash list included, and names the FormAnything commit in the pull request. A pull request that edits `kit/` here is refused by `tools/check_kit.py`. |
 
 ## Submitting an app
 
@@ -46,6 +46,7 @@ Set up with Python 3.12 and git:
 ```sh
 pip install -r tools/requirements.txt
 for r in formcompiler formadaptor formportal; do git clone --depth 1 "https://github.com/nodemode-dev/$r.git" "../$r"; done
+python3 -I tools/check_kit.py      # the kit copy matches kit/kit.sha256 and schema/ copies the kit's schema
 python3 tools/registry.py check     # the schema and the three registry files are well formed
 python3 tools/check.py --formcompiler ../formcompiler --formadaptor ../formadaptor --formportal ../formportal --all
 ```
@@ -55,9 +56,10 @@ The last line is what the `self-check` workflow runs: every submission must stil
 | Path | What is there |
 | --- | --- |
 | `submissions/<id>/` | one proposed or approved app each |
-| `schema/submission.schema.json` | the shape of `submission.json` |
+| `kit/` | the Form App Contract kit, FormAnything's `kit/` copied unchanged with its `kit.sha256`; never edited here |
+| `schema/submission.schema.json` | the shape of `submission.json`, an exact copy of `kit/schema/submission.schema.json` |
 | `registry/` | `approved.json`, `licences.json`, `blocklist.json` |
-| `tools/` | `check.py` (the eight checks), `registry.py` (shared helpers and the self-check), `handoff.py` (the files for an approved app); why they are the way they are is in `tools/HASHOUT_LOG.md` |
+| `tools/` | `check.py` (the eight checks), `check_kit.py` (the kit copy's check), `registry.py` (shared helpers and the self-check), `handoff.py` (the files for an approved app); why they are the way they are is in `tools/HASHOUT_LOG.md` |
 | `.github/workflows/` | `verify` (the checks on a pull request), `candidate` (an owner-started unsigned build), `self-check` (on every push) |
 | `docs/REVIEWING.md` | the owners' checklist |
 

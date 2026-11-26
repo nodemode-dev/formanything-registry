@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+set -e
+cd "$(dirname "$0")"
+version() { sed -n "s/^export const VERSION = '\(.*\)';$/\1/p" frontend/src/version.ts 2>/dev/null; }
+usage() {
+  printf 'FormStarter %s · the smallest Form app\n' "$(version)"
+  cat << 'EOF'
+
+usage: ./formstarter [command] [options]
+
+  (none) | boot | dev   boot the engine (8280) and the window (6280) together
+  install [--lite]      install the engine venv and the window's packages (--lite is accepted and installs the same)
+  install-desktop       install PyInstaller and check the Rust and Tauri toolchain
+  backend               boot the engine only
+  frontend              boot the window only
+  build                 production build of the frontend into frontend/dist
+  serve                 serve the built window from the engine on 127.0.0.1:8280
+  freeze                freeze the engine (PyInstaller onedir) into src-tauri/engine
+  desktop dev|build     run or bundle the desktop app; build passes --config <file> on to the bundler
+  doctor                check the toolchain, installs and ports
+  mcp                   the engine's MCP server over stdio
+  cli [command] [args]  run a catalogue command from the command line
+  agents sync|check|install [--dry-run]
+                        mirror skills into .claude/skills and .agents/skills and write agents/manifest.json;
+                        check the kit; register FormStarter with Claude Code, Codex, Cursor and Antigravity
+  clean [--all]         remove build output (--all also the engine venv and node_modules)
+  version               the version and build (also --version)
+  help                  this text
+EOF
+}
+cmd="${1:-boot}"
+[ $# -gt 0 ] && shift
+case "$cmd" in
+  boot|dev) exec setup/boot_all "$@" ;;
+  install) exec setup/install_all "$@" ;;
+  install-desktop) exec setup/install_desktop "$@" ;;
+  backend) exec setup/boot_backend "$@" ;;
+  frontend) exec setup/boot_frontend "$@" ;;
+  build) exec setup/build_frontend "$@" ;;
+  serve) exec setup/serve "$@" ;;
+  freeze) exec setup/freeze_backend "$@" ;;
+  desktop)
+    sub="${1:-dev}"
+    [ $# -gt 0 ] && shift
+    case "$sub" in
+      dev) exec setup/desktop_dev "$@" ;;
+      build) exec setup/desktop_build "$@" ;;
+      *) usage; exit 2 ;;
+    esac ;;
+  doctor) exec setup/doctor "$@" ;;
+  mcp) exec setup/mcp "$@" ;;
+  cli) exec setup/cli "$@" ;;
+  agents) exec setup/agents "$@" ;;
+  clean) exec setup/clean "$@" ;;
+  version|--version|-V)
+    printf 'FormStarter %s' "$(version)"
+    commit="$(git rev-parse --short HEAD 2>/dev/null || true)"
+    [ -n "$commit" ] && printf ' (%s)' "$commit"
+    printf '\n' ;;
+  help|-h|--help) usage ;;
+  *) printf '[formstarter] unknown command: %s\n\n' "$cmd"; usage; exit 2 ;;
+esac

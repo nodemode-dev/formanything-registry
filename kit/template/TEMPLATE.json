@@ -1,0 +1,43 @@
+{
+  "format": "form-app-template",
+  "format_version": 1,
+  "template": {
+    "id": "formstarter",
+    "name": "FormStarter",
+    "env_prefix": "FORMSTARTER_",
+    "identifier": "ai.nodemode.formstarter",
+    "window_port": 6280,
+    "preview_port": 6281,
+    "engine_port": 8280,
+    "version": "0.1.0",
+    "kind": "starter",
+    "summary": "The smallest real Form app: an engine, a window and a list of notes, ready to become a new app.",
+    "licence": "Apache-2.0"
+  },
+  "tokens": [
+    {"token": "ai.nodemode.formstarter", "field": "identifier", "match": "text"},
+    {"token": "The smallest real Form app: an engine, a window and a list of notes, ready to become a new app.", "field": "summary", "match": "text"},
+    {"token": "FORMSTARTER", "field": "env", "match": "text"},
+    {"token": "FormStarter", "field": "name", "match": "text"},
+    {"token": "formstarter", "field": "id", "match": "text", "locks": true},
+    {"token": "6281", "field": "preview_port", "match": "number"},
+    {"token": "6280", "field": "window_port", "match": "number"},
+    {"token": "8280", "field": "engine_port", "match": "number"},
+    {"token": "starter", "field": "kind", "match": "keyed", "keys": ["kind"]},
+    {"token": "Apache-2.0", "field": "licence", "match": "keyed", "keys": ["license", "licence"]}
+  ],
+  "names": ["formstarter", "FormStarter"],
+  "locks": ["frontend/package-lock.json", "src-tauri/Cargo.lock"],
+  "verbatim": {
+    "folders": ["frontend/src/dock", "frontend/public/fonts"],
+    "files": ["LICENSE"],
+    "suffixes": [".png", ".ico", ".icns", ".jpg", ".jpeg", ".gif", ".webp", ".woff", ".woff2", ".ttf", ".otf", ".eot", ".pdf", ".wasm"]
+  },
+  "never_copied": {
+    "folders": ["node_modules", "venv", ".venv", "dist", "target", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".vite", ".git", "dist-engine"],
+    "paths": ["TEMPLATE.json", "backend/build", "src-tauri/gen", "src-tauri/engine", "src-tauri/binaries"],
+    "files": [".DS_Store", ".env"],
+    "suffixes": [".pyc", ".pyo", ".log"],
+    "kept": []
+  }
+}

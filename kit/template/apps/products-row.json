@@ -1,0 +1,15 @@
+{
+  "id": "formstarter",
+  "name": "FormStarter",
+  "group": "other",
+  "status": "in-development",
+  "kind": "starter",
+  "summary": "The smallest real Form app: an engine, a window and a list of notes, ready to become a new app.",
+  "identifier": "ai.nodemode.formstarter",
+  "repository": "https://github.com/nodemode-dev/formstarter",
+  "licence": "Apache-2.0",
+  "project_extensions": [],
+  "minimum_os": {
+    "macos": "macOS 14"
+  }
+}

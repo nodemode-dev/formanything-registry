@@ -14,8 +14,8 @@
 
 **Licence**, and why you chose it:
 
-- [ ] `tools/check.py` with the three family checkouts passes on my machine (SUBMITTING.md, step 4; in 0.1.0 with
-      `--allow-missing-kit`), or I used FormAnything's Submit step.
+- [ ] `tools/check.py` with the three family checkouts passes on my machine, all eight checks (SUBMITTING.md,
+      step 4), or I used FormAnything's Submit step.
 - [ ] `PROVENANCE.md` names the public sources the behaviour came from, and no other product's code, binary, text,
       artwork or data was used.
 - [ ] This pull request changes only my app's folder.
@@ -24,5 +24,7 @@
 
 ## For a change to the registry
 
-What changes and why, and what you ran to check it (`python3 tools/registry.py check`, and `python3 tools/check.py --all` with the three family checkouts as
+What changes and why, and what you ran to check it (`python3 -I tools/check_kit.py`, `python3 tools/registry.py check`, and `python3 tools/check.py --all` with the three family checkouts as
 [CONTRIBUTING.md](https://github.com/nodemode-dev/formanything-registry/blob/main/CONTRIBUTING.md) shows).
+
+A new copy of the kit names the FormAnything commit it was copied from and changes nothing else in the same pull request.
