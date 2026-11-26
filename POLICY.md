@@ -35,3 +35,22 @@ file and the line.
 
 The checks never install, build or run anything from the submission or its repository. They read files. That is
 what makes them safe to run on anyone's pull request, with a read-only token and no secrets.
+
+## Standards the owners review
+
+- **The clean-room statement is believable.** `PROVENANCE.md` names the public sources the app's behaviour was
+  specified from, and says that no other product's code, binary, text, artwork or data was used. The app and its
+  history agree with it. An app that copies another product, in code or in look, is declined.
+- **It does what it says.** The README, the summary and the behaviour match. No hidden features.
+- **It respects the person.** No tracking, no telemetry, no advertising, no collecting data the app's job does not
+  need. Anything it sends over the network is named in the submission's README, with where it goes and when, and
+  anything it fetches on first run is fetched only with the person's consent.
+- **It is safe to leave installed.** No crypto mining, no background work after the person closes it, no updater of
+  its own: updates come through formcompiler's signed releases like every Form app.
+- **It is lawful and kind.** No malware, no content or code the author has no right to distribute, nothing hateful
+  or sexual, no impersonation of another app, author or company.
+- **It looks like it belongs.** It follows the family's interface rules: dark by default and themeable, colours and
+  spacing from tokens, inline icons, no layout flash when it starts, plain words in its interface.
+- **It keeps the family's agent surface.** Its skills, its MCP server (when it has one) and its agent manifest
+  describe what the app really does, so formadaptor can describe it to agents.
+- **Its licence fits** (below).
