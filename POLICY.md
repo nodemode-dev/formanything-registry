@@ -10,19 +10,24 @@ it starts only when an owner starts one. `tools/check.py` checks every rule it c
 Each changed `submissions/<id>/` must pass all eight. The report names each check, and for a failure the rule, the
 file and the line.
 
-1. **Shape.** `submission.json` follows `schema/submission.schema.json`. The folder name is its `id`. The four files
-   `submission.json`, `README.md`, `PROVENANCE.md` and `CHANGELOG.md` exist.
+1. **Shape.** `submission.json` follows the kit's `kit/schema/submission.schema.json` (`schema/submission.schema.json`
+   is the same file). Its `version` is a release, x.yy.z with no suffix, and `origin.fork` is `nodemode-dev/<repo>`
+   with the submitted repository's name. The folder name is its `id`. The four files `submission.json`,
+   `README.md`, `PROVENANCE.md` and `CHANGELOG.md` exist.
 2. **Repository.** The repository is a public GitHub repository and the commit exists in it; a repository already
    in nodemode-dev may still be private, which the report notes, until its release. A `LICENSE` is at its root and
    matches the declared SPDX id, and that id is on `registry/licences.json`. A commit of more than 100000 files or
    1 GiB of content is not read and fails this check.
-3. **The Form App Contract.** The kit's checker passes on the repository at that commit: the launcher and its `.bat`
-   twin, the launcher commands the contract names, `src-tauri/tauri.conf.json` with an x.yy.z version equal to the
-   submission's `version` and an identifier equal to its `identifier`, `agents/manifest.json` valid against
-   formadaptor's agent manifest schema, a skills folder whose packs have valid `SKILL.md` front matter, `.mcp.json`,
-   `NOTICE.md`, `.github/workflows/ci.yml`, `CLAUDE.md`, `apps/<id>.json` and `apps/products-row.json`. In 0.1.0
-   the kit copy is not here yet, so this check reports NOT RUN, which fails the run unless `check.py` is given
-   `--allow-missing-kit`; the owners then check the contract by reading (see the [README](README.md)).
+3. **The Form App Contract.** The kit's checker, `kit/tools/formapp.py validate <folder> --json` run from this
+   repository's copy of the kit, finds no broken MUST clause of `kit/CONTRACT.md` in the repository at that commit:
+   among them the launcher and its `.bat` twin, the launcher commands the contract names,
+   `src-tauri/tauri.conf.json` with an x.yy.z version and the identifier, `agents/manifest.json`, the skill packs,
+   `.mcp.json`, `NOTICE.md`, `.github/workflows/ci.yml`, `CLAUDE.md`, `apps/<id>.json` and
+   `apps/products-row.json`. Each broken MUST clause is a line of the report with the clause, its rule, the file and
+   the line. SHOULD clauses that do not hold are notes, and the clauses the kit leaves to people are listed for the
+   owners' review. `agents/manifest.json` must also be valid against formadaptor's agent manifest schema. The
+   contract changes only in FormAnything; its kit then reaches this repository as a whole new copy with its hash
+   list, never by an edit here (see the [README](README.md)).
 4. **The proposed registry entry.** `apps/<id>.json` from the repository, with `repository` set to
    `nodemode-dev/<repo>`, is accepted by formcompiler's own `scripts/registry.py check`, cloned at run time. The
    entry and `apps/products-row.json` agree with `submission.json` on the id, kind, identifier and licence (the
