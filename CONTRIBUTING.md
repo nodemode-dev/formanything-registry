@@ -35,3 +35,73 @@ get in and stay in. Some things the maintainers ask of every submission, beyond 
 
 A submission that fails a check stays open while you fix it. A submission that breaks the policy is closed with the
 rule it breaks, and a declined app is not resubmitted under another id.
+
+## Changing the registry itself
+
+The registry's tools decide which strangers' apps reach formcompiler, so a change to them needs more care than a
+submission.
+
+Set up with Python 3.12 and git:
+
+```sh
+pip install -r tools/requirements.txt
+python3 tools/registry.py check     # the schema and the three registry files are well formed
+python3 tools/check.py --all        # every submission must still pass, unchanged
+```
+
+| Path | What is there |
+| --- | --- |
+| `submissions/<id>/` | one proposed or approved app each |
+| `schema/submission.schema.json` | the shape of `submission.json` |
+| `registry/` | `approved.json`, `licences.json`, `blocklist.json` |
+| `tools/` | `check.py` (the eight checks), `registry.py` (shared helpers and the self-check), `handoff.py` (the files for an approved app); why they are the way they are is in `tools/HASHOUT_LOG.md` |
+| `.github/workflows/` | `verify` (the checks on a pull request), `candidate` (an owner-started unsigned build), `self-check` (on every push) |
+| `docs/REVIEWING.md` | the owners' checklist |
+
+- Never weaken a check to let an app in. An app that fails is fixed in its own repository, at a new commit. A
+  change to a check comes with a reason, and `check.py --all` still passes on every existing submission or the pull
+  request says which ones change and why.
+- The checks only read. Never make `check.py` or the `verify` workflow install, build, import or run anything from
+  a submission, and never use `pull_request_target`.
+- Never give a workflow a secret or a write token where a submission's code could reach it. A build of a submission
+  happens only in `candidate`, started by an owner.
+- Pin every third-party action to a full commit SHA with its version as a trailing comment, and put no `${{ }}`
+  expression inside a `run:` script.
+- Never copy code from formcompiler or formadaptor (GPL-3.0-only) into this Apache-2.0 repository: clone them at run
+  time and use their checks and schemas as they are.
+- Edits are surgical and made by hand. No emoji, no em or en dashes, no commented-out code, near-zero comments;
+  decisions go to `tools/HASHOUT_LOG.md` in the same commit. `dist/` is never committed.
+- Write commit subjects as `type(scope): lowercase sentence describing the effect (x.yy.z)`. Leave `CHANGELOG.md` to
+  the maintainers, who write its entry when the change is released.
+
+## Maintainers
+
+The registry is owned by:
+
+- the [nodemode-dev](https://github.com/nodemode-dev) organisation on GitHub
+- [@nodemode-ai](https://github.com/nodemode-ai)
+- [@gbarnai](https://github.com/gbarnai)
+
+They own every file (`.github/CODEOWNERS`), and they are the only ones who approve a submission, start a candidate
+build, or change the licence list or the block list.
+
+## How changes land
+
+Only a maintainer pushes to `main`, and only through a pull request. Everyone else forks the repository and opens a
+pull request into `main`. A pull request merges when its checks pass on an up-to-date branch and a maintainer has
+approved it after its last push. Pull requests are merged with a merge commit, so the history of every submission
+is kept.
+
+## Licensing
+
+The registry's own files are licensed under the Apache License 2.0 ([LICENSE](LICENSE), SPDX `Apache-2.0`); a
+contribution to them is licensed under the same terms.
+
+A submission's folder is part of this repository and is under the same licence. The app it points at keeps its own
+licence in its own repository. Submitting does not change that licence, but approval means the family forks the
+repository and builds, signs and redistributes the app under it, so choose one on `registry/licences.json`.
+
+## Conduct
+
+Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md). Security problems and harmful apps go
+through [SECURITY.md](SECURITY.md), never a public issue.
