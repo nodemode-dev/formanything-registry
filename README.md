@@ -78,16 +78,20 @@ Rust are not needed.
 
 ```sh
 pip install -r tools/requirements.txt
-python3 tools/check.py submissions/<id>    # one submission
-python3 tools/check.py --changed           # what this branch changes against origin/main
-python3 tools/check.py --all               # every submission
-python3 tools/handoff.py <id>              # dist/handoff/<id>/: the three files and the three pull request texts
+for r in formcompiler formadaptor formportal; do git clone --depth 1 "https://github.com/nodemode-dev/$r.git" "../$r"; done
+F="--formcompiler ../formcompiler --formadaptor ../formadaptor --formportal ../formportal"
+python3 tools/check.py $F submissions/<id>    # one submission
+python3 tools/check.py $F --changed           # what this branch changes against origin/main (--base to change)
+python3 tools/check.py $F --all               # every submission
+python3 tools/handoff.py <id>                 # dist/handoff/<id>/: the three files, the approved row, three pull request texts
 ```
 
-The report names each of the eight checks, and for a failure the rule, the file and the line. `check.py` fetches
-the repository at the pinned commit into a temporary folder and removes it afterwards; it runs nothing it fetched.
-Check 4 clones formcompiler and check 3 reads formadaptor's agent manifest schema at run time, so both are judged
-against the live contract and no code of theirs is copied here.
+The report names each of the eight checks, and for a failure the rule, the file and the line; it exits 0 only when
+every check passed. `check.py` fetches the repository at the pinned commit into a temporary folder and removes it
+afterwards; it runs nothing it fetched (`--source <checkout>` reads the same commit from a local clone instead).
+`check.py` does not clone anything itself: the `verify` workflow clones formcompiler, formadaptor and formportal at
+run time and passes them in, as above, so the checks are judged against the live contract and no code of theirs is
+copied here. Without `--formcompiler`, checks 4 and 7 report NOT RUN, and a NOT RUN fails the run.
 
 ## Status
 
