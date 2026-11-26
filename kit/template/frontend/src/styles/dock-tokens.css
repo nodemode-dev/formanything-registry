@@ -1,0 +1,52 @@
+:root, .ft-dock {
+  --dock-bg: var(--surface-0);
+  --dock-bar-bg: var(--surface-1);
+  --dock-raised: var(--surface-raised);
+  --dock-hover: var(--bg-hover);
+  --dock-input-bg: var(--bg-input);
+  --dock-border: var(--line-1);
+  --dock-edge: var(--line-0);
+  --dock-tab-border: var(--line-2);
+  --dock-outline: var(--border-light);
+  --dock-scrim: var(--bg-scrim);
+  --dock-text: var(--text-primary);
+  --dock-text-dim: var(--text-secondary);
+  --dock-text-muted: var(--text-muted);
+  --dock-accent: var(--accent-color);
+  --dock-accent-line: var(--accent-line);
+  --dock-accent-ink: var(--accent-ink);
+  --dock-danger: var(--danger);
+  --dock-danger-text: var(--danger-text);
+  --dock-space-1: var(--space-1);
+  --dock-space-2: var(--space-2);
+  --dock-space-3: var(--space-3);
+  --dock-space-4: var(--space-4);
+  --dock-radius-xs: var(--radius-xs);
+  --dock-radius-sm: var(--radius-sm);
+  --dock-radius: var(--radius);
+  --dock-radius-md: var(--radius-md);
+  --dock-head-h: var(--ctl-lg);
+  --dock-ctl-h: var(--ctl-md);
+  --dock-ask-ctl-h: var(--ctl-md);
+  --dock-icon: var(--icon);
+  --dock-icon-sm: var(--icon-sm);
+  --dock-fs-xs: var(--fs-11);
+  --dock-fs-sm: var(--fs-12);
+  --dock-fs-md: var(--fs-14);
+  --dock-font-mono: var(--font-mono);
+  --dock-term-bg: var(--surface-0);
+  --dock-term-fg: var(--text-primary);
+  --dock-term-cursor: var(--accent-color);
+  --dock-term-selection: var(--accent-color-dim);
+  --dock-term-font-size: var(--fs-13);
+}
+
+:root[data-ft-dock="open"]:not([data-ft-dock-side="right"]) .ui-app { --ui-dock-h: min(var(--ft-dock-size, 280px), 70vh); }
+:root[data-ft-dock="open"][data-ft-dock-side="right"] .ui-app { --ui-dock-w: min(var(--ft-dock-wsize, 440px), 60vw); }
+
+.ui-app > .ft-dock { grid-area: 3 / 1 / 4 / 3; min-width: 0; min-height: 0; }
+:root[data-ft-dock-side="right"] .ui-app > .ui-panel { grid-area: 2 / 1 / 4 / 2; }
+:root[data-ft-dock-side="right"] .ui-app > .ui-main { grid-area: 2 / 2 / 4 / 3; }
+:root[data-ft-dock-side="right"] .ui-app > .ft-dock { grid-area: 2 / 3 / 4 / 4; }
+
+.ft-dock .ui-input { width: auto; min-height: 0; }
