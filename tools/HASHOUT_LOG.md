@@ -2,6 +2,10 @@
 
 Why the registry's tools, schemas, data files and workflows are the way they are. Newest entry first.
 
+## The self-check workflow · 0.1.0 (.github/workflows/self-check.yml)
+
+On every push, and by hand: the tools compile, every JSON file under `schema/` and `registry/` parses, `tools/registry.py check` confirms the schema is a valid schema and the registry files keep their formats, and `tools/check.py --all` runs the eight checks on every submission against today's formcompiler, formadaptor and formportal. A submission that passed when it merged can stop passing when the family's contract moves on, and this is where that shows. An approved id is not refused by Names for its own family entries, so an approved submission keeps passing after formcompiler lists it. It has the same read-only permissions and pinned actions as verify. The kit's hash check joins it when the kit is vendored.
+
 ## The verify workflow · 0.1.0 (.github/workflows/verify.yml)
 
 Runs on `pull_request` only, never `pull_request_target`, with `permissions: contents: read`: a pull request from a fork then gets a read-only token and no secrets, which is what makes it safe on anyone's pull request, and the checks only read files. The checkout keeps the full history (`fetch-depth: 0`) so `origin/main` is there for `--changed`, and does not keep the token in git's config. formcompiler, formadaptor and formportal are cloned shallow at run time into the runner's temporary folder and their commits printed, so the report can be matched to the contract it was judged by; their code is run or read there and never copied in. The report is written to the job summary whether the check passed or not. Every action is pinned to the commit formcompiler's workflows use, with the version as a comment, and no `${{ }}` appears in a `run:` script; the token reaches the checker through `env:`. The run does not pass `--allow-missing-kit`, so every submission fails check 3 until the kit copy is vendored in 0.2.0; the kit's hash check (`tools/check_kit.py`) is added with the kit.
