@@ -134,3 +134,19 @@ the app came from a source that does not fit the sentence, say what and why rath
 
 An entry for the submitted version, headed with that version, saying what the app does at that version or what
 changed since the last one. Later versions add an entry above it.
+
+## What happens next
+
+- The `verify` workflow runs `tools/check.py --changed` and puts the report in the job summary. A red check is fixed
+  in your app's repository: push the fix, put the new commit (and the new version, if it changed) into
+  `submission.json` on your branch, and the checks run again.
+- `@nodemode-ai` or `@gbarnai` reads the submission, the repository at the pinned commit and the clean-room
+  statement, following [docs/REVIEWING.md](docs/REVIEWING.md), and asks for changes in the pull request where
+  something does not meet [POLICY.md](POLICY.md).
+- When the app is worth trying on all three systems, an owner starts the `candidate` workflow for your submission.
+  It builds the pinned commit unsigned with your app's own launcher on macOS, Windows and Linux, with no secrets
+  and a read-only token, and keeps the installers for seven days. The owners install and use them; you may be
+  asked to fix what they find.
+- The owner approves and merges, adding your app's line to `registry/approved.json` in the same pull request. Or
+  the owner declines and closes the pull request, saying which rule or standard it does not meet. A declined app is
+  not resubmitted under another id; a new pull request for the same id, once the reason is fixed, is welcome.
