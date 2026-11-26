@@ -72,3 +72,31 @@ what makes them safe to run on anyone's pull request, with a read-only token and
 - **Dependencies follow the family's licence rule.** Permissive licences anywhere; MPL unedited; LGPL only as
   separate, replaceable, unpatched libraries; GPL and AGPL never in a distributed build of an app that is not under
   that licence itself. Every direct dependency has a row in the app's `NOTICE.md`.
+
+## What the registry does in return
+
+- Forks the approved repository into nodemode-dev and credits the original repository and its author by name in
+  the fork's README and `NOTICE.md`, in `registry/approved.json` and in the app's FormPortal row. The fork is
+  described as the forked build included with the Form family.
+- Makes the author a maintainer of that one repository, so the app keeps being theirs to develop.
+- Hands the app to the family's pipeline: its entry in formcompiler, which builds, signs and releases it on macOS,
+  Windows and Linux; its row in FormPortal's catalogue, so people can install and update it; its row in
+  formadaptor's ids, so agents and the family's skills know it.
+- Keeps every review in the open, in the pull request, with the rule, the file and the line for each request.
+
+## Breaking the rules after approval
+
+An app found breaking a rule after approval is handled on the fork and in the family's lists, not in the author's
+own repository:
+
+- **Malicious behaviour** (malware, data sent where the person was not told, an attempt to reach another app or
+  the build's secrets): at once and without waiting for the author, every version is yanked from formcompiler's
+  catalogue, the app's entry is disabled, its FormPortal row is removed, its id is added to
+  `registry/blocklist.json` for every version, and the author's maintainer access to the fork ends.
+- **Anything else** (a broken licence, an unnamed network call, a missing credit, a provenance problem found
+  later): an issue on the fork that names the rule, and a reasonable time to fix it with a new version. Until it is
+  fixed the owners may yank the affected versions and stop building new ones.
+- A blocked id or version cannot come back under another id. A fixed app returns through a new pull request here.
+
+Published release files are never deleted or replaced; a yanked version leaves the catalogue and FormPortal stops
+offering it, which is formcompiler's own rule.
