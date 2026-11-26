@@ -6,7 +6,9 @@ rule, the file and the line.
 
 ## 1. The checks
 
-- [ ] `verify` is green on the latest push, and the report in its job summary shows all eight checks.
+- [ ] `verify` is green on the latest push, and the report in its job summary shows all eight checks. In 0.1.0
+      `verify` is red for every submission because check 3 is NOT RUN: confirm that it is the only check not
+      PASS in the report.
 - [ ] In 0.1.0 check 3 is not run: open the repository at the pinned commit and confirm by reading that the
       launcher and its `.bat` twin, `src-tauri/tauri.conf.json`, `agents/manifest.json`, the skills folder,
       `.mcp.json`, `NOTICE.md`, `.github/workflows/ci.yml`, `CLAUDE.md`, `apps/<id>.json` and
@@ -46,14 +48,17 @@ Decline: close the pull request with the rule or standard it does not meet.
 
 Approve:
 
-- [ ] Add the app's row to `registry/approved.json` in this pull request: `id`, `repository` (the fork,
-      `nodemode-dev/<repo>`), `origin`, `commit`, `version`, `approved_by` (your login) and `date`.
+- [ ] On the pull request's branch run `python3 tools/handoff.py <id>`. Paste its
+      `dist/handoff/<id>/registry/approved-row.json` into `registry/approved.json` in this pull request, with
+      `approved_by` set to your login: `id`, `repository` (the fork, `nodemode-dev/<repo>`), `origin`, `commit`,
+      `version`, `approved_by` and `date`. `python3 tools/registry.py check` refuses the row until `approved_by` is
+      filled in.
 - [ ] Approve and merge with a merge commit.
 - [ ] Fork the repository into nodemode-dev. In the fork's README and `NOTICE.md`, credit the original repository
       and its author by name and describe the fork as "the forked build included with the Form family".
 - [ ] Add the author as a maintainer of that one repository.
-- [ ] Run `python3 tools/handoff.py <id>` and open the three pull requests it writes in `dist/handoff/<id>/`:
-      formcompiler `apps/<id>.json`, FormPortal `catalog/products.json`, formadaptor `spec/ids.json`. The FormPortal
-      row credits the author too.
+- [ ] Open the three pull requests from `dist/handoff/<id>/`, each with its `PR_BODY_<repo>.md`: formcompiler
+      `apps/<app>.json` (the file name is the entry's `app`), FormPortal's row for `catalog/products.json`,
+      formadaptor's row for `spec/ids.json`. The FormPortal row credits the author too.
 - [ ] When formcompiler's entry is merged and the fork's checks are green, start the first build, try the draft,
       and publish it.
