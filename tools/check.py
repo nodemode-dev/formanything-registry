@@ -184,7 +184,7 @@ def check_shape(ctx: Context, out: Outcome) -> None:
     for e in errors:
         keys = list(e.absolute_path)
         message = e.message
-        extra = re.findall(r"'([^']+)' (?:was|were) unexpected", message) or re.findall(r"'([^']+)'", message) if e.validator == "additionalProperties" else []
+        extra = re.findall(r"'([^']+)'", message.rpartition("(")[2]) if e.validator == "additionalProperties" else []
         line_keys = keys + extra[:1]
         if keys == ["version"] and isinstance(ctx.submission.get("version"), str):
             message = f"version {ctx.submission['version']!r} breaks the family rule: {registry.version_advice(ctx.submission['version'])}"
@@ -388,6 +388,75 @@ def check_repository(ctx: Context, out: Outcome) -> None:
         out.error("repository.licence-file", "the text does not read as any licence on registry/licences.json", ctx.tree_file(found[0]), 1)
     elif row is not None and spdx not in matched:
         out.error("repository.licence-match", f"the text reads as {' or '.join(matched)} but submission.json declares {spdx}", ctx.tree_file(found[0]), 1)
+
+
+KIT_LINE = re.compile(r"^(?:error:?\s+)?([^\s:][^:]*?):(\d+):\s*(.+)$")
+
+
+def check_agent_manifest(ctx: Context, out: Outcome) -> None:
+    if not ctx.args.formadaptor:
+        out.notes.append("agents/manifest.json was not checked against formadaptor's schema: no --formadaptor checkout")
+        return
+    import jsonschema
+
+    schema_path = ctx.args.formadaptor.resolve() / "spec" / "agent-manifest.schema.json"
+    try:
+        schema = json.loads(schema_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        out.error("contract.agent-manifest", f"formadaptor's schema could not be read: {e}", str(schema_path))
+        return
+    path = ctx.tree / "agents" / "manifest.json"
+    rel = "agents/manifest.json"
+    if not path.is_file():
+        out.error("contract.agent-manifest", "agents/manifest.json is missing", ctx.tree_file(rel))
+        return
+    text = read_text(path) or ""
+    try:
+        doc = json.loads(text)
+    except ValueError as e:
+        out.error("contract.agent-manifest", f"not JSON: {e.msg}", ctx.tree_file(rel), getattr(e, "lineno", 0))
+        return
+    for e in sorted(jsonschema.Draft202012Validator(schema).iter_errors(doc), key=lambda e: [str(p) for p in e.absolute_path]):
+        if e.context:
+            e = max([c for c in e.context if c.validator != "type"] or list(e.context), key=lambda c: len(c.absolute_path))
+        keys = list(e.absolute_path)
+        message = e.message
+        if message.startswith(repr(e.instance)) and len(repr(e.instance)) > 60:
+            message = "the value" + message[len(repr(e.instance)):]
+        message = message if len(message) <= 240 else message[:200] + " ..."
+        if e.validator == "additionalProperties":
+            keys += re.findall(r"'([^']+)'", e.message.rpartition("(")[2])[:1]
+        out.error("contract.agent-manifest", f"{'.'.join(str(k) for k in e.absolute_path) + ': ' if e.absolute_path else ''}{message} (formadaptor's agent-manifest schema)", ctx.tree_file(rel), json_line(text, *keys))
+
+
+@check(3, needs_tree=True)
+def check_contract(ctx: Context, out: Outcome) -> None:
+    assert ctx.tree is not None
+    check_agent_manifest(ctx, out)
+    if not registry.KIT_VALIDATOR.is_file():
+        out.not_run = "the kit copy is not vendored yet"
+        out.allowed = bool(ctx.args.allow_missing_kit)
+        return
+    try:
+        done = subprocess.run([sys.executable, "-I", str(registry.KIT_VALIDATOR), "validate", str(ctx.tree)], capture_output=True, text=True, cwd=ctx.work, timeout=600)
+    except subprocess.TimeoutExpired:
+        out.error("contract.kit", "the kit's validator did not finish in ten minutes", "kit/tools/formapp.py")
+        return
+    prefix = str(ctx.tree) + "/"
+    lines = [line.replace(prefix, "").strip() for line in (done.stdout + "\n" + done.stderr).splitlines() if line.strip()]
+    if done.returncode == 0:
+        if lines:
+            out.notes.append(f"kit/tools/formapp.py validate: {lines[-1]}")
+        return
+    found = False
+    for line in lines:
+        m = KIT_LINE.match(line)
+        if m:
+            out.error("contract.kit", m.group(3), ctx.tree_file(m.group(1)), int(m.group(2)))
+            found = True
+    if not found:
+        for line in lines[-20:] or [f"kit/tools/formapp.py validate exited {done.returncode}"]:
+            out.error("contract.kit", line)
 
 
 def run_submission(folder: Path, args: argparse.Namespace) -> tuple[Context, list[Outcome]]:
