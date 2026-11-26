@@ -13,7 +13,7 @@ usage: ./formstarter [command] [options]
   install-desktop       install PyInstaller and check the Rust and Tauri toolchain
   backend               boot the engine only
   frontend              boot the window only
-  build                 production build of the window into frontend/dist
+  build                 production build of the frontend into frontend/dist
   serve                 serve the built window from the engine on 127.0.0.1:8280
   freeze                freeze the engine (PyInstaller onedir) into src-tauri/engine
   desktop dev|build     run or bundle the desktop app; build passes --config <file> on to the bundler
@@ -23,7 +23,7 @@ usage: ./formstarter [command] [options]
   agents sync|check|install [--dry-run]
                         mirror skills into .claude/skills and .agents/skills and write agents/manifest.json;
                         check the kit; register FormStarter with Claude Code, Codex, Cursor and Antigravity
-  clean [--all]         remove build output (--all also the venv and node_modules)
+  clean [--all]         remove build output (--all also the engine venv and node_modules)
   version               the version and build (also --version)
   help                  this text
 EOF

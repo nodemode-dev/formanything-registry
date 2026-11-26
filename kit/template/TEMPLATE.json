@@ -38,6 +38,6 @@
     "paths": ["TEMPLATE.json", "backend/build", "src-tauri/gen", "src-tauri/engine", "src-tauri/binaries"],
     "files": [".DS_Store", ".env"],
     "suffixes": [".pyc", ".pyo", ".log"],
-    "kept": ["src-tauri/binaries/.gitkeep"]
+    "kept": []
   }
 }

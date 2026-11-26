@@ -17,7 +17,7 @@ if /i "%~1"=="--config" (
 )
 goto usage
 :usage
-echo build_app.bat [--open] [--clean] [--config FILE]
+echo build_app.bat [--no-install] [--install] [--open] [--clean] [--config FILE]
 echo   builds the FormStarter desktop app from this folder, start to finish
 echo   --config FILE is passed to tauri build exactly as given
 exit /b 2
