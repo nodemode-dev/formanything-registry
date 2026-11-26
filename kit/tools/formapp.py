@@ -1,0 +1,1787 @@
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+CONTRACT_VERSION = 1
+REPORT_FORMAT = "form-app-contract-report"
+SKIP_DIRS = {"node_modules", "venv", ".venv", "target", "dist", "build", ".git", "__pycache__"}
+MAX_TEXT_BYTES = 4 * 1024 * 1024
+NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9.-]{1,40}\Z")
+NEW_NAME_RE = re.compile(r"^[a-z][a-z0-9-]{1,31}\Z")
+
+CLAUSES: list[tuple[str, str, str, str]] = [
+    ("1.1", "MUST", "tool", "one registry name: the launcher and <app>_oc_install at the root"),
+    ("1.2", "SHOULD", "tool", "a new app's registry name is lower case and is its catalogue id"),
+    ("1.3", "MUST", "review", "one kind of work, network use said plainly, no tracking, looks like the family"),
+    ("1.4", "MUST", "review", "built from its own public source by formcompiler in contract mode on three systems"),
+    ("1.5", "SHOULD", "tool", "an app made from the template keeps none of the template's names"),
+    ("2.1", "MUST", "tool", "the launcher is at the root, executable, with a bash shebang"),
+    ("2.2", "MUST", "tool", "the launcher handles boot, install, install-desktop, desktop dev and build, doctor, mcp, agents, help"),
+    ("2.3", "SHOULD", "tool", "the launcher handles backend, frontend, build, serve, freeze, clean, version"),
+    ("2.4", "MUST", "tool", "install and desktop build pass their arguments on"),
+    ("2.5", "MUST", "tool", "every setup script the launcher names exists"),
+    ("2.6", "MUST", "tool", "<app>.bat handles install, install-desktop and desktop"),
+    ("2.7", "SHOULD", "tool", "<app>.bat handles every command of clause 2.2"),
+    ("2.8", "MUST", "tool", "<app>_oc_install and its .bat twin are at the root"),
+    ("2.9", "SHOULD", "tool", "build_app and build_app.bat are at the root"),
+    ("2.10", "SHOULD", "tool", "setup scripts start with a bash shebang and have .bat twins"),
+    ("2.11", "MUST", "review", "formcompiler's three calls run unattended and fail with a non-zero exit"),
+    ("2.12", "SHOULD", "tool", "the launcher handles cli, the catalogue from a shell"),
+    ("3.1", "MUST", "tool", "README.md, LICENSE, NOTICE.md, CLAUDE.md, AGENTS.md and .gitignore at the root"),
+    ("3.2", "SHOULD", "tool", "CHANGELOG.md, SECURITY.md, CONTRIBUTING.md, CODE_OF_CONDUCT.md and .editorconfig at the root"),
+    ("3.3", "MUST", "tool", "setup, frontend, backend, src-tauri, agents and .github/workflows exist"),
+    ("3.4", "MUST", "tool", "frontend and backend keep HASHOUT_LOG.md"),
+    ("3.5", "SHOULD", "tool", "src-tauri and setup keep HASHOUT_LOG.md"),
+    ("3.6", "MUST", "tool", "no planning documents at the root"),
+    ("3.7", "MUST", "tool", "ci.yml runs on main, compile_v* and pull requests with contents: read"),
+    ("3.8", "SHOULD", "tool", "actions pinned to a commit SHA, no expression inside run scripts"),
+    ("3.9", "MUST", "review", "ci.yml type-checks, builds, self-checks the engine and runs the app's consistency checks"),
+    ("4.1", "MUST", "tool", "backend/app/main.py, frontend/index.html and frontend/src/main.ts exist"),
+    ("4.2", "MUST", "tool", "a frozen engine entry backend/<name>_engine.py exists"),
+    ("4.3", "MUST", "tool", "the engine binds to 127.0.0.1"),
+    ("4.4", "MUST", "tool", "Vite's server and preview each pin a port with host false and strictPort true"),
+    ("4.5", "MUST", "tool", "tauri.conf.json has productName, identifier, version and frontendDist ../frontend/dist"),
+    ("4.6", "SHOULD", "tool", "the identifier is ai.nodemode.<id>"),
+    ("4.7", "MUST", "tool", "one tokens file with the --z-* scale and no numeric z-index elsewhere"),
+    ("4.8", "MUST", "tool", "index.html sets data-theme and boots the theme before the module script"),
+    ("4.9", "SHOULD", "tool", "the first window is a hidden splash"),
+    ("4.10", "MUST", "tool", "window dependencies pinned exactly and no icon library"),
+    ("4.11", "MUST", "tool", "engine requirements pinned with == and the lock files present"),
+    ("4.12", "MUST", "review", "the engine owns state and work; features register themselves"),
+    ("4.13", "MUST", "review", "zero DOM flash under 4x CPU and network throttling"),
+    ("4.14", "MUST", "review", "writes need the window key; outside agents only through MCP"),
+    ("4.15", "MUST", "review", "no interface framework"),
+    ("4.16", "SHOULD", "tool", "no raw colour literal in CSS outside a custom property and the dock module"),
+    ("4.17", "SHOULD", "tool", "the frozen engine entry answers --selfcheck"),
+    ("4.18", "SHOULD", "tool", "the preview port is the window port plus one"),
+    ("5.1", "MUST", "review", "one command catalogue feeds palette, MCP tools, command line and skill references"),
+    ("5.2", "MUST", "review", "every command has a title, a description and a read-only flag"),
+    ("5.3", "MUST", "tool", "an MCP server lists tools and a pack carries the generated tool or command reference"),
+    ("5.4", "SHOULD", "tool", "ci.yml runs agents check or agents sync --check"),
+    ("6.1", "MUST", "tool", ".mcp.json names a server <id>"),
+    ("6.2", "SHOULD", "tool", ".codex and .cursor register the server; .claude/settings.json turns attribution off"),
+    ("6.3", "MUST", "tool", "an http transport has a /mcp route in the engine"),
+    ("6.4", "MUST", "review", "read-only tools change nothing; changing tools wait for approval or are confined"),
+    ("6.5", "MUST", "tool", "agents sync and agents sync --check exist"),
+    ("6.6", "MUST", "tool", "agents/manifest.json has the manifest's shape"),
+    ("6.7", "MUST", "tool", "the manifest's app is <app>"),
+    ("6.8", "MUST", "tool", "the skills folder exists, holds a pack and is the folder the entry names"),
+    ("6.9", "MUST", "tool", "SKILL.md front matter: name equal to the folder, at most 64 characters; description at most 1024; no XML tags"),
+    ("6.10", "MUST", "tool", "a pack holds no archive, at most 200 files, under 30 MB"),
+    ("6.11", "MUST", "tool", "the manifest's skills and sub-skills match the folders"),
+    ("6.12", "SHOULD", "tool", "a pack named <id>-harness and at least one other"),
+    ("6.13", "SHOULD", "tool", "packs mirrored into .claude/skills and .agents/skills"),
+    ("6.14", "MUST", "tool", "the dock module matches its MANIFEST.json"),
+    ("6.15", "SHOULD", "tool", "dock module 2.2.1 or later, reached through frontend/src/dock-adapter.ts"),
+    ("6.16", "MUST", "review", "the engine meets the dock's sixteen engine clauses"),
+    ("7.1", "MUST", "tool", "the version keeps x.yy.z"),
+    ("7.2", "MUST", "tool", "every version site holds the same version"),
+    ("7.3", "SHOULD", "tool", "CHANGELOG.md has a section for the current version"),
+    ("7.4", "MUST", "review", "versions are bumped by hand at every site in one commit"),
+    ("8.1", "MUST", "tool", "LICENSE is a recognised open-source licence"),
+    ("8.2", "MUST", "tool", "the licence is named the same everywhere"),
+    ("8.3", "MUST", "tool", "NOTICE.md has a table with a licence column"),
+    ("8.4", "SHOULD", "tool", "every direct dependency is named in NOTICE.md"),
+    ("8.5", "MUST", "tool", "no shipped window package only under GPL or AGPL"),
+    ("8.6", "MUST", "review", "the family's licence law holds for the engine and the shell"),
+    ("8.7", "MUST", "review", "an Apache-2.0 app copies only from permissive sources, credited"),
+    ("9.1", "MUST", "tool", "the law of hand-made edits is stated"),
+    ("9.2", "MUST", "tool", "the law of zero DOM flash is stated"),
+    ("9.3", "MUST", "tool", "the law of tokens and z-index is stated"),
+    ("9.4", "MUST", "tool", "the law against emoji is stated"),
+    ("9.5", "MUST", "tool", "the law against the em dash is stated"),
+    ("9.6", "MUST", "tool", "the law of HASHOUT logs is stated"),
+    ("9.7", "MUST", "tool", "one commit identity and no attribution lines are stated"),
+    ("9.8", "MUST", "tool", "no em dash in markdown"),
+    ("9.9", "MUST", "tool", "no emoji or pictograph in text files"),
+    ("9.10", "SHOULD", "tool", "no en dash in markdown"),
+    ("9.11", "MUST", "review", "the laws are kept in the history and the code"),
+    ("10.1", "MUST", "review", "functional specs from public sources only, listed in PROVENANCE.md"),
+    ("10.2", "MUST", "review", "no other vendor's name in names, code, commands, tools or interface"),
+    ("10.3", "MUST", "review", "the app's names are its own and not taken"),
+    ("10.4", "MUST", "review", "no declined feature under another name"),
+    ("10.5", "MUST", "review", "the fork credits the original repository and author"),
+    ("11.1", "MUST", "tool", "apps/<app>.json exists and is one object"),
+    ("11.2", "MUST", "tool", "the entry has the new app's fields and no others"),
+    ("11.3", "MUST", "tool", "app, repository, release, version file, checks and platforms are right"),
+    ("11.4", "MUST", "tool", "the build is contract mode through the launcher"),
+    ("11.5", "MUST", "tool", "agents names the skills folder and the MCP server truly"),
+    ("11.6", "MUST", "tool", "the catalog block agrees with the shell and keeps its patterns"),
+    ("11.7", "MUST", "tool", "apps/products-row.json follows its schema and agrees with the catalog block"),
+    ("11.8", "MUST", "review", "formcompiler's registry check accepts the entry"),
+    ("11.9", "MUST", "review", "a new app proposes state prelaunch and status in-development; the owners change them at release"),
+    ("12.1", "MUST", "review", "no workflow signs or publishes; no release secret"),
+    ("12.2", "SHOULD", "tool", "a kept apps/form-app.json has the app's version"),
+    ("12.3", "MUST", "review", "release notes are the CHANGELOG section, plainly written"),
+    ("12.4", "MUST", "review", "the candidate build installs and starts on three systems"),
+]
+CLAUSE = {c[0]: c for c in CLAUSES}
+
+
+def clause_key(number: str) -> tuple[int, int]:
+    a, b = number.split(".")
+    return int(a), int(b)
+
+
+class Report:
+    def __init__(self, folder: str) -> None:
+        self.folder = folder
+        self.app: str | None = None
+        self.version: str | None = None
+        self.checked: set[str] = set()
+        self.problems: list[dict] = []
+
+    def check(self, *numbers: str) -> None:
+        self.checked.update(numbers)
+
+    def fail(self, number: str, message: str, file: str | None = None, line: int | None = None) -> None:
+        self.checked.add(number)
+        _, level, _, rule = CLAUSE[number]
+        self.problems.append({"clause": number, "level": level, "rule": rule, "message": message, "file": file, "line": line})
+
+    def data(self) -> dict:
+        order = {"MUST": 0, "SHOULD": 1}
+        problems = sorted(self.problems, key=lambda p: (order[p["level"]], clause_key(p["clause"]), p["file"] or "", p["line"] or 0))
+        must = {p["clause"] for p in problems if p["level"] == "MUST"}
+        should = {p["clause"] for p in problems if p["level"] == "SHOULD"}
+        review = [{"clause": c[0], "rule": c[3]} for c in CLAUSES if c[2] == "review"]
+        return {
+            "format": REPORT_FORMAT,
+            "format_version": 1,
+            "contract": CONTRACT_VERSION,
+            "folder": self.folder,
+            "app": self.app,
+            "version": self.version,
+            "ok": not must,
+            "counts": {"checked": len(self.checked), "must_failed": len(must), "should_failed": len(should), "review": len(review)},
+            "problems": problems,
+            "review": review,
+        }
+
+
+class App:
+    def __init__(self, root: Path) -> None:
+        self.root = root.resolve()
+        self.name: str | None = None
+        self._text: dict[str, str | None] = {}
+        self._json: dict[str, object] = {}
+        self._files: list[str] | None = None
+
+    def inside(self, path: Path) -> bool:
+        try:
+            path.resolve().relative_to(self.root)
+        except (OSError, ValueError):
+            return False
+        return True
+
+    def path(self, rel: str) -> Path:
+        return self.root / rel
+
+    def is_file(self, rel: str) -> bool:
+        p = self.path(rel)
+        return self.inside(p) and p.is_file()
+
+    def is_dir(self, rel: str) -> bool:
+        p = self.path(rel)
+        return self.inside(p) and p.is_dir()
+
+    def text(self, rel: str) -> str | None:
+        if rel not in self._text:
+            value = None
+            if self.is_file(rel):
+                try:
+                    data = self.path(rel).read_bytes()[:MAX_TEXT_BYTES]
+                    value = data.decode("utf-8", errors="replace")
+                except OSError:
+                    value = None
+            self._text[rel] = value
+        return self._text[rel]
+
+    def json(self, rel: str) -> object:
+        if rel not in self._json:
+            raw = self.text(rel)
+            value: object = None
+            if raw is not None:
+                try:
+                    value = json.loads(raw)
+                except ValueError as e:
+                    value = e
+            self._json[rel] = value
+        return self._json[rel]
+
+    def files(self) -> list[str]:
+        if self._files is None:
+            found: list[str] = []
+            for top, dirs, names in os.walk(self.root, followlinks=False):
+                dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
+                base = Path(top)
+                for n in sorted(names):
+                    p = base / n
+                    if p.is_symlink() or not p.is_file():
+                        continue
+                    found.append(p.relative_to(self.root).as_posix())
+            self._files = found
+        return self._files
+
+
+def line_of(text: str | None, pattern: str, flags: int = 0) -> int | None:
+    if text is None:
+        return None
+    m = re.search(pattern, text, flags | re.MULTILINE)
+    if not m:
+        return None
+    return text.count("\n", 0, m.start()) + 1
+
+
+def find_name(app: App) -> str | None:
+    names = sorted(p.name[: -len("_oc_install")] for p in app.root.iterdir() if p.name.endswith("_oc_install") and p.is_file())
+    if len(names) == 1:
+        return names[0]
+    entries = sorted(p.stem for p in (app.root / "apps").glob("*.json") if p.stem not in ("products-row", "form-app")) if app.is_dir("apps") else []
+    candidates = [n for n in entries if app.is_file(n)]
+    if len(candidates) == 1:
+        return candidates[0]
+    return None
+
+
+def check_name(app: App, r: Report) -> None:
+    r.check("1.1", "1.2")
+    name = find_name(app)
+    if name is None:
+        r.fail("1.1", "found no single <app>_oc_install at the root to name the app")
+        return
+    if not NAME_RE.match(name):
+        r.fail("1.1", f"the registry name {name!r} does not match ^[A-Za-z][A-Za-z0-9.-]{{1,40}}$", f"{name}_oc_install")
+    app.name = name
+    r.app = name
+    if not NEW_NAME_RE.match(name):
+        r.fail("1.2", f"the registry name {name!r} is not lower case letters, digits and hyphens", f"{name}_oc_install")
+    entry = app.json(f"apps/{name}.json")
+    if isinstance(entry, dict) and isinstance(entry.get("catalog"), dict):
+        cid = entry["catalog"].get("id")
+        if cid != name:
+            r.fail("1.2", f"the catalogue id {cid!r} differs from the registry name {name!r}", f"apps/{name}.json", line_of(app.text(f"apps/{name}.json"), r'"catalog"'))
+
+
+LAUNCHER_MUST = ["install", "install-desktop", "desktop", "doctor", "mcp", "agents", "help"]
+LAUNCHER_SHOULD = ["backend", "frontend", "build", "serve", "freeze", "clean", "version"]
+BAT_MUST = ["install", "install-desktop", "desktop"]
+ARM_RE = re.compile(r"^\s*([A-Za-z0-9_.\-]+(?:\s*\|\s*[A-Za-z0-9_.\-]+)*)\s*\)", re.MULTILINE)
+SETUP_REF_RE = re.compile(r"setup/([A-Za-z0-9_.\-]+)")
+
+
+def launcher_arms(text: str) -> dict[str, int]:
+    arms: dict[str, int] = {}
+    for m in ARM_RE.finditer(text):
+        line = text.count("\n", 0, m.start()) + 1
+        for word in m.group(1).split("|"):
+            arms.setdefault(word.strip(), line)
+    return arms
+
+
+def arm_line(text: str, word: str, after: int = 0) -> tuple[int, str] | None:
+    lines = text.splitlines()
+    for i in range(after, len(lines)):
+        m = ARM_RE.match(lines[i])
+        if m and word in [w.strip() for w in m.group(1).split("|")]:
+            return i + 1, lines[i]
+    return None
+
+
+ARRAY_FILL_RE = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\+?=\(([^)]*)\)")
+POSITIONAL_RE = re.compile(r"\$(?:@|[1-9]|\{(?:@|[1-9])\})")
+
+
+def passes_args(body: str) -> bool:
+    lines = [line for line in body.splitlines() if not line.lstrip().startswith("#")]
+    if any('"$@"' in line for line in lines):
+        return True
+    filled = {m.group(1) for line in lines for m in ARRAY_FILL_RE.finditer(line) if POSITIONAL_RE.search(m.group(2))}
+    for name in filled:
+        used = f'"${{{name}[@]}}"'
+        if any(used in line and not ARRAY_FILL_RE.search(line) for line in lines):
+            return True
+    return False
+
+
+def bat_commands(text: str) -> set[str]:
+    found = {m.group(1).lower() for m in re.finditer(r'=="([A-Za-z0-9_.\-]+)"', text)}
+    for m in re.finditer(r"for\s+%%\w\s+in\s+\(([^)]*)\)\s+do\s+if\s+/i\s+\"%\w+%\"==\"%%\w\"", text, re.IGNORECASE):
+        found.update(w.lower() for w in m.group(1).split())
+    return found
+
+
+def check_launcher(app: App, r: Report) -> None:
+    r.check("2.1", "2.8", "2.9")
+    name = app.name
+    if name is None:
+        return
+    for rel in (f"{name}_oc_install", f"{name}_oc_install.bat"):
+        if not app.is_file(rel):
+            r.fail("2.8", f"{rel} is missing", rel)
+    for rel in ("build_app", "build_app.bat"):
+        if not app.is_file(rel):
+            r.fail("2.9", f"{rel} is missing", rel)
+    text = app.text(name)
+    if text is None:
+        r.fail("2.1", f"the launcher {name} is missing", name)
+    else:
+        r.check("2.2", "2.3", "2.4", "2.5")
+        if not os.access(app.path(name), os.X_OK):
+            r.fail("2.1", "the launcher is not executable", name)
+        if text.splitlines()[:1] != ["#!/usr/bin/env bash"]:
+            r.fail("2.1", "the first line is not #!/usr/bin/env bash", name, 1)
+        arms = launcher_arms(text)
+        if not re.search(r"\$\{1:-boot\}", text) or "boot" not in arms:
+            r.fail("2.2", "no command does not boot: expected cmd=\"${1:-boot}\" and a boot arm", name)
+        for word in LAUNCHER_MUST:
+            if word not in arms:
+                r.fail("2.2", f"no {word} arm in the command case", name)
+        desk = arm_line(text, "desktop")
+        build_at = None
+        if desk:
+            for sub in ("dev", "build"):
+                found = arm_line(text, sub, desk[0])
+                if not found or found[0] > desk[0] + 12:
+                    r.fail("2.2", f"desktop has no {sub} sub-command", name, desk[0])
+                elif sub == "build":
+                    build_at = found
+        for word in LAUNCHER_SHOULD:
+            if word not in arms:
+                r.fail("2.3", f"no {word} arm in the command case", name)
+        r.check("2.12")
+        if "cli" not in arms:
+            r.fail("2.12", "no cli arm in the command case", name)
+        inst = arm_line(text, "install")
+        if inst and '"$@"' not in inst[1]:
+            r.fail("2.4", "install does not pass its arguments on (\"$@\")", name, inst[0])
+        if build_at:
+            if '"$@"' not in build_at[1]:
+                r.fail("2.4", "desktop build does not pass its arguments on (\"$@\")", name, build_at[0])
+            else:
+                ref = SETUP_REF_RE.search(build_at[1])
+                script = f"setup/{ref.group(1)}" if ref else None
+                body = app.text(script) if script else None
+                if script and body is not None and not passes_args(body):
+                    r.fail("2.4", "the desktop build script does not pass its arguments on to the build (\"$@\", or an array filled from them and expanded in a command)", script)
+        for i, line in enumerate(text.splitlines(), 1):
+            if line.lstrip().startswith("#"):
+                continue
+            for m in SETUP_REF_RE.finditer(line):
+                rel = f"setup/{m.group(1)}"
+                if not app.is_file(rel):
+                    r.fail("2.5", f"{rel} is named but missing", name, i)
+    bat = app.text(f"{name}.bat")
+    r.check("2.6", "2.7")
+    if bat is None:
+        r.fail("2.6", f"{name}.bat is missing", f"{name}.bat")
+    else:
+        words = bat_commands(bat)
+        for word in BAT_MUST:
+            if word not in words:
+                r.fail("2.6", f"{name}.bat does not handle {word}", f"{name}.bat")
+        for word in ["boot", "doctor", "mcp", "agents", "help"]:
+            if word not in words:
+                r.fail("2.7", f"{name}.bat does not handle {word}", f"{name}.bat")
+    r.check("2.10")
+    if app.is_dir("setup"):
+        for p in sorted(app.path("setup").iterdir()):
+            if not p.is_file() or p.suffix not in ("", ".sh") or p.name == "lib.sh":
+                continue
+            rel = f"setup/{p.name}"
+            first = (app.text(rel) or "").splitlines()[:1]
+            if first != ["#!/usr/bin/env bash"]:
+                r.fail("2.10", "the first line is not #!/usr/bin/env bash", rel, 1)
+            if p.suffix == "" and not any(k in p.name for k in ("macos", "linux")) and not app.is_file(f"{rel}.bat"):
+                r.fail("2.10", f"{rel} has no .bat twin", rel)
+
+
+ROOT_MUST = ["README.md", "LICENSE", "NOTICE.md", "CLAUDE.md", "AGENTS.md", ".gitignore"]
+ROOT_SHOULD = ["CHANGELOG.md", "SECURITY.md", "CONTRIBUTING.md", "CODE_OF_CONDUCT.md", ".editorconfig"]
+DIRS_MUST = ["setup", "frontend", "backend", "src-tauri", "agents", ".github/workflows"]
+PLANNING = ["DEV_PLAN.md", "BUILD_NOTES.md", "TEST_PLAN.md", "HASHOUT_LOG.md"]
+USES_RE = re.compile(r"^\s*-?\s*uses:\s*([^\s#]+)\s*(#.*)?$")
+
+
+def run_blocks(text: str) -> list[tuple[int, str]]:
+    out: list[tuple[int, str]] = []
+    lines = text.splitlines()
+    i = 0
+    while i < len(lines):
+        m = re.match(r"^(\s*)(?:-\s*)?run:\s*(.*)$", lines[i])
+        if not m:
+            i += 1
+            continue
+        indent = len(m.group(1))
+        rest = m.group(2).strip()
+        if rest and rest[0] not in "|>":
+            out.append((i + 1, rest))
+            i += 1
+            continue
+        i += 1
+        while i < len(lines) and (not lines[i].strip() or len(lines[i]) - len(lines[i].lstrip()) > indent):
+            out.append((i + 1, lines[i]))
+            i += 1
+    return out
+
+
+def check_layout(app: App, r: Report) -> None:
+    r.check("3.1", "3.2", "3.3", "3.4", "3.5", "3.6", "3.7", "3.8")
+    for rel in ROOT_MUST:
+        if not app.is_file(rel):
+            r.fail("3.1", f"{rel} is missing at the root", rel)
+    for rel in ROOT_SHOULD:
+        if not app.is_file(rel):
+            r.fail("3.2", f"{rel} is missing at the root", rel)
+    for rel in DIRS_MUST:
+        if not app.is_dir(rel):
+            r.fail("3.3", f"the folder {rel}/ is missing", rel)
+    for rel in ("frontend/HASHOUT_LOG.md", "backend/HASHOUT_LOG.md"):
+        if not app.is_file(rel):
+            r.fail("3.4", f"{rel} is missing", rel)
+    for rel in ("src-tauri/HASHOUT_LOG.md", "setup/HASHOUT_LOG.md"):
+        if not app.is_file(rel):
+            r.fail("3.5", f"{rel} is missing", rel)
+    for rel in PLANNING:
+        if app.is_file(rel):
+            r.fail("3.6", f"{rel} is a planning document and belongs in the sidecar", rel)
+    ci_rel = ".github/workflows/ci.yml"
+    ci = app.text(ci_rel)
+    if ci is None:
+        r.fail("3.7", "ci.yml is missing", ci_rel)
+    else:
+        if not re.search(r"^\s*push:", ci, re.MULTILINE) or not re.search(r"\bmain\b", ci) or "compile_v" not in ci:
+            r.fail("3.7", "ci.yml does not run on a push to main and to compile_v* branches", ci_rel, line_of(ci, r"^on:"))
+        if not re.search(r"^\s*pull_request:?\s*$", ci, re.MULTILINE):
+            r.fail("3.7", "ci.yml does not run on pull requests", ci_rel, line_of(ci, r"^on:"))
+        if not re.search(r"^\s*contents:\s*read\s*$", ci, re.MULTILINE):
+            r.fail("3.7", "ci.yml does not set permissions: contents: read", ci_rel)
+    if app.is_dir(".github/workflows"):
+        for p in sorted(app.path(".github/workflows").iterdir()):
+            if p.suffix not in (".yml", ".yaml") or not p.is_file():
+                continue
+            rel = f".github/workflows/{p.name}"
+            text = app.text(rel) or ""
+            loose = []
+            for i, line in enumerate(text.splitlines(), 1):
+                m = USES_RE.match(line)
+                if not m or m.group(1).startswith("./") or m.group(1).startswith("docker://"):
+                    continue
+                ref = m.group(1).rpartition("@")[2]
+                if not re.fullmatch(r"[0-9a-f]{40}", ref) or not m.group(2):
+                    loose.append(i)
+            if loose:
+                r.fail("3.8", f"{len(loose)} action(s) not pinned to a commit SHA with a version comment", rel, loose[0])
+            exprs = [n for n, line in run_blocks(text) if "${{" in line]
+            if exprs:
+                r.fail("3.8", f"{len(exprs)} line(s) of run scripts hold a ${{{{ }}}} expression", rel, exprs[0])
+
+
+EXACT_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.\-]+)?\Z")
+IDENT_RE = re.compile(r"^[a-z0-9]+(\.[a-z0-9-]+)+\Z")
+
+
+def json_line(text: str | None, key: str) -> int | None:
+    return line_of(text, r'"' + re.escape(key) + r'"\s*:')
+
+
+def top_level_block(text: str, key: str) -> tuple[str, int] | None:
+    m = re.search(r"\b" + re.escape(key) + r"\s*:\s*\{", text)
+    if not m:
+        return None
+    depth = 0
+    kept: list[str] = []
+    for i in range(m.end() - 1, len(text)):
+        ch = text[i]
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return "".join(kept), m.start()
+        if i >= m.end():
+            kept.append(ch if depth == 1 or ch == "\n" else " ")
+    return None
+
+
+CSS_DECL_RE = re.compile(r"(-{0,2}[A-Za-z][A-Za-z0-9_-]*)\s*:\s*([^;{}]*)")
+COLOUR_RE = re.compile(r"#[0-9A-Fa-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\(")
+
+
+def raw_colours(css: str) -> list[int]:
+    blank = lambda m: re.sub(r"[^\n]", " ", m.group(0))
+    css = re.sub(r"/\*.*?\*/", blank, css, flags=re.DOTALL)
+    css = re.sub(r"url\([^)]*\)", blank, css)
+    lines = []
+    for m in CSS_DECL_RE.finditer(css):
+        if m.group(1).startswith("--"):
+            continue
+        c = COLOUR_RE.search(m.group(2))
+        if c:
+            lines.append(css.count("\n", 0, m.start(2) + c.start()) + 1)
+    return lines
+
+
+def pinned_port(text: str, value: str) -> bool:
+    m = re.fullmatch(r"([0-9]+|[A-Za-z_$][A-Za-z0-9_$]*)(?:\s*[+-]\s*[0-9]+)?", value)
+    if not m:
+        return False
+    name = m.group(1)
+    return name.isdigit() or bool(re.search(r"\bconst\s+" + re.escape(name) + r"\s*=\s*[0-9]+\s*;?\s*$", text, re.MULTILINE))
+
+
+def port_number(text: str, value: str) -> int | None:
+    m = re.fullmatch(r"([0-9]+|[A-Za-z_$][A-Za-z0-9_$]*)(?:\s*([+-])\s*([0-9]+))?", value)
+    if not m:
+        return None
+    if m.group(1).isdigit():
+        base = int(m.group(1))
+    else:
+        const = re.search(r"\bconst\s+" + re.escape(m.group(1)) + r"\s*=\s*([0-9]+)\s*;?\s*$", text, re.MULTILINE)
+        if not const:
+            return None
+        base = int(const.group(1))
+    step = int(m.group(3) or 0)
+    return base - step if m.group(2) == "-" else base + step
+
+
+def check_engine_window(app: App, r: Report) -> None:
+    r.check("4.1", "4.2", "4.3", "4.4", "4.5", "4.6", "4.7", "4.8", "4.9", "4.10", "4.11")
+    for rel in ("backend/app/main.py", "frontend/index.html", "frontend/src/main.ts"):
+        if not app.is_file(rel):
+            r.fail("4.1", f"{rel} is missing", rel)
+    lid = (app.name or "").lower()
+    engine_rel = f"backend/{lid}_engine.py"
+    engine = app.text(engine_rel) if lid else None
+    if engine is None:
+        r.fail("4.2", f"the frozen engine entry {engine_rel} is missing", engine_rel)
+    else:
+        if "127.0.0.1" not in engine:
+            r.fail("4.3", "the frozen engine entry never names 127.0.0.1", engine_rel)
+        wide = line_of(engine, r"0\.0\.0\.0")
+        if wide:
+            r.fail("4.3", "the frozen engine entry names 0.0.0.0", engine_rel, wide)
+        r.check("4.17")
+        if "--selfcheck" not in engine:
+            r.fail("4.17", "the frozen engine entry does not handle --selfcheck", engine_rel)
+    vite_rel = next((f"frontend/vite.config.{x}" for x in ("ts", "mts", "js", "mjs") if app.is_file(f"frontend/vite.config.{x}")), None)
+    if vite_rel is None:
+        r.fail("4.4", "frontend/vite.config.ts is missing", "frontend/vite.config.ts")
+    else:
+        vite = app.text(vite_rel) or ""
+        ports: dict[str, int | None] = {}
+        for m in re.finditer(r"\bhost\s*:\s*([^,\n}]+)", vite):
+            if m.group(1).strip() != "false":
+                r.fail("4.4", f"host is {m.group(1).strip()}, not false", vite_rel, vite.count("\n", 0, m.start()) + 1)
+        for block in ("server", "preview"):
+            found = top_level_block(vite, block)
+            if found is None:
+                r.fail("4.4", f"no {block}: {{ ... }} block the checker can read", vite_rel)
+                continue
+            body, at = found
+            line = vite.count("\n", 0, at) + 1
+            if not re.search(r"\bhost\s*:\s*false\b", body):
+                r.fail("4.4", f"the {block} block does not set host: false", vite_rel, line)
+            if not re.search(r"\bstrictPort\s*:\s*true\b", body):
+                r.fail("4.4", f"the {block} block does not set strictPort: true", vite_rel, line)
+            port = re.search(r"\bport\s*:\s*([^,\n}]+)", body)
+            if port is None:
+                r.fail("4.4", f"the {block} block pins no port", vite_rel, line)
+            elif not pinned_port(vite, port.group(1).strip()):
+                r.fail("4.4", f"the {block} port {port.group(1).strip()} is not a number or a constant set to one", vite_rel, line)
+            else:
+                ports[block] = port_number(vite, port.group(1).strip())
+        r.check("4.18")
+        if ports.get("server") is not None and ports.get("preview") is not None and ports["preview"] != ports["server"] + 1:
+            r.fail("4.18", f"the preview port {ports['preview']} is not the window port {ports['server']} plus one", vite_rel, line_of(vite, r"\bpreview\s*:\s*\{"))
+    conf_rel = "src-tauri/tauri.conf.json"
+    conf = app.json(conf_rel)
+    conf_text = app.text(conf_rel)
+    if not isinstance(conf, dict):
+        r.fail("4.5", "tauri.conf.json is missing or is not one JSON object", conf_rel)
+    else:
+        if not conf.get("productName"):
+            r.fail("4.5", "productName is missing", conf_rel)
+        ident = conf.get("identifier")
+        if not isinstance(ident, str) or not IDENT_RE.match(ident):
+            r.fail("4.5", f"identifier {ident!r} does not match ^[a-z0-9]+(\\.[a-z0-9-]+)+$", conf_rel, json_line(conf_text, "identifier"))
+        elif lid and ident != f"ai.nodemode.{lid}":
+            r.fail("4.6", f"identifier {ident} is not ai.nodemode.{lid}", conf_rel, json_line(conf_text, "identifier"))
+        if not isinstance(conf.get("version"), str):
+            r.fail("4.5", "version is missing", conf_rel)
+        if (conf.get("build") or {}).get("frontendDist") != "../frontend/dist":
+            r.fail("4.5", "build.frontendDist is not ../frontend/dist", conf_rel, json_line(conf_text, "frontendDist"))
+        windows = ((conf.get("app") or {}).get("windows") or []) if isinstance(conf.get("app"), dict) else []
+        first = windows[0] if windows and isinstance(windows[0], dict) else {}
+        if first.get("label") != "splash" or first.get("visible") is not False:
+            r.fail("4.9", "the first window is not a hidden splash (label splash, visible false)", conf_rel, json_line(conf_text, "windows"))
+    tokens_rel = "frontend/src/styles/tokens.css"
+    tokens = app.text(tokens_rel)
+    if tokens is None:
+        r.fail("4.7", "the tokens file is missing", tokens_rel)
+    elif not re.search(r"--z-[A-Za-z0-9-]+\s*:", tokens):
+        r.fail("4.7", "the tokens file defines no --z-* layer scale", tokens_rel)
+    r.check("4.16")
+    for rel in app.files():
+        if not rel.startswith("frontend/src/") or rel == tokens_rel:
+            continue
+        if rel.endswith(".css"):
+            n = line_of(app.text(rel), r"z-index\s*:\s*-?[0-9]")
+            if n:
+                r.fail("4.7", "a numeric z-index outside the tokens file", rel, n)
+            if not rel.startswith("frontend/src/dock/"):
+                raw = raw_colours(app.text(rel) or "")
+                if raw:
+                    r.fail("4.16", f"{len(raw)} raw colour literal(s) outside a custom property", rel, raw[0])
+        elif rel.endswith((".ts", ".js")):
+            n = line_of(app.text(rel), r"zIndex\s*[=:]\s*['\"`]?-?[0-9]")
+            if n:
+                r.fail("4.7", "a numeric zIndex set from script", rel, n)
+    html = app.text("frontend/index.html")
+    if html is not None:
+        if not re.search(r"<html[^>]*\bdata-theme=", html):
+            r.fail("4.8", "<html> has no data-theme attribute", "frontend/index.html", line_of(html, r"<html"))
+        module = re.search(r"<script[^>]*type=[\"']module[\"'][^>]*>", html)
+        inline = re.search(r"<script(?![^>]*\bsrc=)[^>]*>\s*\S", html)
+        if not inline or (module and inline.start() > module.start()):
+            r.fail("4.8", "no inline script boots the theme before the module script", "frontend/index.html", line_of(html, r"<script[^>]*type=[\"']module"))
+    pkg_rel = "frontend/package.json"
+    pkg = app.json(pkg_rel)
+    pkg_text = app.text(pkg_rel)
+    if not isinstance(pkg, dict):
+        r.fail("4.10", "frontend/package.json is missing or is not one JSON object", pkg_rel)
+    else:
+        for group in ("dependencies", "devDependencies"):
+            for dep, ver in (pkg.get(group) or {}).items():
+                if not isinstance(ver, str) or not EXACT_RE.match(ver):
+                    r.fail("4.10", f"{dep} {ver} is not pinned to an exact version", pkg_rel, json_line(pkg_text, dep))
+                if "icon" in dep.lower():
+                    r.fail("4.10", f"{dep} is an icon library", pkg_rel, json_line(pkg_text, dep))
+    req_rel = "backend/requirements.txt"
+    req = app.text(req_rel)
+    if req is None:
+        r.fail("4.11", "backend/requirements.txt is missing", req_rel)
+    else:
+        for i, line in enumerate(req.splitlines(), 1):
+            spec = line.split("#", 1)[0].strip()
+            if not spec or spec.startswith("-"):
+                continue
+            if not re.match(r"^[A-Za-z0-9._\-\[\],]+\s*==\s*[0-9A-Za-z.+!\-]+(\s*;.*)?$", spec):
+                r.fail("4.11", f"{spec} is not pinned with ==", req_rel, i)
+    for rel in ("frontend/package-lock.json", "src-tauri/Cargo.lock"):
+        if not app.is_file(rel):
+            r.fail("4.11", f"the lock file {rel} is missing", rel)
+
+
+MANIFEST_KEYS = ["format", "version", "app", "mcp", "skills", "dock", "extensions"]
+MCP_KEYS = {"tools", "read_only", "approval_gated", "transports"}
+ITEM_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}\Z")
+HOST_API_RE = re.compile(r"^(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){0,2}\Z")
+
+
+def names_problem(value: object) -> str | None:
+    if not isinstance(value, list):
+        return "is not a list"
+    if any(not isinstance(v, str) or not ITEM_RE.match(v) for v in value):
+        return "holds a name that does not match ^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$"
+    if len(set(value)) != len(value):
+        return "names one item twice"
+    return None
+
+
+def manifest_problems(m: dict) -> list[tuple[str, str]]:
+    out: list[tuple[str, str]] = []
+    for key in MANIFEST_KEYS:
+        if key not in m:
+            out.append((key, f"{key} is required"))
+    for key in m:
+        if key not in MANIFEST_KEYS:
+            out.append((key, f"{key} is not a manifest key"))
+    if m.get("format") != "form-agent-manifest":
+        out.append(("format", "format must be form-agent-manifest"))
+    if m.get("version") != 1 or isinstance(m.get("version"), bool):
+        out.append(("version", "version must be 1"))
+    if not isinstance(m.get("app"), str) or not m.get("app"):
+        out.append(("app", "app must be the registry name"))
+    mcp = m.get("mcp")
+    if mcp is not None:
+        if not isinstance(mcp, dict):
+            out.append(("mcp", "mcp must be null or an object"))
+        else:
+            for key in sorted(MCP_KEYS - set(mcp)):
+                out.append(("mcp", f"mcp.{key} is required"))
+            for key in sorted(set(mcp) - MCP_KEYS - {"dispatch"}):
+                out.append((key, f"mcp.{key} is not a manifest key"))
+            tools = mcp.get("tools") if isinstance(mcp.get("tools"), list) else []
+            for key in ("tools", "read_only", "approval_gated"):
+                if key in mcp:
+                    bad = names_problem(mcp[key])
+                    if bad:
+                        out.append((key, f"mcp.{key} {bad}"))
+                    elif key != "tools" and not set(mcp[key]) <= set(tools):
+                        out.append((key, f"mcp.{key} names a tool that mcp.tools does not list"))
+            tr = mcp.get("transports")
+            if "transports" in mcp and (not isinstance(tr, list) or not tr or len(set(map(str, tr))) != len(tr) or any(t not in ("stdio", "http") for t in tr)):
+                out.append(("transports", "mcp.transports must list stdio, http or both, once each"))
+            if "dispatch" in mcp:
+                d = mcp["dispatch"]
+                if not isinstance(d, list) or not d:
+                    out.append(("dispatch", "mcp.dispatch must be a non-empty list when present"))
+                else:
+                    seen = set()
+                    for item in d:
+                        ok = isinstance(item, dict) and set(item) == {"tool", "reaches"} and item.get("tool") in tools and isinstance(item.get("reaches"), int) and not isinstance(item.get("reaches"), bool) and item["reaches"] >= 1 and item["tool"] not in seen
+                        if not ok:
+                            out.append(("dispatch", "each mcp.dispatch item is {tool, reaches}: a listed tool, once, and a whole number of at least 1"))
+                            break
+                        seen.add(item["tool"])
+    skills = m.get("skills")
+    if not isinstance(skills, list) or any(not isinstance(s, dict) or set(s) != {"name", "sub_skills"} or not isinstance(s.get("name"), str) or not ITEM_RE.match(s["name"]) or names_problem(s.get("sub_skills")) for s in skills):
+        out.append(("skills", "skills must be a list of {name, sub_skills} with valid names"))
+    dock = m.get("dock")
+    if not isinstance(dock, dict) or set(dock) != {"present", "positions", "tabs"}:
+        out.append(("dock", "dock must be {present, positions, tabs}"))
+    else:
+        pos = dock.get("positions")
+        if not isinstance(dock.get("present"), bool):
+            out.append(("present", "dock.present must be true or false"))
+        if not isinstance(pos, list) or any(p not in ("left", "right", "bottom", "floating") for p in pos) or len(set(map(str, pos))) != len(pos):
+            out.append(("positions", "dock.positions must use left, right, bottom and floating, once each"))
+        bad = names_problem(dock.get("tabs"))
+        if bad:
+            out.append(("tabs", f"dock.tabs {bad}"))
+    ext = m.get("extensions")
+    if ext is not None and (not isinstance(ext, dict) or set(ext) != {"host_api"} or not isinstance(ext.get("host_api"), str) or not HOST_API_RE.match(ext["host_api"])):
+        out.append(("extensions", "extensions must be null or {host_api: \"<version>\"}"))
+    return out
+
+
+def starts_server(server: object, name: str) -> bool:
+    if not isinstance(server, dict):
+        return False
+    url = server.get("url")
+    if isinstance(url, str):
+        return bool(re.fullmatch(r"https?://(127\.0\.0\.1|localhost|\[::1\])(:[0-9]+)?/mcp/?", url))
+    command, args = server.get("command"), server.get("args")
+    if not isinstance(command, str) or not isinstance(args, list) or not args:
+        return False
+    program = re.split(r"[/\\]", command)[-1]
+    return program.lower() in (name.lower(), f"{name.lower()}.bat") and args[0] == "mcp"
+
+
+def check_agents(app: App, r: Report) -> None:
+    r.check("6.1", "6.2", "6.5", "6.6", "6.7", "5.4")
+    lid = (app.name or "").lower()
+    mcp_conf = app.json(".mcp.json")
+    if not isinstance(mcp_conf, dict) or not isinstance(mcp_conf.get("mcpServers"), dict):
+        r.fail("6.1", ".mcp.json is missing or has no mcpServers", ".mcp.json")
+    elif lid and lid not in mcp_conf["mcpServers"]:
+        r.fail("6.1", f"mcpServers has no server named {lid}", ".mcp.json", json_line(app.text(".mcp.json"), "mcpServers"))
+    elif lid and not starts_server(mcp_conf["mcpServers"][lid], app.name or ""):
+        r.fail("6.1", f"the {lid} server neither runs the launcher's mcp command nor names a loopback /mcp address", ".mcp.json", json_line(app.text(".mcp.json"), lid))
+    codex = app.text(".codex/config.toml")
+    if codex is None or not re.search(r"^\[mcp_servers\." + re.escape(lid) + r"\]", codex, re.MULTILINE):
+        r.fail("6.2", f".codex/config.toml does not register the {lid} server", ".codex/config.toml")
+    cursor = app.json(".cursor/mcp.json")
+    if not isinstance(cursor, dict) or lid not in (cursor.get("mcpServers") or {}):
+        r.fail("6.2", f".cursor/mcp.json does not register the {lid} server", ".cursor/mcp.json")
+    settings = app.json(".claude/settings.json")
+    attribution = settings.get("attribution") if isinstance(settings, dict) else None
+    if not isinstance(attribution, dict) or attribution.get("commit") != "" or attribution.get("pr") != "" or attribution.get("sessionUrl") is not False:
+        r.fail("6.2", "attribution is not turned off (commit and pr empty, sessionUrl false)", ".claude/settings.json")
+    sync_rel = "setup/agents.py"
+    sync = app.text(sync_rel)
+    if sync is None:
+        r.fail("6.5", "the agents script setup/agents.py is missing", sync_rel)
+    elif not re.search(r"\bsync\b", sync) or "--check" not in sync:
+        r.fail("6.5", "the agents script does not handle sync and --check", sync_rel)
+    ci = app.text(".github/workflows/ci.yml")
+    if ci is not None and not re.search(r"agents(\.py)?\s+(check|sync\s+--check)\b", ci):
+        r.fail("5.4", "ci.yml runs neither agents check nor agents sync --check", ".github/workflows/ci.yml")
+    man_rel = "agents/manifest.json"
+    man = app.json(man_rel)
+    man_text = app.text(man_rel)
+    if man is None:
+        r.fail("6.6", "agents/manifest.json is missing", man_rel)
+        return
+    if not isinstance(man, dict):
+        r.fail("6.6", f"agents/manifest.json is not one JSON object ({man})", man_rel)
+        return
+    for key, message in manifest_problems(man):
+        r.fail("6.6", message, man_rel, json_line(man_text, key))
+    if app.name and str(man.get("app", "")).lower() != lid:
+        r.fail("6.7", f"app is {man.get('app')!r}, not {app.name!r}", man_rel, json_line(man_text, "app"))
+    mcp = man.get("mcp")
+    if isinstance(mcp, dict) and "http" in (mcp.get("transports") or []):
+        r.check("6.3")
+        route = any(rel.startswith("backend/app/") and rel.endswith(".py") and re.search(r"[\"']/mcp[\"']", app.text(rel) or "") for rel in app.files())
+        if not route:
+            r.fail("6.3", "the manifest lists http but no engine route serves /mcp", man_rel, json_line(man_text, "transports"))
+
+
+ARCHIVES = (".zip", ".tar", ".gz", ".tgz", ".bz2", ".xz", ".7z", ".rar", ".skill")
+PACK_SKIP = (".DS_Store",)
+XML_TAG_RE = re.compile(r"<[A-Za-z/!?][^>]*>")
+DOCK_MIN = (2, 2, 1)
+
+
+def front_matter(text: str) -> dict[str, str] | None:
+    lines = text.splitlines()
+    if not lines or lines[0].strip() != "---":
+        return None
+    out: dict[str, str] = {}
+    i = 1
+    while i < len(lines) and lines[i].strip() != "---":
+        m = re.match(r"^([A-Za-z0-9_-]+):\s*(.*)$", lines[i])
+        i += 1
+        if not m:
+            continue
+        key, value = m.group(1), m.group(2).strip()
+        if value in (">", ">-", "|", "|-", ">+", "|+"):
+            block = []
+            while i < len(lines) and lines[i].strip() != "---" and (not lines[i].strip() or lines[i][:1] in (" ", "\t")):
+                block.append(lines[i].strip())
+                i += 1
+            value = (" " if value.startswith(">") else "\n").join(b for b in block if b)
+        elif value.startswith('"') and value.endswith('"') and len(value) >= 2:
+            try:
+                value = json.loads(value)
+            except ValueError:
+                value = value[1:-1]
+        elif value.startswith("'") and value.endswith("'") and len(value) >= 2:
+            value = value[1:-1].replace("''", "'")
+        out[key] = value
+    if i >= len(lines):
+        return None
+    return out
+
+
+def skills_root(app: App) -> str:
+    if app.is_dir("skills") and any(p.is_dir() and (p / "SKILL.md").is_file() for p in app.path("skills").iterdir()):
+        return "skills"
+    return ".claude/skills"
+
+
+def packs_in(app: App, root: str) -> list[str]:
+    if not app.is_dir(root):
+        return []
+    return sorted(p.name for p in app.path(root).iterdir() if p.is_dir() and (p / "SKILL.md").is_file())
+
+
+def version_tuple(v: object) -> tuple[int, ...] | None:
+    if not isinstance(v, str) or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", v):
+        return None
+    return tuple(int(x) for x in v.split("."))
+
+
+def check_skills_dock(app: App, r: Report) -> None:
+    import hashlib
+
+    r.check("6.8", "6.9", "6.10", "6.11", "6.12", "6.13")
+    lid = (app.name or "").lower()
+    root = skills_root(app)
+    packs = packs_in(app, root)
+    if not packs:
+        r.fail("6.8", "no skills folder with a pack: neither skills/ nor .claude/skills holds a folder with a SKILL.md", root)
+    entry = app.json(f"apps/{app.name}.json") if app.name else None
+    named = entry.get("agents", {}).get("skills") if isinstance(entry, dict) and isinstance(entry.get("agents"), dict) else None
+    if isinstance(named, str) and named.rstrip("/") != root:
+        r.fail("6.8", f"the entry names {named!r} as the skills folder, but the packs are in {root}", f"apps/{app.name}.json", json_line(app.text(f"apps/{app.name}.json"), "skills"))
+    files = app.files()
+    sub_found: dict[str, list[str]] = {}
+    for pack in packs:
+        rel = f"{root}/{pack}/SKILL.md"
+        fm = front_matter(app.text(rel) or "")
+        if fm is None:
+            r.fail("6.9", "SKILL.md does not start with front matter between --- lines", rel, 1)
+        else:
+            name = fm.get("name")
+            desc = fm.get("description")
+            if not name:
+                r.fail("6.9", "the front matter has no name", rel, line_of(app.text(rel), r"^---"))
+            elif name != pack or len(name) > 64:
+                r.fail("6.9", f"name {name!r} is not the folder's name or is over 64 characters", rel, line_of(app.text(rel), r"^name:"))
+            if not desc:
+                r.fail("6.9", "the front matter has no description", rel, line_of(app.text(rel), r"^---"))
+            elif len(desc) > 1024:
+                r.fail("6.9", f"the description is {len(desc)} characters, over 1024", rel, line_of(app.text(rel), r"^description:"))
+            for key, value in (("name", name), ("description", desc)):
+                if value and XML_TAG_RE.search(value):
+                    r.fail("6.9", f"the {key} holds an XML tag", rel, line_of(app.text(rel), rf"^{key}:"))
+        prefix = f"{root}/{pack}/"
+        mine = [f for f in files if f.startswith(prefix) and not f.endswith(".pyc") and f.rsplit("/", 1)[-1] not in PACK_SKIP]
+        for f in mine:
+            if f.lower().endswith(ARCHIVES):
+                r.fail("6.10", "an archive file in a skill pack", f)
+        if len(mine) > 200:
+            r.fail("6.10", f"the pack holds {len(mine)} files, over 200", f"{root}/{pack}")
+        size = sum(app.path(f).stat().st_size for f in mine)
+        if size >= 30 * 1024 * 1024:
+            r.fail("6.10", f"the pack is {size} bytes, not under 30 MB", f"{root}/{pack}")
+        subdir = f"{root}/{pack}/sub-skills"
+        sub_found[pack] = sorted(p.name for p in app.path(subdir).iterdir() if p.is_dir() and (p / "SUB-SKILL.md").is_file()) if app.is_dir(subdir) else []
+    if packs and f"{lid}-harness" not in packs:
+        r.fail("6.12", f"no pack named {lid}-harness", root)
+    if len(packs) == 1:
+        r.fail("6.12", "only one pack; a harness pack and a driving pack are expected", root)
+    for mirror in (".claude/skills", ".agents/skills"):
+        if mirror == root:
+            continue
+        for pack in packs:
+            src = app.path(f"{root}/{pack}/SKILL.md")
+            dst_rel = f"{mirror}/{pack}/SKILL.md"
+            if not app.is_file(dst_rel) or app.path(dst_rel).read_bytes() != src.read_bytes():
+                r.fail("6.13", f"{pack} is not mirrored unchanged into {mirror}", dst_rel)
+    man_rel = "agents/manifest.json"
+    man = app.json(man_rel)
+    man_text = app.text(man_rel)
+    if isinstance(man, dict) and isinstance(man.get("skills"), list):
+        listed = [s.get("name") for s in man["skills"] if isinstance(s, dict)]
+        if listed != packs:
+            r.fail("6.11", f"the manifest lists {listed} but the skills folder holds {packs}", man_rel, json_line(man_text, "skills"))
+        for s in man["skills"]:
+            if isinstance(s, dict) and s.get("name") in sub_found and sorted(s.get("sub_skills") or []) != sub_found[s["name"]]:
+                r.fail("6.11", f"the sub-skills listed for {s['name']} are not the folders under its sub-skills/", man_rel, line_of(man_text, r'"' + re.escape(s["name"]) + r'"'))
+    if isinstance(man, dict) and isinstance(man.get("mcp"), dict):
+        r.check("5.3")
+        if not man["mcp"].get("tools"):
+            r.fail("5.3", "the manifest lists no MCP tool", man_rel, json_line(man_text, "tools"))
+        refs = [f for f in files if f.startswith(f"{root}/") and "/references/" in f and re.search(r"tool|command", f.rsplit("/", 1)[-1], re.IGNORECASE)]
+        if not refs:
+            r.fail("5.3", "no pack carries a generated tool or command reference under references/", root)
+    dock = man.get("dock") if isinstance(man, dict) else None
+    if isinstance(dock, dict) and dock.get("present") is True:
+        r.check("6.14", "6.15")
+        folder = "frontend/src/dock"
+        dm_rel = f"{folder}/MANIFEST.json"
+        dm = app.json(dm_rel)
+        if not isinstance(dm, dict) or dm.get("module") != "dock" or not isinstance(dm.get("files"), dict) or version_tuple(dm.get("version")) is None:
+            r.fail("6.14", "the dock module's MANIFEST.json is missing or does not name module dock, a version and its files", dm_rel)
+        else:
+            present = sorted(p.name for p in app.path(folder).iterdir() if p.is_file() and p.name != "MANIFEST.json")
+            listed = dm["files"]
+            for n in present:
+                if n not in listed:
+                    r.fail("6.14", f"{n} is in the dock folder but not in its MANIFEST.json", f"{folder}/{n}")
+                elif hashlib.sha256(app.path(f"{folder}/{n}").read_bytes()).hexdigest() != listed[n]:
+                    r.fail("6.14", f"{n} differs from the SHA-256 in MANIFEST.json: the module was edited", f"{folder}/{n}")
+            for n in listed:
+                if n not in present:
+                    r.fail("6.14", f"{n} is listed in MANIFEST.json but missing", dm_rel, line_of(app.text(dm_rel), r'"' + re.escape(n) + r'"'))
+            if version_tuple(dm.get("version")) < DOCK_MIN:
+                r.fail("6.15", f"the dock module is {dm.get('version')}, older than 2.2.1", dm_rel, json_line(app.text(dm_rel), "version"))
+        if not app.is_file("frontend/src/dock-adapter.ts"):
+            r.fail("6.15", "the dock is not reached through frontend/src/dock-adapter.ts", "frontend/src/dock-adapter.ts")
+
+
+FAMILY_VERSION_RE = re.compile(r"^[0-9]\.(?:0|[1-9][0-9]?)\.[0-9](?:-(?:beta|rc)\.[0-9]+)?\Z")
+
+
+def check_versions(app: App, r: Report) -> None:
+    r.check("7.1", "7.2", "7.3")
+    conf_rel = "src-tauri/tauri.conf.json"
+    conf = app.json(conf_rel)
+    version = conf.get("version") if isinstance(conf, dict) else None
+    if not isinstance(version, str):
+        r.fail("7.1", "src-tauri/tauri.conf.json gives no version", conf_rel)
+        return
+    r.version = version
+    conf_text = app.text(conf_rel)
+    if not FAMILY_VERSION_RE.match(version):
+        r.fail("7.1", f"{version} is not x.yy.z: a single digit, a number up to 99 and a single digit, none with a leading 0", conf_rel, json_line(conf_text, "version"))
+    sites: list[tuple[str, object, int | None]] = []
+    cargo = app.text("src-tauri/Cargo.toml")
+    crate = None
+    if cargo is not None:
+        pkg = re.search(r"^\[package\]\s*$(.*?)(?=^\[|\Z)", cargo, re.MULTILINE | re.DOTALL)
+        body = pkg.group(1) if pkg else ""
+        m = re.search(r'^version\s*=\s*"([^"]*)"', body, re.MULTILINE)
+        n = re.search(r'^name\s*=\s*"([^"]*)"', body, re.MULTILINE)
+        crate = n.group(1) if n else None
+        sites.append(("src-tauri/Cargo.toml", m.group(1) if m else None, line_of(cargo, r'^version\s*=')))
+    else:
+        sites.append(("src-tauri/Cargo.toml", None, None))
+    lock = app.text("src-tauri/Cargo.lock")
+    if lock is not None and crate:
+        m = re.search(r'^name = "' + re.escape(crate) + r'"\nversion = "([^"]*)"', lock, re.MULTILINE)
+        sites.append(("src-tauri/Cargo.lock", m.group(1) if m else None, line_of(lock, r'^name = "' + re.escape(crate) + r'"$')))
+    else:
+        sites.append(("src-tauri/Cargo.lock", None, None))
+    pkg = app.json("frontend/package.json")
+    sites.append(("frontend/package.json", pkg.get("version") if isinstance(pkg, dict) else None, json_line(app.text("frontend/package.json"), "version")))
+    plock = app.json("frontend/package-lock.json")
+    plock_text = app.text("frontend/package-lock.json")
+    if isinstance(plock, dict):
+        sites.append(("frontend/package-lock.json", plock.get("version"), json_line(plock_text, "version")))
+        root_pkg = (plock.get("packages") or {}).get("") if isinstance(plock.get("packages"), dict) else None
+        sites.append(("frontend/package-lock.json", root_pkg.get("version") if isinstance(root_pkg, dict) else None, line_of(plock_text, r'^\s*"":\s*\{')))
+    else:
+        sites.append(("frontend/package-lock.json", None, None))
+    vts = app.text("frontend/src/version.ts")
+    m = re.search(r"^export const VERSION = '([^']*)';", vts or "", re.MULTILINE)
+    sites.append(("frontend/src/version.ts", m.group(1) if m else None, line_of(vts, r"^export const VERSION")))
+    init = app.text("backend/app/__init__.py")
+    m = re.search(r'^__version__\s*=\s*["\']([^"\']*)["\']', init or "", re.MULTILINE)
+    sites.append(("backend/app/__init__.py", m.group(1) if m else None, line_of(init, r"^__version__")))
+    for rel, found, line in sites:
+        if found is None:
+            r.fail("7.2", f"no version found where the site keeps it (expected {version})", rel, line)
+        elif found != version:
+            r.fail("7.2", f"{found} differs from {version} in tauri.conf.json", rel, line)
+    log = app.text("CHANGELOG.md")
+    if log is not None and not re.search(r"^##\s+v?" + re.escape(version) + r"\b", log, re.MULTILINE):
+        r.fail("7.3", f"no ## {version} section", "CHANGELOG.md")
+
+
+def licence_of(text: str) -> str | None:
+    head = " ".join(text[:6000].split())
+    low = head.lower()
+    if "apache license" in low and "version 2.0" in low:
+        return "Apache-2.0"
+    if "gnu affero general public license" in low and "version 3" in low:
+        return "AGPL-3.0"
+    if "gnu lesser general public license" in low:
+        return None
+    if "gnu general public license" in low and "version 3" in low:
+        return "GPL-3.0"
+    if "mozilla public license" in low and "2.0" in low:
+        return "MPL-2.0"
+    if "permission is hereby granted, free of charge" in low:
+        return "MIT"
+    if "permission to use, copy, modify, and/or distribute" in low:
+        return "ISC"
+    if "redistribution and use in source and binary forms" in low:
+        return "BSD-3-Clause" if "neither the name" in low else "BSD-2-Clause"
+    return None
+
+
+def same_licence(detected: str, named: object) -> bool:
+    if not isinstance(named, str):
+        return False
+    if named == detected:
+        return True
+    return detected in ("GPL-3.0", "AGPL-3.0") and named in (f"{detected}-only", f"{detected}-or-later")
+
+
+def only_gpl(expression: object) -> bool:
+    if not isinstance(expression, str) or not expression.strip():
+        return False
+    text = expression.replace("(", " ").replace(")", " ")
+    choices = re.split(r"\s+OR\s+", text.strip(), flags=re.IGNORECASE)
+    for choice in choices:
+        atoms = [a.strip() for a in re.split(r"\s+AND\s+", choice, flags=re.IGNORECASE) if a.strip()]
+        if not any(re.match(r"^A?GPL", a, re.IGNORECASE) for a in atoms):
+            return False
+    return True
+
+
+def named_in(notice: str, dep: str) -> bool:
+    low = notice.lower()
+    dep = dep.lower()
+    last = dep.rsplit("/", 1)[-1]
+    scope = dep[1:].split("/", 1)[0] if dep.startswith("@") and "/" in dep else None
+    tries = {dep, last, last.replace("-", " "), last.replace("_", "-"), last.replace("-", "_")}
+    if scope and scope in low and last.replace("-", " ") in low:
+        return True
+    return any(t and re.search(r"(?<![a-z0-9])" + re.escape(t) + r"(?![a-z0-9])", low) for t in tries)
+
+
+def check_licences(app: App, r: Report) -> None:
+    r.check("8.1", "8.2", "8.3", "8.4", "8.5")
+    text = app.text("LICENSE")
+    detected = licence_of(text) if text is not None else None
+    if text is not None and detected is None:
+        r.fail("8.1", "LICENSE is not a licence the checker recognises (Apache-2.0, MIT, BSD-2-Clause, BSD-3-Clause, ISC, MPL-2.0, GPL-3.0, AGPL-3.0)", "LICENSE", 1)
+    if detected:
+        names: list[tuple[str, object, int | None]] = []
+        pkg = app.json("frontend/package.json")
+        if isinstance(pkg, dict):
+            names.append(("frontend/package.json", pkg.get("license"), json_line(app.text("frontend/package.json"), "license")))
+        conf = app.json("src-tauri/tauri.conf.json")
+        bundle_lic = (conf.get("bundle") or {}).get("license") if isinstance(conf, dict) and isinstance(conf.get("bundle"), dict) else None
+        if bundle_lic is not None:
+            names.append(("src-tauri/tauri.conf.json", bundle_lic, json_line(app.text("src-tauri/tauri.conf.json"), "license")))
+        if app.name:
+            entry = app.json(f"apps/{app.name}.json")
+            if isinstance(entry, dict) and isinstance(entry.get("catalog"), dict):
+                names.append((f"apps/{app.name}.json", entry["catalog"].get("licence"), json_line(app.text(f"apps/{app.name}.json"), "licence")))
+        row = app.json("apps/products-row.json")
+        if isinstance(row, dict):
+            names.append(("apps/products-row.json", row.get("licence"), json_line(app.text("apps/products-row.json"), "licence")))
+        for rel, named, line in names:
+            if not same_licence(detected, named):
+                r.fail("8.2", f"names the licence {named!r} but LICENSE is {detected}", rel, line)
+    notice = app.text("NOTICE.md")
+    if notice is not None:
+        lines = notice.splitlines()
+        table = any(re.match(r"^\s*\|.*licen[cs]e.*\|\s*$", lines[i], re.IGNORECASE) and re.match(r"^\s*\|[\s:|-]+\|\s*$", lines[i + 1]) for i in range(len(lines) - 1))
+        if not table:
+            r.fail("8.3", "no table with a licence column", "NOTICE.md")
+        pkg = app.json("frontend/package.json")
+        if isinstance(pkg, dict):
+            for dep in pkg.get("dependencies") or {}:
+                if not named_in(notice, dep):
+                    r.fail("8.4", f"the window dependency {dep} is not named in NOTICE.md", "frontend/package.json", json_line(app.text("frontend/package.json"), dep))
+        req = app.text("backend/requirements.txt")
+        for i, line in enumerate((req or "").splitlines(), 1):
+            spec = line.split("#", 1)[0].strip()
+            if not spec or spec.startswith("-"):
+                continue
+            dep = re.split(r"[\s=<>!~;\[]", spec, maxsplit=1)[0]
+            if dep and not named_in(notice, dep):
+                r.fail("8.4", f"the engine dependency {dep} is not named in NOTICE.md", "backend/requirements.txt", i)
+    plock = app.json("frontend/package-lock.json")
+    if isinstance(plock, dict) and isinstance(plock.get("packages"), dict):
+        plock_text = app.text("frontend/package-lock.json")
+        for key, info in plock["packages"].items():
+            if not key or not isinstance(info, dict) or info.get("dev"):
+                continue
+            if only_gpl(info.get("license")):
+                r.fail("8.5", f"{key.rsplit('node_modules/', 1)[-1]} ships under {info.get('license')} only", "frontend/package-lock.json", line_of(plock_text, r'"' + re.escape(key) + r'"\s*:'))
+
+
+LAWS = [
+    ("9.1", "hand-made, surgical or single-region edits", [r"SEDO|surgical|single[- ]region|hand[- ]made|hand edits?|one region"]),
+    ("9.2", "DOM flash or flicker", [r"flash|flicker"]),
+    ("9.3", "tokens and z-index", [r"tokens?\b", r"z-index"]),
+    ("9.4", "emoji", [r"emoji"]),
+    ("9.5", "the em dash or U+2014", [r"em[- ]dash|U\+2014"]),
+    ("9.6", "HASHOUT_LOG", [r"HASHOUT"]),
+    ("9.7", "a commit identity as name <address> and Co-Authored-By", [r"[A-Za-z0-9._-]+\s*<[^<>@\s]+@[^<>\s]+>", r"Co-Authored-By"]),
+]
+TEXT_SUFFIXES = (".md", ".ts", ".tsx", ".js", ".mjs", ".cjs", ".css", ".html", ".json", ".py", ".rs", ".toml", ".yml", ".yaml", ".sh", ".bat")
+PICTOGRAPH_RE = re.compile("[" + "".join(f"{chr(a)}-{chr(b)}" for a, b in ((0x1F000, 0x1FAFF), (0x2600, 0x27BF), (0x2B00, 0x2BFF))) + chr(0xFE0F) + "]")
+EM_DASH = chr(0x2014)
+EN_DASH = chr(0x2013)
+
+
+def check_laws(app: App, r: Report) -> None:
+    r.check("9.1", "9.2", "9.3", "9.4", "9.5", "9.6", "9.7", "9.8", "9.9", "9.10")
+    root = skills_root(app)
+    law_files = ["CLAUDE.md", "AGENTS.md"] + [f"{root}/{p}/SKILL.md" for p in packs_in(app, root)]
+    corpus = "\n".join(app.text(f) or "" for f in law_files)
+    for number, what, patterns in LAWS:
+        for pattern in patterns:
+            if not re.search(pattern, corpus, re.IGNORECASE):
+                r.fail(number, f"CLAUDE.md, AGENTS.md and the packs' SKILL.md never name {what}", "CLAUDE.md")
+                break
+    for rel in app.files():
+        name = rel.rsplit("/", 1)[-1]
+        if not name.endswith(TEXT_SUFFIXES) or app.path(rel).stat().st_size > MAX_TEXT_BYTES:
+            continue
+        text = app.text(rel) or ""
+        if rel.endswith(".md"):
+            n = line_of(text, EM_DASH)
+            if n:
+                r.fail("9.8", f"{text.count(EM_DASH)} em dash(es) in markdown", rel, n)
+            n = line_of(text, EN_DASH)
+            if n:
+                r.fail("9.10", f"{text.count(EN_DASH)} en dash(es) in markdown", rel, n)
+        m = PICTOGRAPH_RE.search(text)
+        if m:
+            r.fail("9.9", f"an emoji or pictograph (U+{ord(m.group(0)):04X})", rel, text.count("\n", 0, m.start()) + 1)
+
+
+TEMPLATE_ID = "formstarter"
+
+
+def check_template_names(app: App, r: Report) -> None:
+    r.check("1.5")
+    if (app.name or "").lower() == TEMPLATE_ID:
+        return
+    pattern = re.compile(re.escape(TEMPLATE_ID), re.IGNORECASE)
+    for rel in app.files():
+        if rel.startswith("frontend/src/dock/") or app.path(rel).stat().st_size > MAX_TEXT_BYTES:
+            continue
+        name = rel.rsplit("/", 1)[-1]
+        if not (name.endswith(TEXT_SUFFIXES + (".txt", ".lock", ".gitignore")) or "." not in name):
+            continue
+        text = app.text(rel) or ""
+        m = pattern.search(text)
+        if m:
+            r.fail("1.5", f"{len(pattern.findall(text))} mention(s) of the template's name {m.group(0)}", rel, text.count("\n", 0, m.start()) + 1)
+        elif pattern.search(rel):
+            r.fail("1.5", "the path still carries the template's name", rel)
+
+
+SCHEMA_DIR = Path(__file__).resolve().parent.parent / "schema"
+ENTRY_FIELDS = ["app", "repository", "title", "enabled", "release", "version", "checks", "platforms", "toolchain", "build", "setup", "post_build", "artifacts", "extras", "assets", "notes", "updater", "signing", "agents", "catalog"]
+ENTRY_OPTIONAL = ["notes_for_owner"]
+PLATFORMS = {"macos-arm64", "macos-x64", "macos-universal", "linux-x64", "linux-arm64", "windows-x64", "windows-x86", "windows-arm64"}
+CATALOG_FIELDS = ["id", "name", "kind", "summary", "identifier", "licence", "state"]
+TYPES = {"object": dict, "array": list, "string": str, "boolean": bool, "null": type(None)}
+
+
+def schema_errors(value: object, schema: dict, where: str = "") -> list[str]:
+    out: list[str] = []
+    label = where or "the row"
+    if "const" in schema and value != schema["const"]:
+        out.append(f"{label} must be {schema['const']!r}")
+    if "enum" in schema and value not in schema["enum"]:
+        out.append(f"{label} must be one of {', '.join(map(str, schema['enum']))}")
+    kind = schema.get("type")
+    if kind and (not isinstance(value, TYPES[kind]) or (kind != "boolean" and isinstance(value, bool))):
+        return out + [f"{label} must be of type {kind}"]
+    if isinstance(value, str):
+        if "pattern" in schema and not re.search(schema["pattern"], value):
+            out.append(f"{label} {value!r} does not match {schema['pattern']}")
+        if len(value) < schema.get("minLength", 0):
+            out.append(f"{label} is empty")
+        if "maxLength" in schema and len(value) > schema["maxLength"]:
+            out.append(f"{label} is over {schema['maxLength']} characters")
+    if isinstance(value, list):
+        if len(value) < schema.get("minItems", 0):
+            out.append(f"{label} has too few items")
+        if schema.get("uniqueItems") and len({json.dumps(v, sort_keys=True) for v in value}) != len(value):
+            out.append(f"{label} repeats an item")
+        if isinstance(schema.get("items"), dict):
+            for i, v in enumerate(value):
+                out += schema_errors(v, schema["items"], f"{label}[{i}]")
+    if isinstance(value, dict):
+        props = schema.get("properties", {})
+        for key in schema.get("required", []):
+            if key not in value:
+                out.append(f"{(where + '.') if where else ''}{key} is required")
+        for key, v in value.items():
+            name = f"{where}.{key}" if where else key
+            if key in props:
+                out += schema_errors(v, props[key], name)
+            elif schema.get("additionalProperties") is False:
+                out.append(f"{name} is not a field of this file")
+    return out
+
+
+def check_entry(app: App, r: Report) -> None:
+    r.check("11.1", "11.7", "12.2")
+    name = app.name
+    if name is None:
+        return
+    rel = f"apps/{name}.json"
+    entry = app.json(rel)
+    text = app.text(rel)
+    if entry is None:
+        r.fail("11.1", f"{rel} is missing", rel)
+    elif not isinstance(entry, dict):
+        r.fail("11.1", f"{rel} is not one JSON object ({entry})", rel)
+    else:
+        r.check("11.2", "11.3", "11.4", "11.5", "11.6")
+        for key in ENTRY_FIELDS:
+            if key not in entry:
+                r.fail("11.2", f"{key} is missing", rel)
+        for key in entry:
+            if key not in ENTRY_FIELDS and key not in ENTRY_OPTIONAL:
+                r.fail("11.2", f"{key} is not a field a new app writes", rel, json_line(text, key))
+        if entry.get("app") != name:
+            r.fail("11.3", f"app is {entry.get('app')!r}, not {name!r}", rel, json_line(text, "app"))
+        if not isinstance(entry.get("repository"), str) or not re.fullmatch(r"nodemode-dev/[A-Za-z0-9._-]+", entry["repository"]):
+            r.fail("11.3", f"repository {entry.get('repository')!r} is not nodemode-dev/<repo>", rel, json_line(text, "repository"))
+        if entry.get("release") != "draft":
+            r.fail("11.3", f"release is {entry.get('release')!r}, not draft", rel, json_line(text, "release"))
+        version = entry.get("version")
+        if not isinstance(version, dict) or version.get("file") != "src-tauri/tauri.conf.json":
+            r.fail("11.3", "version.file is not src-tauri/tauri.conf.json", rel, json_line(text, "version"))
+        checks = entry.get("checks")
+        if not isinstance(checks, list) or not checks:
+            r.fail("11.3", "checks names no workflow", rel, json_line(text, "checks"))
+        else:
+            for c in checks:
+                if not isinstance(c, str) or not app.is_file(f".github/workflows/{c}"):
+                    r.fail("11.3", f"checks names {c!r}, which is not under .github/workflows/", rel, json_line(text, "checks"))
+        for p in entry.get("platforms") if isinstance(entry.get("platforms"), list) else []:
+            if not isinstance(p, str) or p.rstrip("?").partition("=")[0] not in PLATFORMS:
+                r.fail("11.3", f"platform {p!r} is not on the list", rel, json_line(text, "platforms"))
+        build = entry.get("build") if isinstance(entry.get("build"), dict) else {}
+        if build.get("mode") != "contract":
+            r.fail("11.4", f"build.mode is {build.get('mode')!r}, not contract", rel, json_line(text, "mode"))
+        if build.get("cli") != name:
+            r.fail("11.4", f"build.cli is {build.get('cli')!r}, not the launcher {name!r}", rel, json_line(text, "cli"))
+        for key in ("install", "install_desktop"):
+            if build.get(key) is not True:
+                r.fail("11.4", f"build.{key} is not true", rel, json_line(text, key))
+        if build.get("windows_shell") not in ("bash", "cmd"):
+            r.fail("11.4", "build.windows_shell is not bash or cmd", rel, json_line(text, "windows_shell"))
+        agents = entry.get("agents")
+        man = app.json("agents/manifest.json")
+        if not isinstance(agents, dict) or not isinstance(agents.get("skills"), str) or not isinstance(agents.get("mcp"), bool):
+            r.fail("11.5", "agents is not {skills: <folder>, mcp: true or false}", rel, json_line(text, "agents"))
+        elif isinstance(man, dict) and "mcp" in man and agents["mcp"] != (man["mcp"] is not None):
+            r.fail("11.5", f"agents.mcp is {str(agents['mcp']).lower()} but the manifest's mcp is {'null' if man['mcp'] is None else 'an object'}", rel, json_line(text, "mcp"))
+        cat = entry.get("catalog") if isinstance(entry.get("catalog"), dict) else None
+        if cat is None:
+            r.fail("11.6", "catalog is missing", rel)
+        else:
+            for key in CATALOG_FIELDS:
+                if key not in cat:
+                    r.fail("11.6", f"catalog.{key} is missing", rel, json_line(text, "catalog"))
+            conf = app.json("src-tauri/tauri.conf.json")
+            ident = conf.get("identifier") if isinstance(conf, dict) else None
+            if "identifier" in cat and cat["identifier"] != ident:
+                r.fail("11.6", f"catalog.identifier {cat['identifier']!r} is not the shell's identifier {ident!r}", rel, json_line(text, "identifier"))
+            if "id" in cat and not (isinstance(cat["id"], str) and NEW_NAME_RE.match(cat["id"])):
+                r.fail("11.6", f"catalog.id {cat['id']!r} does not match ^[a-z][a-z0-9-]{{1,31}}$", rel, json_line(text, "id"))
+            if "kind" in cat and not (isinstance(cat["kind"], str) and re.fullmatch(r"[a-z][a-z-]{1,23}", cat["kind"])):
+                r.fail("11.6", f"catalog.kind {cat['kind']!r} does not match ^[a-z][a-z-]{{1,23}}$", rel, json_line(text, "kind"))
+            if "state" in cat and cat["state"] not in ("prelaunch", "public", "live"):
+                r.fail("11.6", f"catalog.state {cat['state']!r} is not prelaunch, public or live", rel, json_line(text, "state"))
+            exts = cat.get("project_extensions", [])
+            if not isinstance(exts, list) or any(not isinstance(x, str) or not re.fullmatch(r"\.[a-z0-9]+", x) for x in exts):
+                r.fail("11.6", "catalog.project_extensions holds an extension that does not match ^\\.[a-z0-9]+$", rel, json_line(text, "project_extensions"))
+    row_rel = "apps/products-row.json"
+    row = app.json(row_rel)
+    row_text = app.text(row_rel)
+    if row is None:
+        r.fail("11.7", f"{row_rel} is missing", row_rel)
+    elif isinstance(row, ValueError):
+        r.fail("11.7", f"{row_rel} is not JSON ({row})", row_rel)
+    else:
+        try:
+            schema = json.loads((SCHEMA_DIR / "products-row.schema.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            r.fail("11.7", f"the kit's products row schema cannot be read ({e})", row_rel)
+            schema = None
+        if schema is not None:
+            for message in schema_errors(row, schema):
+                key = message.split(" ", 1)[0].split(".")[0].split("[")[0]
+                r.fail("11.7", message, row_rel, json_line(row_text, key))
+        cat = entry.get("catalog") if isinstance(entry, dict) and isinstance(entry.get("catalog"), dict) else None
+        if isinstance(row, dict) and cat is not None:
+            for key in ("id", "kind", "identifier", "licence"):
+                if row.get(key) != cat.get(key):
+                    r.fail("11.7", f"{key} is {row.get(key)!r} but the entry's catalog has {cat.get(key)!r}", row_rel, json_line(row_text, key))
+            if sorted(row.get("project_extensions") or []) != sorted(cat.get("project_extensions") or []):
+                r.fail("11.7", "project_extensions differ from the entry's catalog", row_rel, json_line(row_text, "project_extensions"))
+    fa = app.json("apps/form-app.json")
+    if isinstance(fa, dict) and r.version and fa.get("version") != r.version:
+        r.fail("12.2", f"version is {fa.get('version')!r}, not {r.version}", "apps/form-app.json", json_line(app.text("apps/form-app.json"), "version"))
+
+
+CHECKS = [check_name, check_template_names, check_launcher, check_layout, check_engine_window, check_agents, check_skills_dock, check_versions, check_licences, check_laws, check_entry]
+
+
+def validate(folder: Path, shown: str) -> dict:
+    r = Report(shown)
+    if not folder.is_dir():
+        r.fail("1.1", "the folder does not exist")
+        return r.data()
+    app = App(folder)
+    for fn in CHECKS:
+        fn(app, r)
+    return r.data()
+
+
+def print_report(data: dict) -> None:
+    head = f"Form App Contract {data['contract']} · {data['app'] or '(no app found)'}"
+    if data["version"]:
+        head += f" {data['version']}"
+    print(f"{head} · {data['folder']}")
+    for level in ("MUST", "SHOULD"):
+        rows = [p for p in data["problems"] if p["level"] == level]
+        if not rows:
+            continue
+        print(f"\n{level} {'failed' if level == 'MUST' else 'not held'}")
+        for p in rows:
+            where = ""
+            if p["file"]:
+                where = f" · {p['file']}" + (f":{p['line']}" if p["line"] else "")
+            print(f"  {p['clause']:<5} {p['rule']}: {p['message']}{where}")
+    print("\nleft to review by an owner")
+    for item in data["review"]:
+        print(f"  {item['clause']:<5} {item['rule']}")
+    c = data["counts"]
+    verdict = "passes every MUST clause the tool checks" if data["ok"] else "fails"
+    print(f"\n{verdict}: {c['must_failed']} MUST failed, {c['should_failed']} SHOULD not held, {c['checked']} clauses checked, {c['review']} left to review")
+
+
+def cmd_validate(args: argparse.Namespace) -> int:
+    data = validate(Path(args.folder), args.folder)
+    if args.json:
+        print(json.dumps(data, indent=2, ensure_ascii=False))
+    else:
+        print_report(data)
+    return 0 if data["ok"] else 1
+
+
+def cmd_entry(args: argparse.Namespace) -> int:
+    folder = Path(args.folder)
+    if not folder.is_dir():
+        print(f"formapp: {args.folder} is not a folder", file=sys.stderr)
+        return 1
+    app = App(folder)
+    name = find_name(app)
+    if name is None:
+        print("formapp: found no single <app>_oc_install at the root to name the app", file=sys.stderr)
+        return 1
+    entry = app.json(f"apps/{name}.json")
+    if entry is None:
+        print(f"formapp: apps/{name}.json is missing", file=sys.stderr)
+        return 1
+    if not isinstance(entry, dict):
+        print(f"formapp: apps/{name}.json is not one JSON object ({entry})", file=sys.stderr)
+        return 1
+    print(json.dumps(entry, indent=2, ensure_ascii=False))
+    return 0
+
+
+TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "template"
+TEMPLATE_MAP = "TEMPLATE.json"
+TEMPLATE_FIELDS = ["id", "name", "env_prefix", "identifier", "window_port", "preview_port", "engine_port", "version", "kind", "summary", "licence"]
+TOKEN_MATCHES = {"text", "number", "keyed"}
+
+
+class NewError(Exception):
+    pass
+
+
+def load_template(template: Path) -> dict:
+    if template.is_symlink() or not template.is_dir():
+        raise NewError(f"the template folder {template} is missing")
+    path = template / TEMPLATE_MAP
+    if path.is_symlink() or not path.is_file():
+        raise NewError(f"{path} is missing: the template declares its tokens there")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise NewError(f"{path} cannot be read as JSON ({e})")
+    if not isinstance(data, dict) or data.get("format") != "form-app-template" or data.get("format_version") != 1:
+        raise NewError(f"{path} is not a form-app-template file, format version 1")
+    ident = data.get("template")
+    if not isinstance(ident, dict) or any(k not in ident for k in TEMPLATE_FIELDS):
+        raise NewError(f"{path}: template must give {', '.join(TEMPLATE_FIELDS)}")
+    tokens = data.get("tokens")
+    if not isinstance(tokens, list) or not tokens:
+        raise NewError(f"{path}: tokens must be a non-empty list")
+    for t in tokens:
+        if not isinstance(t, dict) or not isinstance(t.get("token"), str) or not t["token"] or t.get("match") not in TOKEN_MATCHES or not isinstance(t.get("field"), str):
+            raise NewError(f"{path}: each token needs token, field and a match of text, number or keyed")
+        if t["match"] == "keyed" and (not isinstance(t.get("keys"), list) or not t["keys"]):
+            raise NewError(f"{path}: the keyed token {t['token']!r} names no keys")
+    for key in ("names", "locks"):
+        if not isinstance(data.get(key), list):
+            raise NewError(f"{path}: {key} must be a list")
+    for key in ("verbatim", "never_copied"):
+        if not isinstance(data.get(key), dict):
+            raise NewError(f"{path}: {key} must be an object")
+    return data
+
+
+def under(rel: str, prefixes: list[str]) -> bool:
+    return any(rel == p.rstrip("/") or rel.startswith(p.rstrip("/") + "/") for p in prefixes)
+
+
+def never_copied(rel: str, is_dir: bool, rules: dict) -> bool:
+    if rel in rules.get("kept", []):
+        return False
+    name = rel.rsplit("/", 1)[-1]
+    if is_dir and name in rules.get("folders", []):
+        return True
+    if under(rel, rules.get("paths", [])) and not any(k.startswith(rel + "/") for k in rules.get("kept", [])):
+        return True
+    if not is_dir and (name in rules.get("files", []) or name.endswith(tuple(rules.get("suffixes", [])))):
+        return True
+    return False
+
+
+def plan_copy(template: Path, data: dict) -> list[tuple[str, str]]:
+    rules = data["never_copied"]
+    verbatim = data["verbatim"]
+    locks = set(data["locks"])
+    plan: list[tuple[str, str]] = []
+    for top, dirs, names in os.walk(template, followlinks=False):
+        base = Path(top)
+        kept_dirs = []
+        for d in sorted(dirs):
+            rel = (base / d).relative_to(template).as_posix()
+            if (base / d).is_symlink():
+                raise NewError(f"the template holds a symbolic link at {rel}; new never follows one")
+            if not never_copied(rel, True, rules):
+                kept_dirs.append(d)
+        dirs[:] = kept_dirs
+        for n in sorted(names):
+            p = base / n
+            rel = p.relative_to(template).as_posix()
+            if p.is_symlink():
+                raise NewError(f"the template holds a symbolic link at {rel}; new never follows one")
+            if not p.is_file() or never_copied(rel, False, rules):
+                continue
+            if rel in locks:
+                kind = "lock"
+            elif under(rel, verbatim.get("folders", [])) or rel in verbatim.get("files", []) or n.lower().endswith(tuple(verbatim.get("suffixes", []))):
+                kind = "verbatim"
+            else:
+                kind = "renamed"
+            plan.append((rel, kind))
+    return plan
+
+
+class Renamer:
+    def __init__(self, tokens: list[dict], values: dict[str, str], names: list[str]) -> None:
+        self.values = values
+        self.text = self._compile(tokens, locks=False)
+        self.lock = self._compile([t for t in tokens if t.get("locks")], locks=True)
+        self.path = self._compile([t for t in tokens if t["token"] in names and t["match"] == "text"], locks=False)
+
+    def _compile(self, tokens: list[dict], locks: bool) -> tuple[re.Pattern[str], dict[str, dict]] | None:
+        parts = []
+        by_group: dict[str, dict] = {}
+        for i, t in enumerate(tokens):
+            if t["field"] not in self.values:
+                raise NewError(f"TEMPLATE.json: the token {t['token']!r} names the field {t['field']!r}, which new does not know")
+            word = re.escape(t["token"])
+            if t["match"] == "number":
+                pattern = rf"(?<![0-9]){word}(?![0-9])"
+            elif t["match"] == "keyed":
+                keys = "|".join(re.escape(k) for k in t["keys"])
+                pattern = rf"(?P<k{i}>[\"']?(?:{keys})[\"']?\s*[:=]\s*[\"']){word}(?=[\"'])"
+            else:
+                pattern = word
+            parts.append(f"(?P<t{i}>{pattern})")
+            by_group[f"t{i}"] = t
+        if not parts:
+            return None
+        return re.compile("|".join(parts)), by_group
+
+    def _apply(self, compiled: tuple[re.Pattern[str], dict[str, dict]] | None, text: str) -> str:
+        if compiled is None:
+            return text
+        pattern, by_group = compiled
+
+        def swap(m: re.Match[str]) -> str:
+            group = next(g for g, t in by_group.items() if m.group(g) is not None)
+            t = by_group[group]
+            prefix = m.group("k" + group[1:]) if t["match"] == "keyed" else ""
+            return prefix + self.values[t["field"]]
+
+        return pattern.sub(swap, text)
+
+    def contents(self, text: str, kind: str) -> str:
+        return self._apply(self.lock if kind == "lock" else self.text, text)
+
+    def rel(self, rel: str) -> str:
+        return "/".join(self._apply(self.path, part) for part in rel.split("/"))
+
+
+NEW_ID_RE = re.compile(r"^[a-z][a-z0-9]{1,31}\Z")
+DISPLAY_NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9]{1,39}\Z")
+KIND_RE = re.compile(r"^[a-z][a-z-]{1,23}\Z")
+SUMMARY_BANNED = set('"\\<>&`$') | {EM_DASH, EN_DASH}
+NEW_LICENCES = ["Apache-2.0"]
+
+
+def port_value(label: str, value: int) -> int:
+    if not 1024 <= value <= 65535:
+        raise NewError(f"the {label} port {value} is outside 1024 to 65535")
+    return value
+
+
+def new_values(args: argparse.Namespace, data: dict, taken: set[str]) -> dict[str, str]:
+    base = data["template"]
+    app_id = args.id
+    if not NEW_NAME_RE.match(app_id):
+        raise NewError(f"the id {app_id!r} does not match the catalogue pattern ^[a-z][a-z0-9-]{{1,31}}$")
+    if not NEW_ID_RE.match(app_id):
+        raise NewError(f"the id {app_id!r} holds a hyphen: the template writes the id inside Python, Rust and tool names, so new takes lower-case letters and digits only")
+    if app_id == base["id"]:
+        raise NewError(f"the id {app_id!r} is the template's own")
+    if app_id in taken:
+        raise NewError(f"the id {app_id!r} is taken by a family app")
+    name = args.name
+    if not DISPLAY_NAME_RE.match(name):
+        raise NewError(f"the name {name!r} is not one word of letters and digits starting with a letter, 2 to 40 characters (FormDemo, not \"Form Demo\")")
+    if name.lower() == str(base["name"]).lower():
+        raise NewError(f"the name {name!r} is the template's own")
+    identifier = args.identifier or f"ai.nodemode.{app_id}"
+    if not IDENT_RE.match(identifier):
+        raise NewError(f"the identifier {identifier!r} does not match ^[a-z0-9]+(\\.[a-z0-9-]+)+$")
+    if identifier == base["identifier"]:
+        raise NewError(f"the identifier {identifier!r} is the template's own")
+    kind = args.kind or str(base["kind"])
+    if not KIND_RE.match(kind):
+        raise NewError(f"the kind {kind!r} does not match ^[a-z][a-z-]{{1,23}}$")
+    summary = str(base["summary"]) if args.summary is None else args.summary
+    if not 1 <= len(summary) <= 160 or not summary.isprintable() or SUMMARY_BANNED.intersection(summary) or PICTOGRAPH_RE.search(summary):
+        raise NewError("the summary is one printable line of 1 to 160 characters, without quotes, backslashes, <, >, &, `, $, dashes U+2013 or U+2014, or pictographs")
+    licence = args.licence or str(base["licence"])
+    if licence not in NEW_LICENCES:
+        raise NewError(f"the licence {licence!r} cannot be written yet: the kit carries no licence text but Apache-2.0, so new accepts only {', '.join(NEW_LICENCES)} for now")
+    window = port_value("window", int(base["window_port"]) if args.window_port is None else args.window_port)
+    preview = port_value("preview", window + 1)
+    engine = port_value("engine", int(base["engine_port"]) if args.engine_port is None else args.engine_port)
+    if engine in (window, preview):
+        raise NewError(f"the engine port {engine} is the window port {window} or the preview port {preview}")
+    return {
+        "id": app_id,
+        "name": name,
+        "env": app_id.upper(),
+        "identifier": identifier,
+        "kind": kind,
+        "summary": summary,
+        "licence": licence,
+        "window_port": str(window),
+        "preview_port": str(preview),
+        "engine_port": str(engine),
+    }
+
+
+def family_ids(path: Path) -> set[str]:
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        raise NewError(f"the family ids file {path} cannot be read ({e})")
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return {line.split("#", 1)[0].strip().lower() for line in raw.splitlines() if line.split("#", 1)[0].strip()}
+    if isinstance(data, dict):
+        data = data.get("apps", [])
+    if not isinstance(data, list):
+        raise NewError(f"the family ids file {path} is JSON but neither a list nor an object with apps")
+    found: set[str] = set()
+    for item in data:
+        if isinstance(item, str):
+            found.add(item.lower())
+        elif isinstance(item, dict):
+            for key in ("id", "app"):
+                if isinstance(item.get(key), str):
+                    found.add(item[key].lower())
+    return found
+
+
+def is_binary(data: bytes) -> bool:
+    if b"\x00" in data[:8192]:
+        return True
+    try:
+        data.decode("utf-8")
+    except UnicodeDecodeError:
+        return True
+    return False
+
+
+def open_destination(dest: Path, template: Path) -> Path:
+    if os.path.islink(dest):
+        raise NewError(f"{dest} is a symbolic link; new never follows one")
+    try:
+        dest.resolve().relative_to(template.resolve())
+    except ValueError:
+        pass
+    else:
+        raise NewError(f"{dest} is inside the template")
+    if dest.exists():
+        if not dest.is_dir():
+            raise NewError(f"{dest} exists and is not a folder")
+        if any(dest.iterdir()):
+            raise NewError(f"{dest} exists and is not empty")
+    else:
+        parent = dest.absolute().parent
+        if not parent.is_dir():
+            raise NewError(f"the folder {parent} does not exist")
+        os.mkdir(dest)
+    return dest.resolve()
+
+
+def make_dirs(root: Path, rel_dir: str) -> None:
+    at = root
+    for part in [p for p in rel_dir.split("/") if p]:
+        at = at / part
+        if os.path.islink(at):
+            raise NewError(f"{at} became a symbolic link while new was writing")
+        if not at.exists():
+            os.mkdir(at)
+        elif not at.is_dir():
+            raise NewError(f"{at} is not a folder")
+
+
+def write_new(template: Path, root: Path, plan: list[tuple[str, str]], renamer: Renamer) -> list[str]:
+    targets: dict[str, str] = {}
+    for rel, _ in plan:
+        out = renamer.rel(rel)
+        parts = out.split("/")
+        if out.startswith("/") or any(p in ("", ".", "..") for p in parts):
+            raise NewError(f"{rel} would be written as {out!r}, outside the new folder")
+        if out in targets:
+            raise NewError(f"{rel} and {targets[out]} would both be written as {out}")
+        targets[out] = rel
+    nofollow = getattr(os, "O_NOFOLLOW", 0)
+    written: list[str] = []
+    for rel, kind in plan:
+        out = renamer.rel(rel)
+        src = template / rel
+        data = src.read_bytes()
+        if kind != "verbatim" and not is_binary(data):
+            data = renamer.contents(data.decode("utf-8"), kind).encode("utf-8")
+        target = root / out
+        make_dirs(root, out.rpartition("/")[0])
+        try:
+            target.parent.resolve().relative_to(root)
+        except ValueError:
+            raise NewError(f"{out} would be written outside {root}")
+        mode = src.lstat().st_mode & 0o777
+        fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | nofollow | getattr(os, "O_BINARY", 0), mode)
+        with os.fdopen(fd, "wb") as f:
+            f.write(data)
+        os.chmod(target, mode)
+        written.append(out)
+    return sorted(written)
+
+
+def cmd_new(args: argparse.Namespace) -> int:
+    template = Path(args.template) if args.template else TEMPLATE_DIR
+    try:
+        data = load_template(template)
+        taken = family_ids(Path(args.family_ids)) if args.family_ids else set()
+        values = new_values(args, data, taken)
+        renamer = Renamer(data["tokens"], values, data["names"])
+        plan = plan_copy(template, data)
+        root = open_destination(Path(args.dest), template)
+        files = write_new(template, root, plan, renamer)
+    except (NewError, OSError) as e:
+        if args.json:
+            print(json.dumps({"error": str(e)}, ensure_ascii=False))
+        else:
+            print(f"formapp new: {e}", file=sys.stderr)
+        return 1
+    if args.json:
+        print(json.dumps({"path": str(root), "id": values["id"], "name": values["name"], "files": files}, indent=2, ensure_ascii=False))
+        return 0
+    print(f"made {root}: {values['name']} ({values['id']}) from the {data['template']['name']} template")
+    print(f"  identifier {values['identifier']} · window {values['window_port']} · preview {values['preview_port']} · engine {values['engine_port']} · kind {values['kind']} · licence {values['licence']}")
+    print(f"  {len(files)} files; nothing was installed, built or regenerated")
+    print(f"next: cd {root} && ./{values['id']}_oc_install, then ./{values['id']} doctor")
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="formapp", description="Check a Form app folder against the Form App Contract. Reads files only; runs nothing from the folder.")
+    ap.add_argument("--version", action="version", version=f"Form App Contract {CONTRACT_VERSION}")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    v = sub.add_parser("validate", help="check every clause the tool can check and print one report; exit 1 when a MUST clause fails")
+    v.add_argument("folder")
+    v.add_argument("--json", action="store_true", help="print the report as JSON (schema/contract-report.schema.json)")
+    v.set_defaults(fn=cmd_validate)
+    e = sub.add_parser("entry", help="print the app's proposed registry entry, apps/<app>.json")
+    e.add_argument("folder")
+    e.set_defaults(fn=cmd_entry)
+    n = sub.add_parser("new", help="copy the app template into a new folder under a new name; installs, builds and regenerates nothing")
+    n.add_argument("dest", help="the new app's folder: must not exist, or be empty")
+    n.add_argument("--id", required=True, help="the catalogue id, launcher and registry name: lower-case letters and digits")
+    n.add_argument("--name", required=True, help="the display name, one word: FormDemo")
+    n.add_argument("--identifier", help="the bundle identifier (default ai.nodemode.<id>)")
+    n.add_argument("--kind", help="the catalogue kind (default the template's)")
+    n.add_argument("--summary", help="the one-line catalogue summary (default the template's)")
+    n.add_argument("--licence", help="the SPDX id of the app's licence (only Apache-2.0 for now)")
+    n.add_argument("--window-port", type=int, help="the window's port; the preview takes the next one (default the template's)")
+    n.add_argument("--engine-port", type=int, help="the engine's port (default the template's)")
+    n.add_argument("--family-ids", help="a file of ids the family's apps already use: one per line, or JSON (a list of ids, or of objects with id or app, or an object with apps)")
+    n.add_argument("--json", action="store_true", help="print {path, id, name, files} as JSON, or {error} when nothing was made")
+    n.add_argument("--template", help=argparse.SUPPRESS)
+    n.set_defaults(fn=cmd_new)
+    args = ap.parse_args(argv)
+    return args.fn(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
