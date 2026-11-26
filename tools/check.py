@@ -1069,7 +1069,7 @@ def main() -> int:
     ap.add_argument("--formcompiler", type=Path, help="a checkout of formcompiler, for checks 4 and 7")
     ap.add_argument("--formadaptor", type=Path, help="a checkout of formadaptor, for the agent manifest schema in check 3")
     ap.add_argument("--formportal", type=Path, help="a checkout of formportal, for the products schema and names")
-    ap.add_argument("--allow-missing-kit", action="store_true", help="let check 3 report NOT RUN without failing the run while kit/ is not vendored")
+    ap.add_argument("--allow-missing-kit", action="store_true", help="let check 3 report NOT RUN without failing the run in a copy of the tools that has no kit/; this repository always has it")
     ap.add_argument("--json", action="store_true", help="print the report as JSON")
     args = ap.parse_args()
 
