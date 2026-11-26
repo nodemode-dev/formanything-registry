@@ -270,6 +270,7 @@ def export_commit(gitdir: Path, commit: str, dest: Path) -> tuple[int, list[str]
         return 0, [], listed.stderr.decode("utf-8", "replace").strip()
     blobs: list[tuple[str, str]] = []
     skipped: list[str] = []
+    executable: set[str] = set()
     total = 0
     for item in listed.stdout.split(b"\0"):
         if not item:
@@ -287,6 +288,8 @@ def export_commit(gitdir: Path, commit: str, dest: Path) -> tuple[int, list[str]
         else:
             blobs.append((sha, rel))
             total += int(size)
+            if mode == "100755":
+                executable.add(rel)
     if len(blobs) > MAX_TREE_FILES or total > MAX_TREE_BYTES:
         return 0, skipped, f"{len(blobs)} files and {total} bytes at the commit, more than the checks read ({MAX_TREE_FILES} files, {MAX_TREE_BYTES} bytes)"
     shas = dest.parent / f"{dest.name}.shas"
@@ -305,6 +308,7 @@ def export_commit(gitdir: Path, commit: str, dest: Path) -> tuple[int, list[str]
             try:
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(data)
+                target.chmod(0o755 if rel in executable else 0o644)
             except OSError:
                 skipped.append(f"{rel} (could not be written out)")
         proc.wait()

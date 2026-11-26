@@ -2,6 +2,10 @@
 
 Why the registry's tools, schemas, data files and workflows are the way they are. Newest entry first.
 
+## The tree keeps the executable bit · 0.2.0 (tools/check.py)
+
+The app is written out blob by blob, and 0.1.0 wrote every file with the default mode, so the kit's clause 2.1 (the launcher is executable) failed on every app once check 3 ran. A blob of mode `100755` at the commit is now written `0755` and every other `0644`, which is what a checkout of the commit gives. Setting the bit runs nothing: the checks still only read the tree. Run here: before the change check 3 failed FormBlocks at 1a8a787 on clause 2.1 although `git ls-tree` gives its launcher mode 100755; after it the clause holds.
+
 ## Check 3 reads the kit's JSON report · 0.2.0 (tools/check.py, tools/registry.py)
 
 The 0.1.0 check guessed the kit's output as `path:line: message` lines; the kit that landed prints a text report for people and, with `--json`, the report `kit/schema/contract-report.schema.json` describes, so the guess turned the list of review clauses into failures. Check 3 now runs `python -I kit/tools/formapp.py validate <tree> --json` in the temporary folder, refuses a run whose output the kit's own report schema does not accept, and turns every MUST problem into a finding: the rule is `contract.<clause>`, the message is the clause's rule and what was found, and the file and line are the tree's. SHOULD problems and the clauses left to review are notes, since the contract does not fail an app on them and the owners read the review list in the report. A report whose `ok`, MUST count and exit code disagree is a failure of the kit, reported as `contract.kit`. `--allow-missing-kit` is kept for a copy of the tools without `kit/`; in this repository the kit is always there, so it changes nothing. Run here on a throwaway FormBlocks submission: the kit's one MUST problem and ten SHOULD problems came through with clause, rule, file and line.
