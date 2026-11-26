@@ -44,5 +44,5 @@ Every route that changes something needs the window key, sent as a header; only 
 
 - `engine venv missing, run ./formstarter install`: the scripts source `backend/venv`; run the install.
 - The doctor says Node is too old: install Node 22.12 or newer; do not lower the floor in `setup/lib.sh`.
-- The window loads but every action fails: the engine is not on the port the proxy uses (`FORMSTARTER_PORT`, `FORMSTARTER_BACKEND_PORT`).
+- The window loads but every action fails: the engine is not on the port the proxy uses (`FORMSTARTER_PORT`).
 - `desktop dev` or `desktop build` fails on Linux at WebKitGTK: install `libwebkit2gtk-4.1-dev`; the doctor names it.

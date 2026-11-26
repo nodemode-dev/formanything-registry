@@ -2,7 +2,7 @@
 """Smoke-run the FormStarter MCP server over stdio. Standard library only.
 
 usage: mcp_smoke.py [--root DIR] [--timeout SECONDS]
-Starts "./formstarter mcp" with a throwaway data folder in which the person has allowed this one client (as the
+Starts "./formstarter mcp --headless" with a throwaway data folder in which the person has allowed this one client (as the
 window's "always allow" would), runs initialize, tools/list, formstarter_status,
 formstarter_get_doc, the note.add tool, formstarter_get_doc, formstarter_undo and formstarter_get_doc, then closes stdin.
 exit 0 every step passed, 1 a step failed, 2 the server could not be started.
@@ -103,7 +103,7 @@ def main():
     allow_in(folder, CLIENT)
     env = dict(os.environ, FORMSTARTER_DATA_DIR=folder)
     try:
-        session = Session([launcher, "mcp"], env, opts.timeout)
+        session = Session([launcher, "mcp", "--headless"], env, opts.timeout)
     except OSError as err:
         print("FAIL cannot start %s: %s" % (launcher, err))
         return 2

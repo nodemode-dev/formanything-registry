@@ -14,7 +14,7 @@
 | Preview | http://localhost:6281 | `vite preview` of the built window, also strict. |
 | Engine | http://127.0.0.1:8280 | FastAPI, loopback only; `FORMSTARTER_PORT` moves it. |
 
-The three numbers live in `setup/lib.sh`, `frontend/vite.config.ts` and `backend/app/core/config.py`. When a task gives an agent its own ports, set `FORMSTARTER_PORT` for the engine; `setup/boot_frontend` passes it to the window's proxy as `FORMSTARTER_BACKEND_PORT`. Never stop a process you did not start.
+The three numbers live in `setup/lib.sh`, `frontend/vite.config.ts` and `backend/app/core/config.py`. When a task gives an agent its own ports, set `FORMSTARTER_PORT` for the engine; the window's proxy reads the same variable. Never stop a process you did not start.
 
 ## Environment variables
 
@@ -22,8 +22,7 @@ Set them in the shell. A `backend/.env` file is read with `setdefault`, so a rea
 
 | Variable | Read by | Meaning |
 | --- | --- | --- |
-| `FORMSTARTER_PORT` | setup scripts, engine | The engine's port (default 8280). |
-| `FORMSTARTER_BACKEND_PORT` | `frontend/vite.config.ts` | Development only: the engine port the window proxies to. |
+| `FORMSTARTER_PORT` | setup scripts, engine, `frontend/vite.config.ts` | The engine's port (default 8280), and the port the development window proxies to. |
 | `FORMSTARTER_DATA_DIR` | engine | The data folder. Default: the platform's app data folder under `FormStarter`. |
 | `FORMSTARTER_PORTABLE` | engine | `1` keeps the data beside the app, in `FormStarterData`. |
 | `FORMSTARTER_DIST` | engine, `setup/serve` | A built window folder to serve instead of `frontend/dist`. |
