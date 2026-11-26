@@ -49,3 +49,59 @@ The commit you submit must be pushed to your public repository before you submit
    they print; [POLICY.md](POLICY.md) says what each check wants.
 5. Commit on a branch, push it to your fork and open a pull request against `main`. Fill in the pull request
    template: what the app does, what it sends over the network, and its licence.
+
+## `submission.json`
+
+The format is `formanything-submission`, version 1, and its schema is
+[`schema/submission.schema.json`](schema/submission.schema.json). Every field is required; a field the schema does
+not list is refused.
+
+```json
+{
+  "format": "formanything-submission",
+  "format_version": 1,
+  "id": "tidechart",
+  "name": "TideChart",
+  "kind": "charts",
+  "summary": "Draws tide tables as charts you can print.",
+  "licence": "Apache-2.0",
+  "repository": "https://github.com/example-author/tidechart",
+  "commit": "0123456789abcdef0123456789abcdef01234567",
+  "version": "0.1.0",
+  "identifier": "io.example.tidechart",
+  "alt_of": "",
+  "platforms": ["macos-arm64", "macos-x64", "linux-x64", "windows-x64"],
+  "project_extensions": [".tide"],
+  "minimum_os": { "macos": "macOS 13" },
+  "author": "Example Author",
+  "contact": "https://github.com/example-author",
+  "origin": {
+    "repository": "https://github.com/example-author/tidechart",
+    "author": "Example Author",
+    "author_url": "https://github.com/example-author"
+  }
+}
+```
+
+| Field | What it holds |
+| --- | --- |
+| `format`, `format_version` | Always `"formanything-submission"` and `1`. |
+| `id` | The app's id: lower-case letters, digits and hyphens, starting with a letter, 2 to 32 characters. It is the folder name here, the catalogue id in FormPortal and the name of the app's file in formcompiler's `apps/`. It must not be taken there (check 7). |
+| `name` | The display name, up to 40 characters. No other vendor's product or company name. |
+| `kind` | The catalogue kind FormPortal groups apps by, for example `cad` or `bricks`: lower-case letters and hyphens, 2 to 24 characters. |
+| `summary` | One sentence saying what the app does, up to 200 characters. FormPortal shows it. |
+| `licence` | The SPDX id of the app's licence, for example `Apache-2.0`. It must be on [`registry/licences.json`](registry/licences.json) and match the `LICENSE` at the repository's root (check 2). |
+| `repository` | The public GitHub repository the commit is in, as `https://github.com/<owner>/<repo>`. |
+| `commit` | The full 40-character commit the submission is reviewed at. The checks, the review and the first build all use this commit and no other. |
+| `version` | The app's version at that commit, by the family rule x.yy.z (x 0 to 9, yy 0 to 99, z 0 to 9, no zero padding). It equals the version in `src-tauri/tauri.conf.json`. |
+| `identifier` | The bundle identifier in `src-tauri/tauri.conf.json`, in reverse domain form, for example `io.example.tidechart`. |
+| `alt_of` | What the app is offered instead of, as FormPortal shows it, up to 60 characters; empty when nothing. This is the one field that may name other products. |
+| `platforms` | The desktop targets, by formcompiler's platform names: `macos-arm64`, `macos-x64`, `macos-universal`, `linux-x64`, `linux-arm64`, `windows-x64`, `windows-x86`, `windows-arm64`. |
+| `project_extensions` | The file extensions of the app's own project files, each with its leading dot, for example `[".tide"]`; empty when it has none. |
+| `minimum_os` | The oldest system the app runs on, per system, with any of `macos`, `windows` and `linux`, for example `{"macos": "macOS 13"}`. Leave a system out when there is nothing to say. |
+| `author` | The person or organisation submitting the app, up to 100 characters. |
+| `contact` | An email address or a URL where the owners reach you during the review. |
+| `origin` | The original repository and its author, who are credited by name when the app is forked into nodemode-dev: `repository` (as above), `author`, and optionally `author_url`. Usually the same as `repository` and `author`; it differs when the submitted repository is itself a fork of someone else's work. |
+
+The fields are the ones FormPortal's catalogue row and formcompiler's entry need, so `tools/handoff.py` can write
+both from this file and the app's own `apps/<id>.json` after approval.
