@@ -42,10 +42,11 @@ The commit you submit must be pushed to your public repository before you submit
 4. Run the checks:
 
    ```sh
+   pip install -r tools/requirements.txt
    python3 tools/check.py submissions/<id>
    ```
 
-   They need Python 3.12 with the `jsonschema` package, git and a network connection to GitHub. Fix every error
+   They need Python 3.12, git and a network connection to GitHub. Fix every error
    they print; [POLICY.md](POLICY.md) says what each check wants.
 5. Commit on a branch, push it to your fork and open a pull request against `main`. Fill in the pull request
    template: what the app does, what it sends over the network, and its licence.

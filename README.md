@@ -72,9 +72,11 @@ exact.
 
 ## Tools
 
-Python 3.12 with the `jsonschema` package. The checks read files only, so Node and Rust are not needed.
+Python 3.12, git and the one package pinned in `tools/requirements.txt`. The checks read files only, so Node and
+Rust are not needed.
 
 ```sh
+pip install -r tools/requirements.txt
 python3 tools/check.py submissions/<id>    # one submission
 python3 tools/check.py --changed           # what this branch changes against origin/main
 python3 tools/check.py --all               # every submission
