@@ -178,6 +178,75 @@ def submission_dirs() -> list[Path]:
     return sorted(p for p in SUBMISSIONS.iterdir() if p.is_dir() and not p.name.startswith("."))
 
 
+APP_FILE_RE = re.compile(r"^[A-Za-z][A-Za-z0-9.-]{1,40}$")
+APP_SIDE_FILES = ("products-row.json", "form-app.json")
+
+
+def find_entry(tree: Path, app_id: str) -> tuple[str, dict | None, str, str]:
+    apps = tree / "apps"
+    direct = apps / f"{app_id}.json"
+    found = [direct] if direct.is_file() else []
+    if not found and apps.is_dir():
+        for p in sorted(apps.glob("*.json")):
+            if p.name in APP_SIDE_FILES:
+                continue
+            try:
+                doc = json.loads(p.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if isinstance(doc, dict) and isinstance(doc.get("catalog"), dict) and doc["catalog"].get("id") == app_id:
+                found.append(p)
+    if not found:
+        return f"apps/{app_id}.json", None, "", f"apps/{app_id}.json is missing, and no other file in apps/ has catalog.id {app_id}"
+    if len(found) > 1:
+        return found[0].relative_to(tree).as_posix(), None, "", f"more than one file in apps/ has catalog.id {app_id}: {', '.join(p.name for p in found)}"
+    path = found[0]
+    rel = path.relative_to(tree).as_posix()
+    text = path.read_text(encoding="utf-8", errors="replace")
+    try:
+        doc = json.loads(text)
+    except ValueError as e:
+        return rel, None, text, f"not JSON: {e}"
+    if not isinstance(doc, dict):
+        return rel, None, text, "must be a JSON object"
+    return rel, doc, text, ""
+
+
+def proposed_entry(entry: dict, submission: dict) -> dict:
+    proposed = json.loads(json.dumps(entry))
+    proposed["repository"] = fork_repository(submission["repository"])
+    return proposed
+
+
+def read_version(tree: Path, spec: dict) -> tuple[str | None, str]:
+    rel = str(spec.get("file") or "")
+    pattern = str(spec.get("pattern") or "")
+    path = (tree / rel).resolve()
+    if not rel or not path.is_relative_to(tree.resolve()) or not path.is_file():
+        return None, f"the version file {rel or '(none)'} is not in the repository"
+    text = path.read_text(encoding="utf-8", errors="replace")
+    found: str | None = None
+    if pattern:
+        try:
+            m = re.search(pattern, text, flags=re.M)
+        except re.error as e:
+            return None, f"the version pattern does not compile: {e}"
+        found = m.group(1) if m and m.groups() else None
+    elif path.suffix == ".json":
+        try:
+            doc = json.loads(text)
+        except ValueError as e:
+            return None, f"{rel} is not JSON: {e}"
+        found = doc.get("version") if isinstance(doc, dict) and isinstance(doc.get("version"), str) else None
+    elif path.suffix == ".toml":
+        section = re.search(r"^\[(?:workspace\.)?package\]\s*$(.*?)(?=^\[|\Z)", text, flags=re.M | re.S)
+        m = re.search(r'^version\s*=\s*"([^"]+)"', section.group(1), flags=re.M) if section else None
+        found = m.group(1) if m else None
+    if not found:
+        return None, f"no version was found in {rel}"
+    return found[1:] if found.startswith("v") else found, ""
+
+
 def display(path: Path) -> str:
     path = path.resolve()
     return path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) else str(path)

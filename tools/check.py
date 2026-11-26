@@ -5,6 +5,7 @@ import base64
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -457,6 +458,130 @@ def check_contract(ctx: Context, out: Outcome) -> None:
     if not found:
         for line in lines[-20:] or [f"kit/tools/formapp.py validate exited {done.returncode}"]:
             out.error("contract.kit", line)
+
+
+def locate_entry(ctx: Context) -> str:
+    if ctx.entry is not None:
+        return ""
+    assert ctx.tree is not None
+    rel, doc, text, problem = registry.find_entry(ctx.tree, ctx.submission["id"])
+    ctx.entry_rel, ctx.entry_text = rel, text
+    if not problem:
+        ctx.entry = doc
+    return problem
+
+
+def bare_platforms(items) -> set[str]:
+    return {str(p).rstrip("?").partition("=")[0] for p in items or []}
+
+
+def compare_entry(ctx: Context, out: Outcome) -> None:
+    sub, entry, text = ctx.submission, ctx.entry or {}, ctx.entry_text
+    where = ctx.tree_file(ctx.entry_rel)
+    catalog = entry.get("catalog") if isinstance(entry.get("catalog"), dict) else {}
+    for field_name, key in (("id", "id"), ("kind", "kind"), ("identifier", "identifier"), ("licence", "licence")):
+        if catalog.get(key) != sub[field_name]:
+            out.error("entry.matches", f"catalog.{key} is {catalog.get(key)!r} but submission.json says {sub[field_name]!r}", where, json_line(text, "catalog", key))
+    if "project_extensions" in catalog and sorted(catalog.get("project_extensions") or []) != sorted(sub["project_extensions"]):
+        out.error("entry.matches", f"catalog.project_extensions is {catalog.get('project_extensions')} but submission.json says {sub['project_extensions']}", where, json_line(text, "catalog", "project_extensions"))
+    if isinstance(entry.get("platforms"), list) and bare_platforms(entry["platforms"]) != set(sub["platforms"]):
+        out.error("entry.matches", f"platforms is {entry['platforms']} but submission.json says {sub['platforms']}", where, json_line(text, "platforms"))
+    if catalog.get("name") != sub["name"]:
+        out.notes.append(f"catalog.name is {catalog.get('name')!r} and submission.json's name is {sub['name']!r}")
+    if ctx.entry_rel != f"apps/{sub['id']}.json":
+        out.notes.append(f"the entry is {ctx.entry_rel}, found by its catalog.id; the hand-off keeps that file name")
+    spec = entry.get("version")
+    if isinstance(spec, dict):
+        found, problem = registry.read_version(ctx.tree, spec)
+        if problem:
+            out.error("entry.version", problem, where, json_line(text, "version"))
+        elif found != sub["version"]:
+            out.error("entry.version", f"{spec.get('file')} gives {found} at the commit but submission.json says {sub['version']}", ctx.tree_file(str(spec.get("file"))), 1)
+
+
+def check_products_row(ctx: Context, out: Outcome) -> None:
+    assert ctx.tree is not None
+    rel = "apps/products-row.json"
+    path = ctx.tree / rel
+    if not path.is_file():
+        out.error("entry.products-row", "apps/products-row.json is missing; it is the app's row for FormPortal's catalog/products.json", ctx.tree_file(rel))
+        return
+    text = read_text(path) or ""
+    try:
+        row = json.loads(text)
+    except ValueError as e:
+        out.error("entry.products-row", f"not JSON: {e.msg}", ctx.tree_file(rel), getattr(e, "lineno", 0))
+        return
+    if not isinstance(row, dict):
+        out.error("entry.products-row", "must be a JSON object", ctx.tree_file(rel), 1)
+        return
+    for key in ("id", "kind", "identifier", "licence"):
+        if row.get(key) != ctx.submission[key]:
+            out.error("entry.products-row", f"{key} is {row.get(key)!r} but submission.json says {ctx.submission[key]!r}", ctx.tree_file(rel), json_line(text, key))
+    if not ctx.args.formportal:
+        out.notes.append("apps/products-row.json was not checked against FormPortal's products schema: no --formportal checkout")
+        return
+    import jsonschema
+
+    try:
+        schema = json.loads((ctx.args.formportal.resolve() / "catalog" / "schema" / "products.schema.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        out.error("entry.products-row", f"FormPortal's products schema could not be read: {e}")
+        return
+    proposed = dict(row, repository=f"https://github.com/{registry.fork_repository(ctx.submission['repository'])}")
+    doc = {"format": "formai-products", "format_version": 1, "products": [proposed]}
+    for e in jsonschema.Draft202012Validator(schema).iter_errors(doc):
+        keys = [k for k in list(e.absolute_path)[2:]]
+        out.error("entry.products-row", f"{'.'.join(str(k) for k in keys) + ': ' if keys else ''}{e.message} (FormPortal's products schema)", ctx.tree_file(rel), json_line(text, *keys))
+
+
+def run_formcompiler_check(ctx: Context, out: Outcome) -> None:
+    assert ctx.entry is not None
+    fc = ctx.args.formcompiler.resolve()
+    script = fc / "scripts" / "registry.py"
+    if not script.is_file():
+        out.error("entry.formcompiler", f"{script} is missing; --formcompiler must be a checkout of formcompiler")
+        return
+    app = ctx.entry.get("app")
+    if not isinstance(app, str) or not registry.APP_FILE_RE.match(app):
+        out.error("entry.formcompiler", f"app {app!r} must be a plain repository name", ctx.tree_file(ctx.entry_rel), json_line(ctx.entry_text, "app"))
+        return
+    if ctx.entry_rel != f"apps/{app}.json":
+        out.error("entry.formcompiler", f"app is {app!r}, so the file must be apps/{app}.json", ctx.tree_file(ctx.entry_rel), json_line(ctx.entry_text, "app"))
+    copy = ctx.work / "formcompiler"
+    (copy / "scripts").mkdir(parents=True)
+    (copy / "apps").mkdir()
+    shutil.copyfile(script, copy / "scripts" / "registry.py")
+    for p in sorted((fc / "apps").glob("*.json")):
+        shutil.copyfile(p, copy / "apps" / p.name)
+    proposed = registry.proposed_entry(ctx.entry, ctx.submission)
+    (copy / "apps" / f"{app}.json").write_text(json.dumps(proposed, indent=2) + "\n", encoding="utf-8")
+    done = subprocess.run([sys.executable, "-I", str(copy / "scripts" / "registry.py"), "check"], capture_output=True, text=True, cwd=copy, timeout=300)
+    lines = [line for line in (done.stdout + "\n" + done.stderr).splitlines() if line.strip()]
+    mine = f"apps/{app}.json: "
+    ours = [line[len(mine):] for line in lines if line.startswith(mine)]
+    for problem in ours:
+        key = re.match(r"^([a-z_]+)(?:\.([a-z_]+))?", problem.split(" ", 1)[0].removeprefix("entry."))
+        keys = [k for k in (key.groups() if key else ()) if k]
+        out.error("entry.formcompiler", f"{problem} (formcompiler's scripts/registry.py check, with repository {proposed['repository']})", ctx.tree_file(ctx.entry_rel), json_line(ctx.entry_text, *keys))
+    summary = lines[-1] if lines else f"exited {done.returncode}"
+    out.notes.append(f"formcompiler's scripts/registry.py check on the proposed entry, with repository {proposed['repository']}: {summary}")
+    if done.returncode != 0 and not ours:
+        out.notes.append("formcompiler's check failed on other entries, not on this one")
+
+
+@check(4, needs_tree=True)
+def check_entry(ctx: Context, out: Outcome) -> None:
+    problem = locate_entry(ctx)
+    if problem:
+        out.error("entry.missing", problem, ctx.tree_file(ctx.entry_rel))
+        return
+    compare_entry(ctx, out)
+    check_products_row(ctx, out)
+    if not ctx.args.formcompiler:
+        out.not_run = "no formcompiler checkout (--formcompiler), so its own registry check was not run"
+        return
+    run_formcompiler_check(ctx, out)
 
 
 def run_submission(folder: Path, args: argparse.Namespace) -> tuple[Context, list[Outcome]]:
