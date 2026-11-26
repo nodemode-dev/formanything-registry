@@ -61,8 +61,9 @@ def credit(sub: dict) -> dict:
         "origin": f"{owner}/{repo}",
         "origin_url": origin["repository"],
         "author": origin["author"],
-        "author_url": origin.get("author_url", ""),
-        "fork": registry.fork_repository(sub["repository"]) if forked else f"{owner}/{repo}",
+        "login": origin["login"],
+        "author_url": f"https://github.com/{origin['login']}",
+        "fork": origin["fork"] if forked else f"{owner}/{repo}",
     }
 
 
@@ -96,9 +97,7 @@ def ids_row(sub: dict, app: str, who: dict) -> dict:
 
 
 def approved_row(sub: dict, who: dict) -> dict:
-    origin = {"repository": who["origin_url"], "author": who["author"]}
-    if who["author_url"]:
-        origin["author_url"] = who["author_url"]
+    origin = {"repository": who["origin_url"], "author": who["author"], "login": who["login"]}
     return {
         "id": sub["id"],
         "repository": who["fork"],

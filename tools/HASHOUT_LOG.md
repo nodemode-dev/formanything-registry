@@ -2,6 +2,10 @@
 
 Why the registry's tools, schemas, data files and workflows are the way they are. Newest entry first.
 
+## The hand-off credits by the author's login · 0.2.0 (tools/handoff.py)
+
+The kit's submission format drops `origin.author_url` and requires `origin.login`, the GitHub login the owners add as a maintainer of the fork, and `origin.fork`. The credit's link is now `https://github.com/<login>`, the approved row's `origin` carries `repository`, `author` and `login`, and the fork named in the texts and the entry is `origin.fork`, which Shape has already matched to `repository`. Run here: on the FormBlocks throwaway (origin in nodemode-dev) and on a copy that claims an outside origin, the hand-off wrote its seven files, formcompiler's check accepted the entry through `--formcompiler` and placed by hand in a copy of formcompiler at 44d6374 under `/tmp` ("38 entries, 38 valid"), and the outside copy's texts link the author's login.
+
 ## Shape keeps two registry rules the kit's schema leaves open · 0.2.0 (tools/check.py)
 
 The kit's schema admits a version with a `-beta.N` or `-rc.N` suffix, while the registry approves releases only and its approved list, block list and formcompiler's registry all take x.yy.z; so Shape refuses a suffix as `shape.version` once the schema has passed. The kit's `origin.fork` names the fork in nodemode-dev, and the checker, the hand-off and check 7 all derive that name from `repository` (the fork keeps the original repository's name, the owner's answer of 26 November 2026), so a `fork` that says anything else is refused as `shape.origin` rather than letting the two disagree after approval. Both stop checks 2 to 8, as a schema failure does. Run here: on the FormBlocks throwaway, `0.1.0-rc.1` and a `fork` of `nodemode-dev/other` each failed Shape at their lines, and the file as written passed.
