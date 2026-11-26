@@ -2,6 +2,10 @@
 
 Why the registry's tools, schemas, data files and workflows are the way they are. Newest entry first.
 
+## No link in submissions/ is followed · 0.1.0 (tools/check.py, tools/registry.py)
+
+A pull request can add symbolic links as well as files. `submissions/<id>` committed as a link to `/` was not seen by `--changed` (it only counted paths two levels deep) and was walked by `--all`; a `submission.json` linked to a file on the runner was read. Now any changed path under `submissions/` other than its README names a submission, a changed entry that is a link or a plain file is a registry problem that fails the run, `--all` and the self-check skip and report such entries, and the checker reads no file through a link (Shape already fails a link in the folder). Run here: in a throwaway clone, a linked folder and a linked `submission.json` each fail `--changed` and `tools/registry.py check`, and the branch itself still reports nothing to check.
+
 ## How much of a repository is read · 0.1.0 (tools/check.py)
 
 A stranger's repository decides how much the checker fetches and writes, so both are bounded. The fetch of the one commit stops after 15 minutes and check 2 fails with that reason. The tree is listed with sizes first (`git ls-tree -l`), and a commit with more than 100000 files or more than 1 GiB of file content is refused by check 2 before anything is written, which keeps the runner's disk and memory safe and is far above any Form app. A path that cannot be written out (two names that decode to the same text) is listed as not read instead of stopping the run. Run here: the fetch of a public repository at a pinned commit still reads it; with the limits lowered in a throwaway interpreter session the scratch commit was refused with the counts named.

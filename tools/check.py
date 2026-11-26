@@ -139,6 +139,8 @@ def line_of(text: str, pos: int) -> int:
 
 
 def read_text(path: Path) -> str | None:
+    if path.is_symlink():
+        return None
     try:
         data = path.read_bytes()
     except OSError:
@@ -1019,22 +1021,26 @@ def git(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["git", "-C", str(registry.ROOT), *args], capture_output=True, text=True)
 
 
-def changed_folders(base: str, header: list[str]) -> list[Path]:
-    out = git("diff", "--name-only", f"{base}...HEAD")
+def changed_folders(base: str, header: list[str], problems: list[str]) -> list[Path]:
+    out = git("diff", "--name-only", "--no-renames", f"{base}...HEAD")
     if out.returncode != 0:
         raise SystemExit(f"git diff --name-only {base}...HEAD failed: {out.stderr.strip()}")
     names = [n for n in out.stdout.splitlines() if n]
-    ids = sorted({n.split("/")[1] for n in names if n.startswith("submissions/") and n.count("/") >= 2})
+    ids = sorted({n.split("/")[1] for n in names if n.startswith("submissions/") and n != "submissions/README.md"})
     header.append(f"{len(names)} changed files against {base}; submissions changed: {', '.join(ids) or 'none'}")
+    for i in ids:
+        f = registry.SUBMISSIONS / i
+        if f.is_symlink() or (f.exists() and not f.is_dir()):
+            problems.append(f"submissions/{i} is not a folder; a submission is a folder of plain files")
     if any(n.startswith(("tools/", "schema/", "registry/", "kit/")) for n in names):
         header.append("tools/, schema/, registry/ or kit/ changed, so every submission is checked against the new rules")
         return registry.submission_dirs()
     folders = []
     for i in ids:
         f = registry.SUBMISSIONS / i
-        if f.is_dir():
+        if f.is_dir() and not f.is_symlink():
             folders.append(f)
-        else:
+        elif not f.exists() and not f.is_symlink():
             header.append(f"submissions/{i} was removed")
     return folders
 
@@ -1059,7 +1065,7 @@ def main() -> int:
     if args.changed:
         if git("rev-parse", "--verify", "--quiet", args.base).returncode != 0:
             raise SystemExit(f"--changed needs {args.base}; fetch it first (git fetch origin main)")
-        folders = changed_folders(args.base, header)
+        folders = changed_folders(args.base, header, registry_problems)
     elif args.all:
         folders = registry.submission_dirs()
     elif args.folders:

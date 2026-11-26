@@ -175,7 +175,7 @@ def validator():
 def submission_dirs() -> list[Path]:
     if not SUBMISSIONS.is_dir():
         return []
-    return sorted(p for p in SUBMISSIONS.iterdir() if p.is_dir() and not p.name.startswith("."))
+    return sorted(p for p in SUBMISSIONS.iterdir() if p.is_dir() and not p.is_symlink() and not p.name.startswith("."))
 
 
 APP_FILE_RE = re.compile(r"^[A-Za-z][A-Za-z0-9.-]{1,40}$")
@@ -271,6 +271,9 @@ def self_check() -> int:
     for folder in submission_dirs():
         if not ID_RE.match(folder.name):
             problems.append(f"submissions/{folder.name}: a folder name must be a catalogue id, {ID_RE.pattern}")
+    for p in sorted(SUBMISSIONS.iterdir()) if SUBMISSIONS.is_dir() else []:
+        if p.name != "README.md" and (p.is_symlink() or not p.is_dir()):
+            problems.append(f"submissions/{p.name}: only submission folders and README.md belong in submissions/")
     for p in problems:
         print(p)
     print(f"registry: schema, {len(licences)} licences, block list and approved list checked; {len(problems)} problem{'s' if len(problems) != 1 else ''}")
