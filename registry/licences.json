@@ -49,14 +49,14 @@
       "name": "GNU General Public License v3.0 only",
       "copyleft": true,
       "markers": ["GNU GENERAL PUBLIC LICENSE", "Version 3, 29 June 2007"],
-      "absent": ["GNU AFFERO GENERAL PUBLIC LICENSE", "GNU LESSER GENERAL PUBLIC LICENSE"]
+      "absent": ["Version 3, 19 November 2007", "incorporates the terms and conditions of version 3 of the GNU General Public License"]
     },
     {
       "id": "GPL-3.0-or-later",
       "name": "GNU General Public License v3.0 or later",
       "copyleft": true,
       "markers": ["GNU GENERAL PUBLIC LICENSE", "Version 3, 29 June 2007"],
-      "absent": ["GNU AFFERO GENERAL PUBLIC LICENSE", "GNU LESSER GENERAL PUBLIC LICENSE"]
+      "absent": ["Version 3, 19 November 2007", "incorporates the terms and conditions of version 3 of the GNU General Public License"]
     }
   ]
 }

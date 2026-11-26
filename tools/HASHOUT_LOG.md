@@ -2,6 +2,10 @@
 
 Why the registry's tools, schemas, data files and workflows are the way they are. Newest entry first.
 
+## Telling the GPL from the AGPL and LGPL · 0.1.0 (registry/licences.json)
+
+The GPL's own text names the GNU Affero and GNU Lesser licences (section 13 and the closing note), so "absent" phrases built on those names refused every real GPL-3.0 `LICENSE`. The phrases now are the AGPL's date line, `Version 3, 19 November 2007`, and the LGPL's opening sentence that it incorporates version 3 of the GPL, which neither appears in the GPL itself.
+
 ## The licence list · 0.1.0 (registry/licences.json)
 
 The eight licences the plan proposes: Apache-2.0, MIT, BSD-2-Clause, BSD-3-Clause, ISC, MPL-2.0, GPL-3.0-only and GPL-3.0-or-later. Another open-source licence is accepted by an owner adding a row here in the same pull request, so the list is data and not code. Each row carries `markers`, phrases that must all appear in the repository's `LICENSE` (compared case-blind with whitespace collapsed), and `absent`, phrases that must not, which is how BSD-2-Clause is told from BSD-3-Clause and the GPL from the AGPL and LGPL. The text of a licence cannot say "only" or "or later", so both GPL-3.0 rows share their markers and the declared id decides. `copyleft` marks the licences after which the review must say the app cannot share code with the Apache-2.0 apps.
