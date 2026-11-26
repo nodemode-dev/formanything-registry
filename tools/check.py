@@ -584,6 +584,151 @@ def check_entry(ctx: Context, out: Outcome) -> None:
     run_formcompiler_check(ctx, out)
 
 
+SKIP_DIRS = {".git", "node_modules", "dist", "target", ".venv", "venv", "__pycache__", ".pytest_cache", ".mypy_cache"}
+NPM_SECTIONS = ("dependencies", "devDependencies", "optionalDependencies")
+CARGO_SECTIONS = ("dependencies", "build-dependencies", "dev-dependencies")
+PY_LOCKS = ("uv.lock", "poetry.lock", "pdm.lock", "Pipfile.lock")
+REQUIREMENT = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*(\[[^\]]*\])?\s*(.*)$")
+FLAGGED_LICENCE = re.compile(r"\b(AGPL|GPL|LGPL|SSPL|EUPL|CC-BY-NC)", re.I)
+
+
+def walk(root: Path):
+    for p in sorted(root.rglob("*")):
+        rel = p.relative_to(root).parts
+        if any(part in SKIP_DIRS for part in rel[:-1]) or p.is_symlink() or not p.is_file():
+            continue
+        yield p
+
+
+def notice_names(text: str) -> set[str]:
+    return {m.lower() for m in re.findall(r"@?[A-Za-z0-9][A-Za-z0-9._/-]*", text)}
+
+
+def named_in_notice(name: str, names: set[str], body: str) -> bool:
+    low = name.lower()
+    variants = {low, low.replace("_", "-"), low.replace("-", "_")}
+    return bool(variants & names) or any(re.search(r"(?<![\w@/.-])%s(?![\w/-])" % re.escape(v), body) for v in variants)
+
+
+def npm_dependencies(ctx: Context, path: Path, out: Outcome) -> list[tuple[str, str, int]]:
+    text = read_text(path) or ""
+    try:
+        doc = json.loads(text)
+    except ValueError as e:
+        out.error("deps.manifest", f"not JSON: {e.msg}", ctx.tree_file(path.relative_to(ctx.tree).as_posix()), getattr(e, "lineno", 0))
+        return []
+    found = []
+    for section in NPM_SECTIONS:
+        deps = doc.get(section) if isinstance(doc, dict) else None
+        for name in deps or {}:
+            found.append((name, path.relative_to(ctx.tree).as_posix(), json_line(text, section, name)))
+    return found
+
+
+def npm_flagged(ctx: Context, lock: Path, out: Outcome) -> None:
+    try:
+        doc = json.loads(lock.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    rel = lock.relative_to(ctx.tree).as_posix()
+    flagged = []
+    for key, pkg in (doc.get("packages") or {}).items():
+        if not key or not isinstance(pkg, dict) or pkg.get("dev") or pkg.get("devOptional"):
+            continue
+        licence = str(pkg.get("license") or "")
+        if FLAGGED_LICENCE.search(licence):
+            flagged.append(f"{key.rpartition('node_modules/')[2]} ({licence})")
+    if flagged:
+        out.notes.append(f"for the owners: {rel} ships packages under licences the family limits in a distributed build: {', '.join(sorted(flagged))}")
+
+
+def python_dependencies(ctx: Context, path: Path, out: Outcome) -> list[tuple[str, str, int]]:
+    rel = path.relative_to(ctx.tree).as_posix()
+    found = []
+    for n, raw in enumerate((read_text(path) or "").splitlines(), 1):
+        line = raw.split(" #", 1)[0].split("\t#", 1)[0].strip()
+        if not line or line.startswith("#") or line.startswith(("-r ", "-c ", "--requirement", "--constraint")):
+            continue
+        if line.startswith("-"):
+            out.error("deps.pinned", f"the option {line.split()[0]} is not allowed in a requirements file", ctx.tree_file(rel), n)
+            continue
+        m = REQUIREMENT.match(line)
+        if not m:
+            continue
+        spec = m.group(3).split(";", 1)[0].strip()
+        if not re.match(r"^===?\s*[A-Za-z0-9.+!-]+$", spec):
+            out.error("deps.pinned", f"{m.group(1)} is not pinned to one version with ==", ctx.tree_file(rel), n)
+        found.append((m.group(1), rel, n))
+    return found
+
+
+def cargo_dependencies(ctx: Context, path: Path, out: Outcome) -> tuple[list[tuple[str, str, int]], bool]:
+    import tomllib
+
+    rel = path.relative_to(ctx.tree).as_posix()
+    text = read_text(path) or ""
+    try:
+        doc = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as e:
+        out.error("deps.manifest", f"not TOML: {e}", ctx.tree_file(rel))
+        return [], False
+    tables = [doc] + [t for t in (doc.get("target") or {}).values() if isinstance(t, dict)]
+    found = []
+    for table in tables:
+        for section in CARGO_SECTIONS:
+            for name in table.get(section) or {}:
+                m = re.search(r"^\s*(?:\[[^\]]*dependencies\.)?%s\b" % re.escape(name), text, flags=re.M)
+                found.append((name, rel, line_of(text, m.start()) if m else 1))
+    return found, "workspace" in doc
+
+
+@check(5, needs_tree=True)
+def check_dependencies(ctx: Context, out: Outcome) -> None:
+    assert ctx.tree is not None
+    tree = ctx.tree
+    locate_entry(ctx)
+    toolchain = (ctx.entry or {}).get("toolchain") if isinstance((ctx.entry or {}).get("toolchain"), dict) else {}
+    files = list(walk(tree))
+    deps: list[tuple[str, str, int]] = []
+    package_jsons = [p for p in files if p.name == "package.json"]
+    for p in package_jsons:
+        lock = next((p.parent / n for n in ("package-lock.json", "npm-shrinkwrap.json") if (p.parent / n).is_file()), None)
+        if lock is None:
+            out.error("deps.lockfile", "package.json has no package-lock.json beside it", ctx.tree_file(p.relative_to(tree).as_posix()))
+        else:
+            npm_flagged(ctx, lock, out)
+        deps += npm_dependencies(ctx, p, out)
+    if toolchain.get("node") and not package_jsons:
+        out.notes.append(f"the entry asks for Node {toolchain.get('node')} but the repository has no package.json")
+    requirements = [p for p in files if re.fullmatch(r"requirements[\w.-]*\.txt", p.name)]
+    for p in requirements:
+        deps += python_dependencies(ctx, p, out)
+    if toolchain.get("python") and not requirements and not any(p.name in PY_LOCKS for p in files):
+        out.error("deps.lockfile", f"the entry asks for Python {toolchain.get('python')} but there is no pinned requirements file or lock file", ctx.tree_file(ctx.entry_rel), json_line(ctx.entry_text, "toolchain", "python"))
+    cargo_tomls = [p for p in files if p.name == "Cargo.toml"]
+    for p in cargo_tomls:
+        found, _ = cargo_dependencies(ctx, p, out)
+        deps += found
+        if not any((d / "Cargo.lock").is_file() for d in [p.parent, *p.parent.parents] if d.is_relative_to(tree)):
+            out.error("deps.lockfile", "Cargo.toml has no Cargo.lock beside it or above it", ctx.tree_file(p.relative_to(tree).as_posix()))
+    if toolchain.get("rust") and not cargo_tomls:
+        out.notes.append("the entry asks for Rust but the repository has no Cargo.toml")
+    notice = tree / "NOTICE.md"
+    if not notice.is_file():
+        out.error("deps.notice", "NOTICE.md is missing; it has a row for every direct dependency", ctx.tree_file("NOTICE.md"))
+        return
+    body = (read_text(notice) or "").lower()
+    names = notice_names(body)
+    seen: set[str] = set()
+    for name, rel, line in deps:
+        if name.lower() in seen:
+            continue
+        seen.add(name.lower())
+        if not named_in_notice(name, names, body):
+            out.error("deps.notice", f"{name} has no row in NOTICE.md", ctx.tree_file(rel), line)
+    out.notes.append(f"{len(seen)} direct dependencies in {len(package_jsons)} package.json, {len(requirements)} requirements and {len(cargo_tomls)} Cargo.toml files")
+
+
 def run_submission(folder: Path, args: argparse.Namespace) -> tuple[Context, list[Outcome]]:
     with tempfile.TemporaryDirectory(prefix="formanything-check-") as tmp:
         ctx = Context(folder=folder, args=args, work=Path(tmp), label=registry.display(folder))
