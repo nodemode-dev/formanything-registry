@@ -407,9 +407,6 @@ def check_repository(ctx: Context, out: Outcome) -> None:
         out.error("repository.licence-match", f"the text reads as {' or '.join(matched)} but submission.json declares {spdx}", ctx.tree_file(found[0]), 1)
 
 
-KIT_LINE = re.compile(r"^(?:error:?\s+)?([^\s:][^:]*?):(\d+):\s*(.+)$")
-
-
 def check_agent_manifest(ctx: Context, out: Outcome) -> None:
     if not ctx.args.formadaptor:
         out.notes.append("agents/manifest.json was not checked against formadaptor's schema: no --formadaptor checkout")
@@ -451,29 +448,36 @@ def check_contract(ctx: Context, out: Outcome) -> None:
     assert ctx.tree is not None
     check_agent_manifest(ctx, out)
     if not registry.KIT_VALIDATOR.is_file():
-        out.not_run = "the kit copy is not vendored yet"
+        out.not_run = "this checkout has no kit/tools/formapp.py"
         out.allowed = bool(ctx.args.allow_missing_kit)
         return
     try:
-        done = subprocess.run([sys.executable, "-I", str(registry.KIT_VALIDATOR), "validate", str(ctx.tree)], capture_output=True, text=True, cwd=ctx.work, timeout=600)
+        done = subprocess.run([sys.executable, "-I", str(registry.KIT_VALIDATOR), "validate", str(ctx.tree), "--json"], capture_output=True, text=True, cwd=ctx.work, timeout=600)
     except subprocess.TimeoutExpired:
         out.error("contract.kit", "the kit's validator did not finish in ten minutes", "kit/tools/formapp.py")
         return
-    prefix = str(ctx.tree) + "/"
-    lines = [line.replace(prefix, "").strip() for line in (done.stdout + "\n" + done.stderr).splitlines() if line.strip()]
-    if done.returncode == 0:
-        if lines:
-            out.notes.append(f"kit/tools/formapp.py validate: {lines[-1]}")
+    import jsonschema
+
+    try:
+        data = json.loads(done.stdout)
+        jsonschema.Draft202012Validator(json.loads(registry.KIT_REPORT_SCHEMA.read_text(encoding="utf-8"))).validate(data)
+    except (OSError, ValueError, jsonschema.ValidationError) as e:
+        said = (done.stderr.strip().splitlines() or [str(e)])[-1]
+        out.error("contract.kit", f"kit/tools/formapp.py validate --json exited {done.returncode} without a report the kit's report schema accepts: {said}", "kit/tools/formapp.py")
         return
-    found = False
-    for line in lines:
-        m = KIT_LINE.match(line)
-        if m:
-            out.error("contract.kit", m.group(3), ctx.tree_file(m.group(1)), int(m.group(2)))
-            found = True
-    if not found:
-        for line in lines[-20:] or [f"kit/tools/formapp.py validate exited {done.returncode}"]:
-            out.error("contract.kit", line)
+    musts = [p for p in data["problems"] if p["level"] == "MUST"]
+    for p in musts:
+        out.error(f"contract.{p['clause']}", f"{p['rule']}: {p['message']}", ctx.tree_file(p["file"]) if p["file"] else ctx.tree_label, p["line"] or 0)
+    if bool(musts) == data["ok"] or (done.returncode == 0) != data["ok"]:
+        out.error("contract.kit", f"the kit's report is not consistent: ok is {data['ok']}, {len(musts)} MUST problems, exit {done.returncode}", "kit/tools/formapp.py")
+    c = data["counts"]
+    out.notes.append(f"Form App Contract {data['contract']} on {data['app'] or '(no app found)'} {data['version'] or ''}: {c['checked']} clauses checked, {c['must_failed']} MUST failed, {c['should_failed']} SHOULD not held, {c['review']} left to the owners' review".replace("  ", " "))
+    for p in data["problems"]:
+        if p["level"] == "SHOULD":
+            where = f" ({p['file']}:{p['line']})" if p["file"] and p["line"] else f" ({p['file']})" if p["file"] else ""
+            out.notes.append(f"SHOULD {p['clause']} {p['rule']}: {p['message']}{where}")
+    if data["review"]:
+        out.notes.append("for the owners' review: " + "; ".join(f"{r['clause']} {r['rule']}" for r in data["review"]))
 
 
 def locate_entry(ctx: Context) -> str:
