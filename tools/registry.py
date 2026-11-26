@@ -153,6 +153,10 @@ def load_approved(path: Path = APPROVED) -> tuple[list[dict], list[str]]:
             errs.append(f"{where}.commit must be 40 hex characters")
         if "version" in row and not version_ok(row["version"]):
             errs.append(f"{where}.version must be x.yy.z")
+        if "approved_by" in row and not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})", str(row["approved_by"])):
+            errs.append(f"{where}.approved_by must be the GitHub login of the owner who approved")
+        if "date" in row and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(row["date"])):
+            errs.append(f"{where}.date must be YYYY-MM-DD")
         if "repository" in row and not re.fullmatch(rf"{FORK_OWNER}/[A-Za-z0-9._-]+", str(row["repository"])):
             errs.append(f"{where}.repository must be {FORK_OWNER}/<repo>")
     return rows, errs

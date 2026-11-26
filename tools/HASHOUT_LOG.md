@@ -2,6 +2,10 @@
 
 Why the registry's tools, schemas, data files and workflows are the way they are. Newest entry first.
 
+## An approved row names its approver · 0.1.0 (tools/registry.py)
+
+`tools/handoff.py` writes `registry/approved-row.json` with `approved_by` empty for the owner to fill in, and the loader only asked that the key exist, so a row pasted unfilled passed the self-check and the record of who approved was lost. `approved_by` must now be a GitHub login and `date` must be `YYYY-MM-DD`. Run here: in a throwaway clone, a row with an empty `approved_by` fails `tools/registry.py check` and passes once a login is written.
+
 ## No link in submissions/ is followed · 0.1.0 (tools/check.py, tools/registry.py)
 
 A pull request can add symbolic links as well as files. `submissions/<id>` committed as a link to `/` was not seen by `--changed` (it only counted paths two levels deep) and was walked by `--all`; a `submission.json` linked to a file on the runner was read. Now any changed path under `submissions/` other than its README names a submission, a changed entry that is a link or a plain file is a registry problem that fails the run, `--all` and the self-check skip and report such entries, and the checker reads no file through a link (Shape already fails a link in the folder). Run here: in a throwaway clone, a linked folder and a linked `submission.json` each fail `--changed` and `tools/registry.py check`, and the branch itself still reports nothing to check.
