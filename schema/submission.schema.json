@@ -1,0 +1,169 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/nodemode-dev/formanything-registry/blob/main/schema/submission.schema.json",
+  "title": "FormAnything submission",
+  "description": "submissions/<id>/submission.json: a whole app proposed for the Form family, pinned to one commit of one GitHub repository.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "format_version",
+    "id",
+    "name",
+    "kind",
+    "summary",
+    "licence",
+    "repository",
+    "commit",
+    "version",
+    "identifier",
+    "alt_of",
+    "platforms",
+    "project_extensions",
+    "minimum_os",
+    "author",
+    "contact",
+    "origin"
+  ],
+  "$defs": {
+    "repository": {
+      "type": "string",
+      "pattern": "^https://github\\.com/[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}$"
+    }
+  },
+  "properties": {
+    "format": {
+      "const": "formanything-submission"
+    },
+    "format_version": {
+      "const": 1
+    },
+    "id": {
+      "description": "The catalogue id, the folder name and the file name of the proposed formcompiler entry.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{1,31}$"
+    },
+    "name": {
+      "description": "The display name.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 40
+    },
+    "kind": {
+      "description": "The catalogue kind.",
+      "type": "string",
+      "pattern": "^[a-z][a-z-]{1,23}$"
+    },
+    "summary": {
+      "description": "One sentence saying what the app does.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "licence": {
+      "description": "The SPDX id of the app's licence; it must be on registry/licences.json.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9.+-]*$"
+    },
+    "repository": {
+      "description": "The GitHub repository the commit is in.",
+      "$ref": "#/$defs/repository"
+    },
+    "commit": {
+      "description": "The full commit the submission is reviewed at.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "version": {
+      "description": "The app's version at that commit, by the family rule x.yy.z: x 0 to 9, yy 0 to 99, z 0 to 9, no zero padding.",
+      "type": "string",
+      "pattern": "^[0-9]\\.(?:0|[1-9][0-9]?)\\.[0-9]$"
+    },
+    "identifier": {
+      "description": "The bundle identifier in src-tauri/tauri.conf.json.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+(\\.[a-z0-9-]+)+$"
+    },
+    "alt_of": {
+      "description": "What the app is offered instead of, as FormPortal shows it; empty when nothing.",
+      "type": "string",
+      "maxLength": 60
+    },
+    "platforms": {
+      "description": "Desktop targets, by formcompiler's platform names.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "macos-arm64",
+          "macos-x64",
+          "macos-universal",
+          "linux-x64",
+          "linux-arm64",
+          "windows-x64",
+          "windows-x86",
+          "windows-arm64"
+        ]
+      }
+    },
+    "project_extensions": {
+      "description": "The file extensions of the app's own project files; empty when none.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^\\.[a-z0-9]+$"
+      }
+    },
+    "minimum_os": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "macos": {
+          "type": "string"
+        },
+        "windows": {
+          "type": "string"
+        },
+        "linux": {
+          "type": "string"
+        }
+      }
+    },
+    "author": {
+      "description": "The person or organisation submitting the app.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "contact": {
+      "description": "An email address or a URL where the owners reach the author.",
+      "type": "string",
+      "pattern": "^(?:[^@\\s]+@[^@\\s]+\\.[^@\\s]+|https://\\S+)$"
+    },
+    "origin": {
+      "description": "The original repository and author to credit when the app is forked into nodemode-dev.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "repository",
+        "author"
+      ],
+      "properties": {
+        "repository": {
+          "$ref": "#/$defs/repository"
+        },
+        "author": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "author_url": {
+          "type": "string",
+          "pattern": "^https://\\S+$"
+        }
+      }
+    }
+  }
+}
