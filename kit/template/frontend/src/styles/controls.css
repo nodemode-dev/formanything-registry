@@ -18,4 +18,4 @@
 
 .ui-note { color: var(--text-muted); font-size: var(--fs-11); line-height: var(--lh); }
 
-:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 1px; }
+:focus-visible { outline: var(--space-hair) solid var(--accent-line); outline-offset: var(--line-w); }

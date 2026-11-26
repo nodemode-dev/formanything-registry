@@ -2,6 +2,18 @@
 
 Why the window is the way it is. Newest entry first.
 
+## A hairline space token · 0.2.0 (src/styles/tokens.css, controls.css, panel.css, palette.css)
+
+The focus ring, the panel list and the palette list wrote 2px and 1px as literals, against the rule that spacing comes from tokens. `--space-hair` (2px) joins the spacing scale; the ring uses it with `--line-w` as its offset, and the two lists use it as their gap.
+
+## One name for the engine's port · 0.2.0 (vite.config.ts, ../setup/boot_frontend, ../setup/boot_frontend.bat, the harness skill)
+
+The Vite config read `FORMSTARTER_BACKEND_PORT` while every script and the engine use `FORMSTARTER_PORT`, and `boot_frontend` copied one into the other. The config now reads `FORMSTARTER_PORT` itself, the copy is gone from both boot scripts, and the harness skill names the one variable. The Vite config entry further down speaks of the old name.
+
+## The first page and the scroll bars are written for the starter · 0.2.0 (index.html, src/styles/scrollbars.css)
+
+A provenance review found the page's first style block, its theme script and the scroll bar rules matching FormAnything's GPL-3.0-only window, which this Apache-2.0 template may not take from. Both are written again: the ground colour sits on `:root` for each theme, the script only switches to light when that was the kept choice (the page starts dark), and the scroll bars are thin, on the line colour, with no border literal.
+
 ## A parameter's length limit reaches its field · 0.1.0 (src/io/catalogue.ts, src/ui/param-form.ts)
 
 The engine's catalogue gives each parameter as `{name, type, summary, required}` and, for text with a limit, `maxLength`. The reader keeps it and the parameter form sets it on the field, so a person cannot type past what the engine will accept and then read a refusal; a field reused for a parameter without a limit has the attribute removed. The engine still checks, since the command line and agents do not go through this form.

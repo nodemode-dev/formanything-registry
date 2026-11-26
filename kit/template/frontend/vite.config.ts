@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 
 const FRONTEND_PORT = 6280;
-const BACKEND_PORT = Number(process.env.FORMSTARTER_BACKEND_PORT) || 8280;
+const BACKEND_PORT = Number(process.env.FORMSTARTER_PORT) || 8280;
 
 function dataDir(): string {
   const override = process.env.FORMSTARTER_DATA_DIR;
