@@ -2,6 +2,10 @@
 
 Why the registry's tools, schemas, data files and workflows are the way they are. Newest entry first.
 
+## The shared helpers · 0.1.0 (tools/registry.py)
+
+One module holds what `check.py`, `handoff.py` and the workflows agree on: the paths, the four files a submission folder holds, the loaders of the three registry files with their format checks, the licence matching, the block list lookup, the name normaliser and the family version rule. The structure follows form.ext-registry's `tools/registry.py` (Apache-2.0), written new here. The version rule is a regular expression, `^[0-9]\.(?:0|[1-9][0-9]?)\.[0-9]$`, the same rule formcompiler's registry enforces; `version_advice` names the version to use instead when a submission breaks it, as formcompiler's gate does. The fork of an approved app is always `nodemode-dev/<repo>` with the original repository's name, which is the form formcompiler's `repository` field takes.
+
 ## The approved list · 0.1.0 (registry/approved.json)
 
 The record of who approved what, in a plain file in the tree, because nothing here is signed. Each row is `{"id", "repository", "origin", "commit", "version", "approved_by", "date"}`: `repository` is the fork in nodemode-dev that formcompiler builds, `origin` is the original repository and author credited for it (the owner's answer of 26 November 2026), and `approved_by` is the GitHub login of the owner who merged. The owner who approves writes the row in the same pull request; `tools/handoff.py` prints it ready to paste. It starts empty.

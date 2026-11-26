@@ -1,0 +1,187 @@
+from __future__ import annotations
+
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SUBMISSIONS = ROOT / "submissions"
+SCHEMA = ROOT / "schema" / "submission.schema.json"
+LICENCES = ROOT / "registry" / "licences.json"
+BLOCKLIST = ROOT / "registry" / "blocklist.json"
+APPROVED = ROOT / "registry" / "approved.json"
+KIT = ROOT / "kit"
+KIT_VALIDATOR = KIT / "tools" / "formapp.py"
+
+REPO = "nodemode-dev/formanything-registry"
+FORK_OWNER = "nodemode-dev"
+SUBMISSION_FILES = ("submission.json", "README.md", "PROVENANCE.md", "CHANGELOG.md")
+
+ID_RE = re.compile(r"^[a-z][a-z0-9-]{1,31}$")
+VERSION_RE = re.compile(r"^[0-9]\.(?:0|[1-9][0-9]?)\.[0-9]$")
+LOOSE_VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
+REPOSITORY_RE = re.compile(r"^https://github\.com/([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))/([A-Za-z0-9._-]{1,100})$")
+COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
+
+
+def version_ok(version: str) -> bool:
+    return bool(VERSION_RE.match(str(version)))
+
+
+def version_key(version: str) -> tuple[int, ...]:
+    return tuple(int(p) for p in str(version).split("."))
+
+
+def version_advice(version: str) -> str:
+    m = LOOSE_VERSION_RE.match(str(version))
+    if not m:
+        return "a version is x.yy.z: x 0 to 9, yy 0 to 99, z 0 to 9, no zero padding"
+    x, yy, z = (int(g) for g in m.groups())
+    if x <= 9 and yy <= 99 and z <= 9:
+        return f"write it without zero padding: {x}.{yy}.{z}"
+    if z > 9:
+        yy, z = yy + 1, 0
+    if yy > 99:
+        x, yy = x + 1, 0
+    if x > 9:
+        return "x is 0 to 9; the family rule has no version after 9.99.9"
+    return f"the family rule never goes past z 9 or yy 99; the next version is {x}.{yy}.{z}"
+
+
+def parse_repository(url: str) -> tuple[str, str] | None:
+    m = REPOSITORY_RE.match(str(url))
+    if not m:
+        return None
+    owner, repo = m.groups()
+    if repo.endswith(".git"):
+        repo = repo[:-4]
+    return owner, repo
+
+
+def fork_repository(url: str) -> str | None:
+    parsed = parse_repository(url)
+    return f"{FORK_OWNER}/{parsed[1]}" if parsed else None
+
+
+def normalise_name(text: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", str(text).lower())
+
+
+def collapse(text: str) -> str:
+    return re.sub(r"\s+", " ", text).strip().lower()
+
+
+def load_doc(path: Path, fmt: str, key: str) -> tuple[list, list[str]]:
+    where = path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) else str(path)
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        return [], [f"{where}: {e}"]
+    errs: list[str] = []
+    if not isinstance(doc, dict):
+        return [], [f"{where}: must be a JSON object"]
+    if doc.get("format") != fmt or doc.get("format_version") != 1:
+        errs.append(f'{where}: format must be "{fmt}" with format_version 1')
+    rows = doc.get(key)
+    if not isinstance(rows, list):
+        return [], errs + [f"{where}: {key} must be a list"]
+    for i, row in enumerate(rows):
+        if not isinstance(row, dict):
+            errs.append(f"{where}: {key}[{i}] must be an object")
+    return [r for r in rows if isinstance(r, dict)], errs
+
+
+def load_licences(path: Path = LICENCES) -> tuple[list[dict], list[str]]:
+    rows, errs = load_doc(path, "formanything-licences", "licences")
+    seen: set[str] = set()
+    for i, row in enumerate(rows):
+        where = f"registry/licences.json: licences[{i}]"
+        for key, kind in (("id", str), ("name", str), ("copyleft", bool), ("markers", list), ("absent", list)):
+            if not isinstance(row.get(key), kind):
+                errs.append(f"{where}.{key} must be a {kind.__name__}")
+        if not row.get("markers"):
+            errs.append(f"{where}.markers must name at least one phrase")
+        if row.get("id") in seen:
+            errs.append(f"{where}: {row.get('id')} is listed twice")
+        seen.add(row.get("id"))
+    return rows, errs
+
+
+def licence_row(licences: list[dict], spdx: str) -> dict | None:
+    return next((r for r in licences if r.get("id") == spdx), None)
+
+
+def licence_matches(text: str, row: dict) -> bool:
+    body = collapse(text)
+    return all(collapse(m) in body for m in row.get("markers") or []) and not any(collapse(a) in body for a in row.get("absent") or [])
+
+
+def identify_licences(text: str, licences: list[dict]) -> list[str]:
+    return [str(r.get("id")) for r in licences if licence_matches(text, r)]
+
+
+def load_blocklist(path: Path = BLOCKLIST) -> tuple[list[dict], list[str]]:
+    rows, errs = load_doc(path, "formanything-blocklist", "blocked")
+    for i, row in enumerate(rows):
+        where = f"registry/blocklist.json: blocked[{i}]"
+        for key in ("id", "versions", "reason", "date"):
+            if key not in row:
+                errs.append(f"{where} needs {key}")
+        versions = row.get("versions")
+        if not isinstance(versions, list) or not versions or any(v != "*" and not version_ok(v) for v in versions):
+            errs.append(f'{where}: versions must be a list of x.yy.z versions or ["*"]')
+    return rows, errs
+
+
+def blocked_reason(blocked: list[dict], app_id: str, version: str) -> str | None:
+    for row in blocked:
+        versions = row.get("versions") or []
+        if row.get("id") == app_id and ("*" in versions or version in versions):
+            return str(row.get("reason") or "blocked")
+    return None
+
+
+def load_approved(path: Path = APPROVED) -> tuple[list[dict], list[str]]:
+    rows, errs = load_doc(path, "formanything-approved", "approved")
+    for i, row in enumerate(rows):
+        where = f"registry/approved.json: approved[{i}]"
+        for key in ("id", "repository", "origin", "commit", "version", "approved_by", "date"):
+            if key not in row:
+                errs.append(f"{where} needs {key}")
+        if "commit" in row and not COMMIT_RE.match(str(row["commit"])):
+            errs.append(f"{where}.commit must be 40 hex characters")
+        if "version" in row and not version_ok(row["version"]):
+            errs.append(f"{where}.version must be x.yy.z")
+        if "repository" in row and not re.fullmatch(rf"{FORK_OWNER}/[A-Za-z0-9._-]+", str(row["repository"])):
+            errs.append(f"{where}.repository must be {FORK_OWNER}/<repo>")
+    return rows, errs
+
+
+def approved_row(approved: list[dict], app_id: str) -> dict | None:
+    return next((r for r in approved if r.get("id") == app_id), None)
+
+
+def load_schema() -> dict:
+    return json.loads(SCHEMA.read_text(encoding="utf-8"))
+
+
+def validator():
+    import jsonschema
+
+    return jsonschema.Draft202012Validator(load_schema())
+
+
+def submission_dirs() -> list[Path]:
+    if not SUBMISSIONS.is_dir():
+        return []
+    return sorted(p for p in SUBMISSIONS.iterdir() if p.is_dir() and not p.name.startswith("."))
+
+
+def display(path: Path) -> str:
+    path = path.resolve()
+    return path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) else str(path)
+
+
+if __name__ == "__main__":
+    sys.exit("usage: imported by tools/check.py and tools/handoff.py")
