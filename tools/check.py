@@ -729,6 +729,107 @@ def check_dependencies(ctx: Context, out: Outcome) -> None:
     out.notes.append(f"{len(seen)} direct dependencies in {len(package_jsons)} package.json, {len(requirements)} requirements and {len(cargo_tomls)} Cargo.toml files")
 
 
+SOURCE_EXT = {
+    ".ts", ".tsx", ".js", ".mjs", ".cjs", ".jsx", ".vue", ".svelte", ".py", ".rs", ".go", ".c", ".h", ".cc", ".cpp",
+    ".hpp", ".m", ".mm", ".swift", ".kt", ".java", ".cs", ".sh", ".bash", ".bat", ".cmd", ".ps1", ".css", ".scss",
+    ".html", ".htm", ".lua", ".rb", ".pl", ".php",
+}
+BINARY_EXT = {
+    ".exe", ".dll", ".so", ".dylib", ".a", ".lib", ".o", ".obj", ".node", ".wasm", ".jar", ".class", ".pyd", ".pyc",
+    ".msi", ".dmg", ".pkg", ".deb", ".rpm", ".appimage", ".apk", ".ipa", ".bin", ".elf",
+}
+MAGIC = [
+    (b"\x7fELF", "an ELF executable or library"),
+    (b"\xfe\xed\xfa\xce", "a Mach-O binary"),
+    (b"\xfe\xed\xfa\xcf", "a Mach-O binary"),
+    (b"\xce\xfa\xed\xfe", "a Mach-O binary"),
+    (b"\xcf\xfa\xed\xfe", "a Mach-O binary"),
+    (b"\xca\xfe\xba\xbe", "a Mach-O universal binary or a Java class"),
+    (b"\x00asm", "a WebAssembly module"),
+]
+SECRETS = [
+    (re.compile(r"-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----"), "a private key"),
+    (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "a cloud access key"),
+    (re.compile(r"\bgh[pousr]_[A-Za-z0-9]{36,}\b"), "a GitHub token"),
+    (re.compile(r"\bgithub_pat_[A-Za-z0-9_]{60,}\b"), "a GitHub token"),
+    (re.compile(r"\bsk-ant-[A-Za-z0-9_-]{20,}"), "a model provider API key"),
+    (re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9]{32,}\b"), "a model provider API key"),
+    (re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b"), "a cloud API key"),
+    (re.compile(r"\bxox[abposr]-[A-Za-z0-9-]{10,}"), "a chat service token"),
+    (re.compile(r"\b[rs]k_live_[A-Za-z0-9]{20,}\b"), "a payment service key"),
+    (re.compile(r"\bhf_[A-Za-z0-9]{34,}\b"), "a model hub token"),
+    (re.compile(r"""(?i)\b(?:api[_-]?key|secret|access[_-]?token|auth[_-]?token|password)\b\s*[:=]\s*['"][A-Za-z0-9+/_=-]{24,}['"]"""), "a hard-coded credential"),
+]
+LONG_LINE = 1000
+BLOB = re.compile(r"[A-Za-z0-9+/]{256,}={0,2}")
+ESCAPES = re.compile(r"(?:\\x[0-9a-fA-F]{2}|\\u[0-9a-fA-F]{4}){32,}")
+SHOWN_PER_RULE = 40
+
+
+def binary_kind(path: Path, head: bytes) -> str:
+    suffixes = [s.lower() for s in path.suffixes]
+    if path.suffix.lower() in BINARY_EXT or ".so" in suffixes:
+        return f"a prebuilt {path.suffix.lower() or 'binary'} file"
+    for magic, what in MAGIC:
+        if head.startswith(magic):
+            return what
+    if head.startswith(b"MZ") and len(head) >= 64:
+        offset = int.from_bytes(head[60:64], "little")
+        if offset + 4 <= len(head) and head[offset:offset + 4] == b"PE\0\0":
+            return "a Windows executable or library"
+    return ""
+
+
+def is_source(path: Path, text: str) -> bool:
+    return path.suffix.lower() in SOURCE_EXT or (not path.suffix and text.startswith("#!"))
+
+
+@check(6, needs_tree=True)
+def check_refusals(ctx: Context, out: Outcome) -> None:
+    assert ctx.tree is not None
+    found: list[Finding] = []
+    for path in walk(ctx.tree):
+        rel = path.relative_to(ctx.tree).as_posix()
+        where = ctx.tree_file(rel)
+        try:
+            with path.open("rb") as f:
+                head = f.read(4096)
+        except OSError:
+            continue
+        kind = binary_kind(path, head)
+        if kind:
+            found.append(Finding("refusals.binary", f"{kind}; prebuilt executables and libraries are not kept in the tree", where))
+            continue
+        if b"\0" in head:
+            continue
+        text = read_text(path)
+        if text is None:
+            continue
+        for pattern, what in SECRETS:
+            for m in pattern.finditer(text):
+                found.append(Finding("refusals.secret", f"looks like {what}", where, line_of(text, m.start())))
+        if not is_source(path, text):
+            continue
+        long_lines = [(n, len(line)) for n, line in enumerate(text.splitlines(), 1) if len(line) > LONG_LINE]
+        if long_lines:
+            more = f"; {len(long_lines)} such lines, the longest {max(c for _, c in long_lines)} characters" if len(long_lines) > 1 else ""
+            found.append(Finding("refusals.long-line", f"a {long_lines[0][1]}-character line{more}; minified or generated source is refused", where, long_lines[0][0]))
+        blobs = [(m.start(), f"an encoded blob of {len(m.group(0))} characters") for m in BLOB.finditer(text)]
+        blobs += [(m.start(), "a long run of escaped characters") for m in ESCAPES.finditer(text)]
+        if blobs:
+            pos, what = min(blobs)
+            more = f"; {len(blobs)} in this file" if len(blobs) > 1 else ""
+            found.append(Finding("refusals.blob", f"{what}{more}", where, line_of(text, pos)))
+    counts: dict[str, int] = {}
+    for f in found:
+        counts[f.rule] = counts.get(f.rule, 0) + 1
+        if counts[f.rule] <= SHOWN_PER_RULE:
+            out.errors.append(f)
+    for rule, count in counts.items():
+        if count > SHOWN_PER_RULE:
+            out.notes.append(f"{rule}: {count - SHOWN_PER_RULE} more not shown")
+
+
 def run_submission(folder: Path, args: argparse.Namespace) -> tuple[Context, list[Outcome]]:
     with tempfile.TemporaryDirectory(prefix="formanything-check-") as tmp:
         ctx = Context(folder=folder, args=args, work=Path(tmp), label=registry.display(folder))
