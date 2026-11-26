@@ -915,6 +915,17 @@ def check_names(ctx: Context, out: Outcome) -> None:
         out.notes.append("formadaptor's ids.json and FormPortal's products.json are also read when --formadaptor and --formportal are given")
 
 
+@check(8)
+def check_blocklist(ctx: Context, out: Outcome) -> None:
+    blocked, problems = registry.load_blocklist()
+    for p in problems:
+        out.error("blocklist.format", p, "registry/blocklist.json")
+    sub = ctx.submission
+    reason = registry.blocked_reason(blocked, sub["id"], sub["version"])
+    if reason:
+        out.error("blocklist.blocked", f"{sub['id']} {sub['version']} is on the block list: {reason}", ctx.sub_file("submission.json"), json_line(ctx.text, "version"))
+
+
 def run_submission(folder: Path, args: argparse.Namespace) -> tuple[Context, list[Outcome]]:
     with tempfile.TemporaryDirectory(prefix="formanything-check-") as tmp:
         ctx = Context(folder=folder, args=args, work=Path(tmp), label=registry.display(folder))

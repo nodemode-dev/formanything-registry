@@ -2,6 +2,10 @@
 
 Why the registry's tools, schemas, data files and workflows are the way they are. Newest entry first.
 
+## Check 8, Block list · 0.1.0 (tools/check.py)
+
+The id and version are looked up in `registry/blocklist.json`; a row with `["*"]` blocks every version. A malformed block list fails this check too, so a broken list never passes a submission by accident. It needs neither the tree nor a family checkout, so it runs whenever Shape passed. Run here: with the empty list it passes; in a copy of the tools under `/tmp` with a row for `formcad` 0.31.0 it failed at the version's line with the row's reason.
+
 ## Check 7, Names · 0.1.0 (tools/check.py)
 
 The names already taken are read at run time from formcompiler's `apps/*.json` (`app`, `title`, `catalog.id`, `catalog.name`, `catalog.identifier`, `repository`), and, when their checkouts are given, from formadaptor's `spec/ids.json` and FormPortal's `catalog/products.json`. Ids and names are compared with case and punctuation removed, so `formCAD`, `formcad` and `Form CAD` collide; identifiers are compared exactly. The fork's name, `nodemode-dev/<repo>`, is checked too, because the owner's answer puts an approved app in nodemode-dev under its original repository's name and two repositories cannot share it. An id already on `registry/approved.json` does not collide with its own family entries, so an approved submission keeps passing the self-check after formcompiler lists it. Without `--formcompiler` the check is NOT RUN. Other vendors' names are not written in this repository, as the laws ask: they are read from the submission's own `alt_of` and FormPortal's `alt_of` column, split on commas, and any of four or more letters found inside the id, name, identifier or fork name is refused. Run here: FormCAD collides with itself in all three sources, as an app already in the family must; a copy named `rhinoforms` with FormCAD's `alt_of` had its id, name and identifier refused.
