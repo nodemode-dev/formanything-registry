@@ -105,3 +105,32 @@ not list is refused.
 
 The fields are the ones FormPortal's catalogue row and formcompiler's entry need, so `tools/handoff.py` can write
 both from this file and the app's own `apps/<id>.json` after approval.
+
+## `README.md`
+
+For the owners and for anyone reading the pull request, in plain words:
+
+- what the app does and who it is for, in a few sentences;
+- one screenshot, kept in the folder and shown with a relative link, of the app as it is at the submitted commit;
+- a **Network** section: everything the app sends or fetches over the network, where it goes, when, and whether
+  the person is asked first. If it sends nothing, say so.
+- anything it downloads on first run (a parts library, a model, a font), from where, and under which licence.
+
+## `PROVENANCE.md`
+
+The clean-room statement. The Form family writes its apps from functional descriptions only, and this file says
+how yours was written:
+
+- the public sources the app's behaviour was specified from: manuals, published file format descriptions,
+  standards, videos, your own use of a product, each named so the owners can look;
+- the third-party code the app uses, as listed in its `NOTICE.md`, with licences;
+- this sentence, or one that says the same: "No other product's source code, binary, help text, artwork or data was
+  opened, copied or used to make this app."
+
+Name another product here only to say what was studied or what file format is read or written. If something in
+the app came from a source that does not fit the sentence, say what and why rather than leaving it out.
+
+## `CHANGELOG.md`
+
+An entry for the submitted version, headed with that version, saying what the app does at that version or what
+changed since the last one. Later versions add an entry above it.
