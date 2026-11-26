@@ -85,3 +85,34 @@ The report names each of the eight checks, and for a failure the rule, the file 
 the repository at the pinned commit into a temporary folder and removes it afterwards; it runs nothing it fetched.
 Check 4 clones formcompiler and check 3 reads formadaptor's agent manifest schema at run time, so both are judged
 against the live contract and no code of theirs is copied here.
+
+## Status
+
+> [!IMPORTANT]
+> **0.1.0.** The rules, the submission schema, the checker, the hand-off tool and the workflows are in place. Until
+> 13 December 2026 this repository is private, and so are FormAnything and FormBlocks; on that day the three go
+> public together, and FormBlocks is the first submission. The Form App Contract kit that check 3 runs is not yet
+> copied here: it arrives in 0.2.0 as `kit/` with its hash list, the way form.ext-registry keeps its contract kit.
+> Until then check 3 says it was not run, and the owners check the contract by reading the repository.
+
+## Contributing
+
+Most contributions are apps: add yours as `submissions/<id>/` in a pull request ([SUBMITTING.md](SUBMITTING.md),
+[POLICY.md](POLICY.md)). Changes to the registry's own tools, workflows and documents are welcome too, with more
+care. [CONTRIBUTING.md](CONTRIBUTING.md) says which is which, [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) how we treat
+each other, and [SECURITY.md](SECURITY.md) how to report a harmful app or a weakness in the checks privately.
+
+## Maintainers
+
+| Maintainer | Role |
+|---|---|
+| [@nodemode-ai](https://github.com/nodemode-ai) | Owner |
+| [@gbarnai](https://github.com/gbarnai) | Co-owner |
+
+Code owners are set in [`.github/CODEOWNERS`](.github/CODEOWNERS). Agents: [CLAUDE.md](CLAUDE.md),
+[AGENTS.md](AGENTS.md).
+
+## Licence
+
+The registry's own files are under the Apache License 2.0 ([LICENSE](LICENSE), SPDX `Apache-2.0`). Copyright 2026
+NodeAgentc, Inc. Notices: [NOTICE.md](NOTICE.md). Each submitted app keeps its own licence in its own repository.
