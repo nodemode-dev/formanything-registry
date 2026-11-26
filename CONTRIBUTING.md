@@ -45,9 +45,12 @@ Set up with Python 3.12 and git:
 
 ```sh
 pip install -r tools/requirements.txt
+for r in formcompiler formadaptor formportal; do git clone --depth 1 "https://github.com/nodemode-dev/$r.git" "../$r"; done
 python3 tools/registry.py check     # the schema and the three registry files are well formed
-python3 tools/check.py --all        # every submission must still pass, unchanged
+python3 tools/check.py --formcompiler ../formcompiler --formadaptor ../formadaptor --formportal ../formportal --all
 ```
+
+The last line is what the `self-check` workflow runs: every submission must still pass, unchanged.
 
 | Path | What is there |
 | --- | --- |
