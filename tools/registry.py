@@ -277,15 +277,79 @@ def self_check() -> int:
     return 1 if problems else 0
 
 
+CANDIDATE_SAFE = {
+    "cli": re.compile(r"^[A-Za-z0-9._-]+$"),
+    "node": re.compile(r"^[0-9.x]*$"),
+    "python": re.compile(r"^[0-9.]*$"),
+    "rust": re.compile(r"^(true|false)$"),
+    "linux_packages": re.compile(r"^[a-z0-9.+: -]*$"),
+    "windows_shell": re.compile(r"^(cmd|bash)$"),
+}
+
+
+def candidate(app_id: str, app_folder: str | None) -> int:
+    import os
+
+    if not ID_RE.match(app_id):
+        print(f"::error::{app_id!r} is not a submission id")
+        return 1
+    path = SUBMISSIONS / app_id / "submission.json"
+    try:
+        sub = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        print(f"::error::submissions/{app_id}/submission.json: {e}")
+        return 1
+    errors = list(validator().iter_errors(sub))
+    if errors or sub.get("id") != app_id:
+        print(f"::error::submissions/{app_id}/submission.json does not pass Shape; run tools/check.py on it")
+        return 1
+    owner, repo = parse_repository(sub["repository"]) or ("", "")
+    values = {"repository": f"{owner}/{repo}", "commit": sub["commit"], "version": sub["version"], "id": app_id}
+    if app_folder:
+        rel, entry, _, problem = find_entry(Path(app_folder), app_id)
+        if problem or entry is None:
+            print(f"::error::{rel}: {problem}")
+            return 1
+        build = entry.get("build") if isinstance(entry.get("build"), dict) else {}
+        toolchain = entry.get("toolchain") if isinstance(entry.get("toolchain"), dict) else {}
+        if build.get("mode") != "contract":
+            print(f"::error::{rel}: a candidate is built with the app's own launcher, so build.mode must be contract")
+            return 1
+        values.update({
+            "cli": str(build.get("cli") or ""),
+            "node": str(toolchain.get("node") or ""),
+            "python": str(toolchain.get("python") or ""),
+            "rust": "true" if toolchain.get("rust") else "false",
+            "linux_packages": str(toolchain.get("linux_packages") or "libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf"),
+            "windows_shell": str(build.get("windows_shell") or "bash"),
+        })
+        for key, pattern in CANDIDATE_SAFE.items():
+            if not pattern.match(values[key]) or (key == "cli" and not values[key]):
+                print(f"::error::{rel}: {key} {values[key]!r} is not allowed in a candidate build")
+                return 1
+    lines = "".join(f"{k}={v}\n" for k, v in values.items())
+    target = os.environ.get("GITHUB_OUTPUT")
+    if target:
+        with open(target, "a", encoding="utf-8") as f:
+            f.write(lines)
+    print(lines, end="")
+    return 0
+
+
 def main() -> int:
     import argparse
 
     ap = argparse.ArgumentParser(prog="registry", description="The registry's shared helpers and its own consistency check.")
     sub = ap.add_subparsers(dest="command", required=True)
     sub.add_parser("check", help="the schema loads and the registry files are well formed")
+    cand = sub.add_parser("candidate", help="the values the candidate workflow needs, written to GITHUB_OUTPUT")
+    cand.add_argument("id")
+    cand.add_argument("--app", help="the app's checkout at the commit, to read its formcompiler entry")
     args = ap.parse_args()
     if args.command == "check":
         return self_check()
+    if args.command == "candidate":
+        return candidate(args.id, args.app)
     return 2
 
 
