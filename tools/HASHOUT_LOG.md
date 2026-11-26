@@ -2,6 +2,10 @@
 
 Why the registry's tools, schemas, data files and workflows are the way they are. Newest entry first.
 
+## The checker's frame and check 1, Shape · 0.1.0 (tools/check.py)
+
+`check.py` takes `--changed`, `--all` or folders, and runs the eight checks in the plan's order under the plan's names. Each check is a function that registers itself with `@check(n)`, so a check lands as one new region and the runner never changes. A check reports findings as rule, file, line and message, and has one of three results: PASS, FAIL, or NOT RUN with the reason. NOT RUN fails the run, because a check that did not run has not passed; the one exception is check 3 while the kit is not vendored, and only with `--allow-missing-kit`. When Shape finds `submission.json` unreadable or off the schema, checks 2 to 8 are NOT RUN, because every one of them reads its fields; a missing README or an extra file does not stop them. Line numbers in `submission.json` are found by walking the error's key path through the text, which is exact for the flat files a submission is. Shape also refuses anything in the folder beyond the four files and images, so no app code is copied into this repository, asks the README for one screenshot kept in the folder and a section whose heading names the network, asks the changelog for a heading with the submitted version, and asks `PROVENANCE.md` for a statement of real length. The report format and the `Result` idea follow form.ext-registry's `check.py` (Apache-2.0); the code is new.
+
 ## The registry's own check · 0.1.0 (tools/registry.py)
 
 `python3 tools/registry.py check` is what the self-check workflow runs before it checks any submission: the submission schema is a valid draft 2020-12 schema, the three registry files have their format headers and well-formed rows, every approved id still has its submission folder, and every folder under `submissions/` is named as a catalogue id. It reads only this repository and needs no network, so it fails fast and on its own when a pull request breaks the registry's data rather than a submission.
