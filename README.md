@@ -30,3 +30,22 @@ is built and released. This repository records what was proposed, what was check
    the app from its next catalogue refresh.
 
 [SUBMITTING.md](SUBMITTING.md) says what happens to the app and its author after approval.
+
+## What approval means
+
+An app is approved when, and only when, a code owner merged its submission and its line is in
+`registry/approved.json`. That says:
+
+- the repository at the recorded commit passed every check in [POLICY.md](POLICY.md);
+- an owner read it against the standards in the same file and found it fit to be built with the Form family;
+- that commit, forked into nodemode-dev, is what formcompiler builds first, signed in formcompiler's one place.
+
+It does not say:
+
+- that the app has no bugs, or that every later version is approved. Later versions are pull requests to the fork,
+  and each is reviewed there before formcompiler builds it.
+- that the author's own repository is endorsed. The family ships the forked build only.
+- that the app's code may be copied into other Form apps. Its licence decides that, and an app under a copyleft
+  licence cannot share code with the Apache-2.0 apps.
+- that the app becomes the family's property. The author keeps their copyright and their repository, and is
+  credited by name wherever the app is listed.
