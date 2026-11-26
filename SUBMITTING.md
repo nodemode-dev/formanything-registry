@@ -1,0 +1,196 @@
+# Submitting an app
+
+Every proposed app is a folder in this repository, `submissions/<id>/`, opened as a pull request. The folder does
+not hold the app: it points at a public GitHub repository and one commit of it, and says what the app is, where its
+behaviour came from and what changed. There are two ways to open one. Read [POLICY.md](POLICY.md) first: it says
+what an app must be to be approved.
+
+Anyone with a GitHub account may submit. One app per pull request, and only that app's folder in it.
+
+## With FormAnything
+
+FormAnything's Submit step does the work for an app it made or opened:
+
+1. It reads the app's project and writes `submissions/<id>/` in the layout below into a folder you choose: the
+   fields of `submission.json` from the app's own files, the README, `PROVENANCE.md` and `CHANGELOG.md` from what you
+   wrote in the app, and the screenshot.
+2. It runs the same eight checks as `tools/check.py` on your machine, against the commit you pushed, and shows the
+   report. Fix what it names in the app, push a new commit and submit again.
+3. When the report is clean it shows the `git` and `gh` commands that fork this repository, commit the folder on a
+   branch and open the pull request. Run them, then follow the pull request as described under
+   [What happens next](#what-happens-next).
+
+The commit you submit must be pushed to your public repository before you submit: the checks fetch it from there.
+
+## By hand
+
+1. Make sure your app keeps the Form App Contract at the commit you will submit (POLICY.md, check 3) and push that
+   commit to your public repository.
+2. Fork `nodemode-dev/formanything-registry` and clone your fork.
+3. Add `submissions/<id>/`, where `<id>` is your app's id:
+
+   ```
+   submissions/<id>/
+     submission.json    what the app is and where it lives (below)
+     README.md          what the app does, one screenshot, what it sends over the network
+     PROVENANCE.md      the clean-room statement
+     CHANGELOG.md       an entry for the submitted version
+     screenshot.png     the screenshot the README shows (any name, kept in the folder)
+   ```
+
+   Nothing else: no app source, no build output, no binaries.
+4. Run the checks:
+
+   ```sh
+   pip install -r tools/requirements.txt
+   for r in formcompiler formadaptor formportal; do git clone --depth 1 "https://github.com/nodemode-dev/$r.git" "../$r"; done
+   python3 tools/check.py --formcompiler ../formcompiler --formadaptor ../formadaptor --formportal ../formportal submissions/<id>
+   ```
+
+   They need Python 3.12, git and a network connection to GitHub, and they read the three family repositories the
+   way the `verify` workflow does. Fix every error they print; [POLICY.md](POLICY.md) says what each check wants.
+   In 0.1.0 check 3 reports NOT RUN and fails the run for every submission, because the contract kit is not copied
+   here yet; add `--allow-missing-kit` to see whether everything else passes, and the owners check the contract by
+   reading your repository.
+5. Commit on a branch, push it to your fork and open a pull request against `main`. Fill in the pull request
+   template: what the app does, what it sends over the network, and its licence.
+
+## `submission.json`
+
+The format is `formanything-submission`, version 1, and its schema is
+[`schema/submission.schema.json`](schema/submission.schema.json). Every field is required; a field the schema does
+not list is refused.
+
+```json
+{
+  "format": "formanything-submission",
+  "format_version": 1,
+  "id": "tidechart",
+  "name": "TideChart",
+  "kind": "charts",
+  "summary": "Draws tide tables as charts you can print.",
+  "licence": "Apache-2.0",
+  "repository": "https://github.com/example-author/tidechart",
+  "commit": "0123456789abcdef0123456789abcdef01234567",
+  "version": "0.1.0",
+  "identifier": "io.example.tidechart",
+  "alt_of": "",
+  "platforms": ["macos-arm64", "macos-x64", "linux-x64", "windows-x64"],
+  "project_extensions": [".tide"],
+  "minimum_os": { "macos": "macOS 13" },
+  "author": "Example Author",
+  "contact": "https://github.com/example-author",
+  "origin": {
+    "repository": "https://github.com/example-author/tidechart",
+    "author": "Example Author",
+    "author_url": "https://github.com/example-author"
+  }
+}
+```
+
+| Field | What it holds |
+| --- | --- |
+| `format`, `format_version` | Always `"formanything-submission"` and `1`. |
+| `id` | The app's id: lower-case letters, digits and hyphens, starting with a letter, 2 to 32 characters. It is the folder name here, the catalogue id in FormPortal and the name of the app's file in formcompiler's `apps/`. It must not be taken there (check 7). |
+| `name` | The display name, up to 40 characters. No other vendor's product or company name. |
+| `kind` | The catalogue kind FormPortal groups apps by, for example `cad` or `bricks`: lower-case letters and hyphens, 2 to 24 characters. |
+| `summary` | One sentence saying what the app does, up to 200 characters. FormPortal shows it. |
+| `licence` | The SPDX id of the app's licence, for example `Apache-2.0`. It must be on [`registry/licences.json`](registry/licences.json) and match the `LICENSE` at the repository's root (check 2). |
+| `repository` | The public GitHub repository the commit is in, as `https://github.com/<owner>/<repo>`. |
+| `commit` | The full 40-character commit the submission is reviewed at. The checks, the review and the first build all use this commit and no other. |
+| `version` | The app's version at that commit, by the family rule x.yy.z (x 0 to 9, yy 0 to 99, z 0 to 9, no zero padding). It equals the version in `src-tauri/tauri.conf.json`. |
+| `identifier` | The bundle identifier in `src-tauri/tauri.conf.json`, in reverse domain form, for example `io.example.tidechart`. |
+| `alt_of` | What the app is offered instead of, as FormPortal shows it, up to 60 characters; empty when nothing. This is the one field that may name other products. |
+| `platforms` | The desktop targets, by formcompiler's platform names: `macos-arm64`, `macos-x64`, `macos-universal`, `linux-x64`, `linux-arm64`, `windows-x64`, `windows-x86`, `windows-arm64`. |
+| `project_extensions` | The file extensions of the app's own project files, each with its leading dot, for example `[".tide"]`; empty when it has none. |
+| `minimum_os` | The oldest system the app runs on, per system, with any of `macos`, `windows` and `linux`, for example `{"macos": "macOS 13"}`. Leave a system out when there is nothing to say. |
+| `author` | The person or organisation submitting the app, up to 100 characters. |
+| `contact` | An email address or a URL where the owners reach you during the review. |
+| `origin` | The original repository and its author, who are credited by name when the app is forked into nodemode-dev: `repository` (as above), `author`, and optionally `author_url`. Usually the same as `repository` and `author`; it differs when the submitted repository is itself a fork of someone else's work. |
+
+The fields are the ones FormPortal's catalogue row and formcompiler's entry need, so `tools/handoff.py` can write
+both from this file and the app's own `apps/<id>.json` after approval.
+
+## `README.md`
+
+For the owners and for anyone reading the pull request, in plain words:
+
+- what the app does and who it is for, in a few sentences;
+- one screenshot, kept in the folder and shown with a relative link, of the app as it is at the submitted commit;
+- a **Network** section: everything the app sends or fetches over the network, where it goes, when, and whether
+  the person is asked first. If it sends nothing, say so.
+- anything it downloads on first run (a parts library, a model, a font), from where, and under which licence.
+
+## `PROVENANCE.md`
+
+The clean-room statement. The Form family writes its apps from functional descriptions only, and this file says
+how yours was written:
+
+- the public sources the app's behaviour was specified from: manuals, published file format descriptions,
+  standards, videos, your own use of a product, each named so the owners can look;
+- the third-party code the app uses, as listed in its `NOTICE.md`, with licences;
+- this sentence, or one that says the same: "No other product's source code, binary, help text, artwork or data was
+  opened, copied or used to make this app."
+
+Name another product here only to say what was studied or what file format is read or written. If something in
+the app came from a source that does not fit the sentence, say what and why rather than leaving it out.
+
+## `CHANGELOG.md`
+
+An entry for the submitted version, headed with that version, saying what the app does at that version or what
+changed since the last one. Later versions add an entry above it.
+
+## What happens next
+
+- The `verify` workflow runs `tools/check.py --changed` and puts the report in the job summary. A red check is fixed
+  in your app's repository: push the fix, put the new commit (and the new version, if it changed) into
+  `submission.json` on your branch, and the checks run again. In 0.1.0 check 3 is NOT RUN and keeps `verify` red
+  for every submission; that one is not yours to fix, and the owners read the contract instead.
+- `@nodemode-ai` or `@gbarnai` reads the submission, the repository at the pinned commit and the clean-room
+  statement, following [docs/REVIEWING.md](docs/REVIEWING.md), and asks for changes in the pull request where
+  something does not meet [POLICY.md](POLICY.md).
+- When the app is worth trying on all three systems, an owner starts the `candidate` workflow for your submission.
+  It builds the pinned commit unsigned with your app's own launcher on macOS, Windows and Linux, with no secrets
+  and a read-only token, and keeps the installers for seven days. The owners install and use them; you may be
+  asked to fix what they find.
+- The owner approves and merges, adding your app's line to `registry/approved.json` in the same pull request. Or
+  the owner declines and closes the pull request, saying which rule or standard it does not meet. A declined app is
+  not resubmitted under another id; a new pull request for the same id, once the reason is fixed, is welcome.
+
+## What happens after approval
+
+1. **nodemode-dev forks your repository.** The fork, `nodemode-dev/<repo>`, is what formcompiler builds; your own
+   repository stays yours and is never changed by the family.
+2. **You and your repository are credited by name.** The fork's README and `NOTICE.md` name the original
+   repository and its author (from `origin` in `submission.json`), and so do `registry/approved.json` and the app's
+   row in FormPortal. The fork is described as "the forked build included with the Form family".
+3. **You become a maintainer of the fork.** Of that one repository only, so you keep developing your app where the
+   family builds it.
+4. **Three pull requests list the app.** `tools/handoff.py <id>` writes the files and their pull request texts into
+   `dist/handoff/<id>/`, and an owner opens them: the app's entry in formcompiler's `apps/<id>.json`, with
+   `repository` set to the fork; its row in FormPortal's `catalog/products.json`; and its row in formadaptor's
+   `spec/ids.json`.
+5. **formcompiler builds the fork.** Once the entry is merged and the fork's own checks pass on `main`, an owner
+   starts the first build. formcompiler builds, signs and drafts the release `v<version>` on the fork for macOS,
+   Windows and Linux, and an owner publishes it. FormPortal offers the app from its next catalogue refresh, and
+   formadaptor proposes the app's skills and agent description to the family's agent repositories.
+
+## Updating an app
+
+Every later update is a pull request to the fork, `nodemode-dev/<repo>`, not to this repository. Raise the version
+by the x.yy.z rule at every place the app writes it, add a `CHANGELOG.md` entry, and let the fork's checks pass. An
+owner reviews and merges it, and starts formcompiler's build of the new version. Work in your own repository reaches
+the family only when it is proposed to the fork this way.
+
+Come back here only when what the submission says changes: the name, the kind, the summary, the identifier or the
+licence. That is a pull request that changes `submissions/<id>/`, checked and reviewed like the first one, because
+it changes what the family lists. A change of licence is reviewed again against [POLICY.md](POLICY.md).
+
+## Withdrawing an app
+
+Before approval, close your pull request; nothing is kept.
+
+After approval, open an issue here that says why. The owners disable the app's entry in formcompiler and remove its
+FormPortal row, so it is no longer built or offered. Releases already published stay where they are, as
+formcompiler keeps every published release; a version can be yanked from the catalogue. The licence you chose
+already allows the family to keep what it released, and the owners decide with you whether the fork is archived.

@@ -1,0 +1,109 @@
+# Registry policy
+
+What an app must be to be approved here and to stay in the Form family. It follows form.ext-registry's policy for
+extensions, adapted to whole apps: a whole app is too large to review as a diff and too dangerous to build on every
+pull request, so a submission points at one commit of a public repository, the checks only read it, and a build of
+it starts only when an owner starts one. `tools/check.py` checks every rule it can; the owners review the rest.
+
+## The checks
+
+Each changed `submissions/<id>/` must pass all eight. The report names each check, and for a failure the rule, the
+file and the line.
+
+1. **Shape.** `submission.json` follows `schema/submission.schema.json`. The folder name is its `id`. The four files
+   `submission.json`, `README.md`, `PROVENANCE.md` and `CHANGELOG.md` exist.
+2. **Repository.** The repository is a public GitHub repository and the commit exists in it; a repository already
+   in nodemode-dev may still be private, which the report notes, until its release. A `LICENSE` is at its root and
+   matches the declared SPDX id, and that id is on `registry/licences.json`. A commit of more than 100000 files or
+   1 GiB of content is not read and fails this check.
+3. **The Form App Contract.** The kit's checker passes on the repository at that commit: the launcher and its `.bat`
+   twin, the launcher commands the contract names, `src-tauri/tauri.conf.json` with an x.yy.z version equal to the
+   submission's `version` and an identifier equal to its `identifier`, `agents/manifest.json` valid against
+   formadaptor's agent manifest schema, a skills folder whose packs have valid `SKILL.md` front matter, `.mcp.json`,
+   `NOTICE.md`, `.github/workflows/ci.yml`, `CLAUDE.md`, `apps/<id>.json` and `apps/products-row.json`. In 0.1.0
+   the kit copy is not here yet, so this check reports NOT RUN, which fails the run unless `check.py` is given
+   `--allow-missing-kit`; the owners then check the contract by reading (see the [README](README.md)).
+4. **The proposed registry entry.** `apps/<id>.json` from the repository, with `repository` set to
+   `nodemode-dev/<repo>`, is accepted by formcompiler's own `scripts/registry.py check`, cloned at run time. The
+   entry and `apps/products-row.json` agree with `submission.json` on the id, kind, identifier and licence (the
+   entry also on the platforms, the project extensions and, through its version file, the version), and the row
+   passes FormPortal's products schema.
+5. **Dependencies.** A lock file is present for each toolchain the entry names: `package-lock.json` for Node, a
+   pinned requirements file for Python, `Cargo.lock` for Rust. `NOTICE.md` has a row for every direct dependency.
+   Shipped (non-development) packages in `package-lock.json` whose `license` names the GPL, AGPL, LGPL or a
+   similar licence the family limits in a distributed build are reported to the owners as a note, not a failure;
+   Python and Rust lock files carry no licence, so those are for the review.
+6. **Refusals.** No secrets, found by pattern anywhere in the tree. No prebuilt executables or libraries in the
+   tree. No source lines over 1000 characters and no long encoded blobs, so what is reviewed is what runs.
+7. **Names.** The `id`, the `name` and the `identifier` are not taken in formcompiler's registry, and none of them
+   holds another vendor's product or company name. The one field that may name other products is `alt_of`, which
+   says what the app is an alternative to, for FormPortal.
+8. **Block list.** The id and version are not on `registry/blocklist.json`.
+
+The checks never install, build or run anything from the submission or its repository. They read files. That is
+what makes them safe to run on anyone's pull request, with a read-only token and no secrets.
+
+## Standards the owners review
+
+- **The clean-room statement is believable.** `PROVENANCE.md` names the public sources the app's behaviour was
+  specified from, and says that no other product's code, binary, text, artwork or data was used. The app and its
+  history agree with it. An app that copies another product, in code or in look, is declined.
+- **It does what it says.** The README, the summary and the behaviour match. No hidden features.
+- **It respects the person.** No tracking, no telemetry, no advertising, no collecting data the app's job does not
+  need. Anything it sends over the network is named in the submission's README, with where it goes and when, and
+  anything it fetches on first run is fetched only with the person's consent.
+- **It is safe to leave installed.** No crypto mining, no background work after the person closes it, no updater of
+  its own: updates come through formcompiler's signed releases like every Form app.
+- **It is lawful and kind.** No malware, no content or code the author has no right to distribute, nothing hateful
+  or sexual, no impersonation of another app, author or company.
+- **It looks like it belongs.** It follows the family's interface rules: dark by default and themeable, colours and
+  spacing from tokens, inline icons, no layout flash when it starts, plain words in its interface.
+- **It keeps the family's agent surface.** Its skills, its MCP server (when it has one) and its agent manifest
+  describe what the app really does, so formadaptor can describe it to agents.
+- **Its licence fits** (below).
+
+## Licences
+
+- **Apache-2.0 is the default path.** FormAnything writes a new app under the Apache License 2.0, and most of the
+  family's apps are under it. An Apache-2.0 app can share code with them both ways.
+- **Any licence on `registry/licences.json` may be submitted.** The list holds open-source licences the owners have
+  accepted. Another open-source licence can be proposed by adding it to the list in the same pull request, with a
+  reason; an owner decides.
+- **The licence is weighed at review.** It is one of the standards above, not only a check: the owners ask whether
+  it lets the family build, sign and redistribute the app, and what it means for the apps around it.
+- **A copyleft app can be approved, and then cannot share code with the Apache-2.0 apps.** Code from an app under
+  the GPL, for example, never goes into an Apache-2.0 app, and the review says so when it approves one.
+- **Form code keeps its licence.** Anything in the app that came from the Form family's template or other Form
+  family code stays under the Apache License 2.0 with its attribution to NodeAgentc, Inc., whatever licence the app
+  itself declares.
+- **Dependencies follow the family's licence rule.** Permissive licences anywhere; MPL unedited; LGPL only as
+  separate, replaceable, unpatched libraries; GPL and AGPL never in a distributed build of an app that is not under
+  that licence itself. Every direct dependency has a row in the app's `NOTICE.md`.
+
+## What the registry does in return
+
+- Forks the approved repository into nodemode-dev and credits the original repository and its author by name in
+  the fork's README and `NOTICE.md`, in `registry/approved.json` and in the app's FormPortal row. The fork is
+  described as the forked build included with the Form family.
+- Makes the author a maintainer of that one repository, so the app keeps being theirs to develop.
+- Hands the app to the family's pipeline: its entry in formcompiler, which builds, signs and releases it on macOS,
+  Windows and Linux; its row in FormPortal's catalogue, so people can install and update it; its row in
+  formadaptor's ids, so agents and the family's skills know it.
+- Keeps every review in the open, in the pull request, with the rule, the file and the line for each request.
+
+## Breaking the rules after approval
+
+An app found breaking a rule after approval is handled on the fork and in the family's lists, not in the author's
+own repository:
+
+- **Malicious behaviour** (malware, data sent where the person was not told, an attempt to reach another app or
+  the build's secrets): at once and without waiting for the author, every version is yanked from formcompiler's
+  catalogue, the app's entry is disabled, its FormPortal row is removed, its id is added to
+  `registry/blocklist.json` for every version, and the author's maintainer access to the fork ends.
+- **Anything else** (a broken licence, an unnamed network call, a missing credit, a provenance problem found
+  later): an issue on the fork that names the rule, and a reasonable time to fix it with a new version. Until it is
+  fixed the owners may yank the affected versions and stop building new ones.
+- A blocked id or version cannot come back under another id. A fixed app returns through a new pull request here.
+
+Published release files are never deleted or replaced; a yanked version leaves the catalogue and FormPortal stops
+offering it, which is formcompiler's own rule.

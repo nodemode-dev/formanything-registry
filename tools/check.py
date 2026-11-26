@@ -1,0 +1,1093 @@
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import urllib.error
+import urllib.request
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import registry  # noqa: E402
+
+PASS, FAIL, NOT_RUN = "PASS", "FAIL", "NOT RUN"
+NAMES = {
+    1: "Shape",
+    2: "Repository",
+    3: "The Form App Contract",
+    4: "The proposed registry entry",
+    5: "Dependencies",
+    6: "Refusals",
+    7: "Names",
+    8: "Block list",
+}
+IMAGE_EXT = {".png", ".webp", ".jpg", ".jpeg", ".gif"}
+
+
+@dataclass
+class Finding:
+    rule: str
+    message: str
+    file: str = ""
+    line: int = 0
+
+    def where(self) -> str:
+        if not self.file:
+            return ""
+        return f"{self.file}:{self.line}" if self.line else self.file
+
+    def as_dict(self) -> dict:
+        return {"rule": self.rule, "file": self.file, "line": self.line, "message": self.message}
+
+
+@dataclass
+class Outcome:
+    number: int
+    name: str
+    errors: list[Finding] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+    not_run: str = ""
+    allowed: bool = False
+
+    @property
+    def status(self) -> str:
+        if self.errors:
+            return FAIL
+        return NOT_RUN if self.not_run else PASS
+
+    @property
+    def failed(self) -> bool:
+        return self.status == FAIL or (self.status == NOT_RUN and not self.allowed)
+
+    def error(self, rule: str, message: str, file: str = "", line: int = 0) -> None:
+        self.errors.append(Finding(rule, message, file, line))
+
+    def as_dict(self) -> dict:
+        return {
+            "number": self.number,
+            "name": self.name,
+            "status": self.status,
+            "reason": self.not_run,
+            "allowed": self.allowed,
+            "errors": [e.as_dict() for e in self.errors],
+            "notes": self.notes,
+        }
+
+
+@dataclass
+class Context:
+    folder: Path
+    args: argparse.Namespace
+    work: Path
+    label: str = ""
+    text: str = ""
+    submission: dict = field(default_factory=dict)
+    valid: bool = False
+    tree: Path | None = None
+    tree_label: str = ""
+    entry: dict | None = None
+    entry_rel: str = ""
+    entry_text: str = ""
+
+    def sub_file(self, name: str) -> str:
+        return f"{self.label}/{name}"
+
+    def tree_file(self, rel: str) -> str:
+        return f"{self.tree_label}:{rel}" if self.tree_label else rel
+
+
+@dataclass
+class Check:
+    number: int
+    run: Callable[[Context, Outcome], None]
+    needs_tree: bool
+
+
+CHECKS: dict[int, Check] = {}
+
+
+def check(number: int, needs_tree: bool = False):
+    def wrap(fn: Callable[[Context, Outcome], None]):
+        CHECKS[number] = Check(number, fn, needs_tree)
+        return fn
+
+    return wrap
+
+
+def json_line(text: str, *keys) -> int:
+    pos = 0
+    for key in keys:
+        if isinstance(key, int):
+            continue
+        m = re.compile(r'"%s"\s*:' % re.escape(str(key))).search(text, pos)
+        if not m:
+            break
+        pos = m.start()
+    return text.count("\n", 0, pos) + 1
+
+
+def line_of(text: str, pos: int) -> int:
+    return text.count("\n", 0, pos) + 1
+
+
+def read_text(path: Path) -> str | None:
+    if path.is_symlink():
+        return None
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return None
+    if b"\0" in data[:8192]:
+        return None
+    return data.decode("utf-8", errors="replace")
+
+
+def load_submission(ctx: Context) -> None:
+    path = ctx.folder / "submission.json"
+    if not path.is_file():
+        return
+    ctx.text = read_text(path) or ""
+    try:
+        doc = json.loads(ctx.text)
+    except ValueError:
+        return
+    if isinstance(doc, dict):
+        ctx.submission = doc
+
+
+@check(1)
+def check_shape(ctx: Context, out: Outcome) -> None:
+    folder = ctx.folder
+    path = folder / "submission.json"
+    for name in registry.SUBMISSION_FILES:
+        if not (folder / name).is_file():
+            out.error("shape.files", f"{name} is missing; a submission folder holds {', '.join(registry.SUBMISSION_FILES)}", ctx.sub_file(name))
+    for p in sorted(folder.rglob("*")):
+        rel = p.relative_to(folder).as_posix()
+        if p.is_symlink():
+            out.error("shape.files", "a symbolic link does not belong in a submission folder", ctx.sub_file(rel))
+        elif p.is_file() and rel not in registry.SUBMISSION_FILES and p.suffix.lower() not in IMAGE_EXT:
+            out.error("shape.files", "only the four files and the README's screenshots belong in a submission folder; the app's code stays in its repository", ctx.sub_file(rel))
+    if not path.is_file():
+        return
+    try:
+        json.loads(ctx.text)
+    except ValueError as e:
+        out.error("shape.json", f"submission.json is not JSON: {e.msg}", ctx.sub_file("submission.json"), getattr(e, "lineno", 0))
+        return
+    errors = sorted(registry.validator().iter_errors(ctx.submission), key=lambda e: [str(p) for p in e.absolute_path])
+    for e in errors:
+        keys = list(e.absolute_path)
+        message = e.message
+        extra = re.findall(r"'([^']+)'", message.rpartition("(")[2]) if e.validator == "additionalProperties" else []
+        line_keys = keys + extra[:1]
+        if keys == ["version"] and isinstance(ctx.submission.get("version"), str):
+            message = f"version {ctx.submission['version']!r} breaks the family rule: {registry.version_advice(ctx.submission['version'])}"
+        elif keys:
+            message = f"{'.'.join(str(k) for k in keys)}: {message}"
+        out.error("shape.schema", message, ctx.sub_file("submission.json"), json_line(ctx.text, *line_keys))
+    if errors:
+        return
+    sub = ctx.submission
+    if sub["id"] != folder.name:
+        out.error("shape.folder", f"the folder is named {folder.name} but the id is {sub['id']}; they must be the same", ctx.sub_file("submission.json"), json_line(ctx.text, "id"))
+    ctx.valid = not out.errors or all(f.rule == "shape.files" for f in out.errors)
+    check_readme(ctx, out)
+    check_changelog(ctx, out)
+    provenance = read_text(folder / "PROVENANCE.md") if (folder / "PROVENANCE.md").is_file() else None
+    if provenance is not None and len(re.sub(r"^#.*$", "", provenance, flags=re.M).strip()) < 100:
+        out.error("shape.provenance", "PROVENANCE.md must state which public sources the behaviour was specified from and that no other product's code, binary, text, artwork or data was used", ctx.sub_file("PROVENANCE.md"), 1)
+
+
+def check_readme(ctx: Context, out: Outcome) -> None:
+    path = ctx.folder / "README.md"
+    text = read_text(path) if path.is_file() else None
+    if text is None:
+        return
+    body = re.sub(r"^#.*$", "", text, flags=re.M).strip()
+    if len(body) < 200:
+        out.error("shape.readme", "README.md must say what the app does", ctx.sub_file("README.md"), 1)
+    shots = [(m.start(), m.group(1)) for m in re.finditer(r"!\[[^\]]*\]\(\s*<?([^)\s>]+)", text)]
+    shots += [(m.start(), m.group(1)) for m in re.finditer(r"<img[^>]+src=\"([^\"]+)\"", text, flags=re.I)]
+    local = []
+    for pos, src in shots:
+        if re.match(r"^[a-z]+:", src) or src.startswith("//"):
+            out.error("shape.readme", f"the screenshot {src} must be kept in the submission folder, not fetched from elsewhere", ctx.sub_file("README.md"), line_of(text, pos))
+            continue
+        target = (ctx.folder / src).resolve()
+        if not target.is_relative_to(ctx.folder.resolve()) or not target.is_file() or target.suffix.lower() not in IMAGE_EXT:
+            out.error("shape.readme", f"the screenshot {src} is not an image in the submission folder", ctx.sub_file("README.md"), line_of(text, pos))
+            continue
+        local.append(src)
+    if not local:
+        out.error("shape.readme", "README.md must show one screenshot kept in the folder, for example ![FormBlocks](screenshot.png)", ctx.sub_file("README.md"), 1)
+    if not re.search(r"^#{1,4}\s+.*\bnetwork\b", text, flags=re.M | re.I):
+        out.error("shape.readme", "README.md needs a section whose heading names the network, saying what the app sends over it, or that it sends nothing", ctx.sub_file("README.md"), 1)
+
+
+def check_changelog(ctx: Context, out: Outcome) -> None:
+    path = ctx.folder / "CHANGELOG.md"
+    text = read_text(path) if path.is_file() else None
+    if text is None:
+        return
+    version = str(ctx.submission.get("version", ""))
+    if not re.search(r"^#{1,4}\s.*(?<![\d.])%s(?![\d.])" % re.escape(version), text, flags=re.M):
+        out.error("shape.changelog", f"CHANGELOG.md has no heading for the submitted version {version}", ctx.sub_file("CHANGELOG.md"), 1)
+
+
+LICENCE_FILES = ("LICENSE", "LICENSE.md", "LICENSE.txt", "LICENCE", "LICENCE.md", "LICENCE.txt", "COPYING")
+MAX_TREE_FILES = 100_000
+MAX_TREE_BYTES = 1 << 30
+FETCH_SECONDS = 900
+
+
+def git_env() -> dict:
+    env = dict(os.environ)
+    env.update(GIT_TERMINAL_PROMPT="0", GIT_LFS_SKIP_SMUDGE="1", GIT_CONFIG_NOSYSTEM="1")
+    token = os.environ.get("GH_TOKEN")
+    if token:
+        basic = base64.b64encode(f"x-access-token:{token}".encode()).decode("ascii")
+        n = int(env.get("GIT_CONFIG_COUNT", "0") or 0)
+        env.update({"GIT_CONFIG_COUNT": str(n + 1), f"GIT_CONFIG_KEY_{n}": "http.https://github.com/.extraheader", f"GIT_CONFIG_VALUE_{n}": f"AUTHORIZATION: basic {basic}"})
+    return env
+
+
+def git_at(gitdir: Path, *args: str, **kw) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-C", str(gitdir), *args], capture_output=True, env=git_env(), **kw)
+
+
+def export_commit(gitdir: Path, commit: str, dest: Path) -> tuple[int, list[str], str]:
+    listed = git_at(gitdir, "ls-tree", "-r", "-l", "-z", "--full-tree", commit)
+    if listed.returncode != 0:
+        return 0, [], listed.stderr.decode("utf-8", "replace").strip()
+    blobs: list[tuple[str, str]] = []
+    skipped: list[str] = []
+    total = 0
+    for item in listed.stdout.split(b"\0"):
+        if not item:
+            continue
+        meta, _, raw = item.partition(b"\t")
+        mode, kind, sha, size = meta.decode().split()
+        rel = raw.decode("utf-8", "replace")
+        parts = Path(rel).parts
+        if rel.startswith("/") or ".." in parts or ".git" in parts:
+            skipped.append(f"{rel} (an unsafe path)")
+        elif mode == "120000":
+            skipped.append(f"{rel} (a symbolic link)")
+        elif kind != "blob":
+            skipped.append(f"{rel} (a submodule)")
+        else:
+            blobs.append((sha, rel))
+            total += int(size)
+    if len(blobs) > MAX_TREE_FILES or total > MAX_TREE_BYTES:
+        return 0, skipped, f"{len(blobs)} files and {total} bytes at the commit, more than the checks read ({MAX_TREE_FILES} files, {MAX_TREE_BYTES} bytes)"
+    shas = dest.parent / f"{dest.name}.shas"
+    shas.write_text("".join(f"{sha}\n" for sha, _ in blobs), encoding="ascii")
+    with shas.open("rb") as feed:
+        proc = subprocess.Popen(["git", "-c", "core.hooksPath=/dev/null", "-C", str(gitdir), "cat-file", "--batch"], stdin=feed, stdout=subprocess.PIPE, env=git_env())
+        assert proc.stdout is not None
+        for sha, rel in blobs:
+            head = proc.stdout.readline().split()
+            if len(head) != 3 or head[1] != b"blob":
+                proc.kill()
+                return 0, skipped, f"git cat-file gave no blob for {rel}"
+            data = proc.stdout.read(int(head[2]))
+            proc.stdout.read(1)
+            target = dest / rel
+            try:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
+            except OSError:
+                skipped.append(f"{rel} (could not be written out)")
+        proc.wait()
+    shas.unlink()
+    return len(blobs), skipped, ""
+
+
+def repository_visibility(owner: str, repo: str) -> tuple[bool | None, str]:
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "formanything-registry-check"}
+    token = os.environ.get("GH_TOKEN")
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(f"https://api.github.com/repos/{owner}/{repo}", headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            data = json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return None, "GitHub answers that it does not exist (or that it is private and this token cannot see it)"
+        return None, f"GitHub answered {e.code}"
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        return None, f"GitHub could not be asked: {e}"
+    return bool(data.get("private", True)), ""
+
+
+def obtain_tree(ctx: Context, out: Outcome) -> None:
+    sub = ctx.submission
+    owner, repo = registry.parse_repository(sub["repository"]) or ("", "")
+    commit = sub["commit"]
+    dest = ctx.work / "tree"
+    dest.mkdir()
+    sub_line = json_line(ctx.text, "commit")
+    if ctx.args.source:
+        src = ctx.args.source.resolve()
+        if git_at(src, "rev-parse", "--git-dir").returncode != 0:
+            out.error("repository.source", f"--source {src} is not a git checkout, so the commit cannot be read from it")
+            return
+        if git_at(src, "cat-file", "-e", f"{commit}^{{commit}}").returncode != 0:
+            out.error("repository.commit", f"commit {commit} is not in the local checkout {src}", ctx.sub_file("submission.json"), sub_line)
+            return
+        gitdir = src
+        out.notes.append(f"read from the local checkout {src}; nothing was fetched, and whether the repository is public was not asked")
+    else:
+        gitdir = ctx.work / "git"
+        git_at(ctx.work, "init", "-q", "--bare", str(gitdir))
+        url = f"https://github.com/{owner}/{repo}.git"
+        try:
+            fetched = git_at(gitdir, "fetch", "-q", "--depth", "1", "--no-tags", "--no-recurse-submodules", url, commit, timeout=FETCH_SECONDS)
+        except subprocess.TimeoutExpired:
+            out.error("repository.commit", f"fetching commit {commit} from {url} took more than {FETCH_SECONDS // 60} minutes", ctx.sub_file("submission.json"), sub_line)
+            return
+        if fetched.returncode != 0:
+            tail = " | ".join(fetched.stderr.decode("utf-8", "replace").strip().splitlines()[-3:])
+            out.error("repository.commit", f"commit {commit} could not be fetched from {url}: {tail}", ctx.sub_file("submission.json"), sub_line)
+            return
+        private, problem = repository_visibility(owner, repo)
+        if private is None:
+            out.notes.append(f"whether {owner}/{repo} is public is not known: {problem}")
+        elif private and owner != registry.FORK_OWNER:
+            out.error("repository.public", f"{owner}/{repo} is private; a submission points at a public repository", ctx.sub_file("submission.json"), json_line(ctx.text, "repository"))
+        elif private:
+            out.notes.append(f"{owner}/{repo} is private in {registry.FORK_OWNER}; it must be public before the release")
+    count, skipped, problem = export_commit(gitdir, commit, dest)
+    if problem:
+        out.error("repository.commit", f"the tree at {commit} could not be read: {problem}", ctx.sub_file("submission.json"), sub_line)
+        return
+    ctx.tree = dest
+    ctx.tree_label = f"{owner}/{repo}@{commit[:7]}"
+    out.notes.append(f"{count} files read at {commit[:12]}")
+    if skipped:
+        shown = ", ".join(skipped[:5]) + (f" and {len(skipped) - 5} more" if len(skipped) > 5 else "")
+        out.notes.append(f"not read: {shown}")
+
+
+@check(2)
+def check_repository(ctx: Context, out: Outcome) -> None:
+    sub = ctx.submission
+    origin = sub["origin"]["repository"]
+    if origin != sub["repository"]:
+        out.notes.append(f"the submitted repository is {sub['repository']}; the credit goes to {origin} and {sub['origin']['author']}")
+    licences, _ = registry.load_licences()
+    spdx = sub["licence"]
+    row = registry.licence_row(licences, spdx)
+    if row is None:
+        out.error("repository.licence-list", f"{spdx} is not on registry/licences.json; an owner may add another open-source licence there in the same pull request", ctx.sub_file("submission.json"), json_line(ctx.text, "licence"))
+    elif row.get("copyleft"):
+        out.notes.append(f"{spdx} is copyleft: if approved, the app cannot share code with the Apache-2.0 apps, and the review says so")
+    obtain_tree(ctx, out)
+    if ctx.tree is None:
+        return
+    found = [n for n in LICENCE_FILES if (ctx.tree / n).is_file()]
+    if not found:
+        out.error("repository.licence-file", f"no LICENSE at the root of the repository ({', '.join(LICENCE_FILES)})", ctx.tree_file("LICENSE"))
+        return
+    text = read_text(ctx.tree / found[0]) or ""
+    matched = registry.identify_licences(text, licences)
+    if not matched:
+        out.error("repository.licence-file", "the text does not read as any licence on registry/licences.json", ctx.tree_file(found[0]), 1)
+    elif row is not None and spdx not in matched:
+        out.error("repository.licence-match", f"the text reads as {' or '.join(matched)} but submission.json declares {spdx}", ctx.tree_file(found[0]), 1)
+
+
+KIT_LINE = re.compile(r"^(?:error:?\s+)?([^\s:][^:]*?):(\d+):\s*(.+)$")
+
+
+def check_agent_manifest(ctx: Context, out: Outcome) -> None:
+    if not ctx.args.formadaptor:
+        out.notes.append("agents/manifest.json was not checked against formadaptor's schema: no --formadaptor checkout")
+        return
+    import jsonschema
+
+    schema_path = ctx.args.formadaptor.resolve() / "spec" / "agent-manifest.schema.json"
+    try:
+        schema = json.loads(schema_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        out.error("contract.agent-manifest", f"formadaptor's schema could not be read: {e}", str(schema_path))
+        return
+    path = ctx.tree / "agents" / "manifest.json"
+    rel = "agents/manifest.json"
+    if not path.is_file():
+        out.error("contract.agent-manifest", "agents/manifest.json is missing", ctx.tree_file(rel))
+        return
+    text = read_text(path) or ""
+    try:
+        doc = json.loads(text)
+    except ValueError as e:
+        out.error("contract.agent-manifest", f"not JSON: {e.msg}", ctx.tree_file(rel), getattr(e, "lineno", 0))
+        return
+    for e in sorted(jsonschema.Draft202012Validator(schema).iter_errors(doc), key=lambda e: [str(p) for p in e.absolute_path]):
+        if e.context:
+            e = max([c for c in e.context if c.validator != "type"] or list(e.context), key=lambda c: len(c.absolute_path))
+        keys = list(e.absolute_path)
+        message = e.message
+        if message.startswith(repr(e.instance)) and len(repr(e.instance)) > 60:
+            message = "the value" + message[len(repr(e.instance)):]
+        message = message if len(message) <= 240 else message[:200] + " ..."
+        if e.validator == "additionalProperties":
+            keys += re.findall(r"'([^']+)'", e.message.rpartition("(")[2])[:1]
+        out.error("contract.agent-manifest", f"{'.'.join(str(k) for k in e.absolute_path) + ': ' if e.absolute_path else ''}{message} (formadaptor's agent-manifest schema)", ctx.tree_file(rel), json_line(text, *keys))
+
+
+@check(3, needs_tree=True)
+def check_contract(ctx: Context, out: Outcome) -> None:
+    assert ctx.tree is not None
+    check_agent_manifest(ctx, out)
+    if not registry.KIT_VALIDATOR.is_file():
+        out.not_run = "the kit copy is not vendored yet"
+        out.allowed = bool(ctx.args.allow_missing_kit)
+        return
+    try:
+        done = subprocess.run([sys.executable, "-I", str(registry.KIT_VALIDATOR), "validate", str(ctx.tree)], capture_output=True, text=True, cwd=ctx.work, timeout=600)
+    except subprocess.TimeoutExpired:
+        out.error("contract.kit", "the kit's validator did not finish in ten minutes", "kit/tools/formapp.py")
+        return
+    prefix = str(ctx.tree) + "/"
+    lines = [line.replace(prefix, "").strip() for line in (done.stdout + "\n" + done.stderr).splitlines() if line.strip()]
+    if done.returncode == 0:
+        if lines:
+            out.notes.append(f"kit/tools/formapp.py validate: {lines[-1]}")
+        return
+    found = False
+    for line in lines:
+        m = KIT_LINE.match(line)
+        if m:
+            out.error("contract.kit", m.group(3), ctx.tree_file(m.group(1)), int(m.group(2)))
+            found = True
+    if not found:
+        for line in lines[-20:] or [f"kit/tools/formapp.py validate exited {done.returncode}"]:
+            out.error("contract.kit", line)
+
+
+def locate_entry(ctx: Context) -> str:
+    if ctx.entry is not None:
+        return ""
+    assert ctx.tree is not None
+    rel, doc, text, problem = registry.find_entry(ctx.tree, ctx.submission["id"])
+    ctx.entry_rel, ctx.entry_text = rel, text
+    if not problem:
+        ctx.entry = doc
+    return problem
+
+
+def bare_platforms(items) -> set[str]:
+    return {str(p).rstrip("?").partition("=")[0] for p in items or []}
+
+
+def compare_entry(ctx: Context, out: Outcome) -> None:
+    sub, entry, text = ctx.submission, ctx.entry or {}, ctx.entry_text
+    where = ctx.tree_file(ctx.entry_rel)
+    catalog = entry.get("catalog") if isinstance(entry.get("catalog"), dict) else {}
+    for field_name, key in (("id", "id"), ("kind", "kind"), ("identifier", "identifier"), ("licence", "licence")):
+        if catalog.get(key) != sub[field_name]:
+            out.error("entry.matches", f"catalog.{key} is {catalog.get(key)!r} but submission.json says {sub[field_name]!r}", where, json_line(text, "catalog", key))
+    if "project_extensions" in catalog and sorted(catalog.get("project_extensions") or []) != sorted(sub["project_extensions"]):
+        out.error("entry.matches", f"catalog.project_extensions is {catalog.get('project_extensions')} but submission.json says {sub['project_extensions']}", where, json_line(text, "catalog", "project_extensions"))
+    if isinstance(entry.get("platforms"), list) and bare_platforms(entry["platforms"]) != set(sub["platforms"]):
+        out.error("entry.matches", f"platforms is {entry['platforms']} but submission.json says {sub['platforms']}", where, json_line(text, "platforms"))
+    if catalog.get("name") != sub["name"]:
+        out.notes.append(f"catalog.name is {catalog.get('name')!r} and submission.json's name is {sub['name']!r}")
+    if ctx.entry_rel != f"apps/{sub['id']}.json":
+        out.notes.append(f"the entry is {ctx.entry_rel}, found by its catalog.id; the hand-off keeps that file name")
+    spec = entry.get("version")
+    if isinstance(spec, dict):
+        found, problem = registry.read_version(ctx.tree, spec)
+        if problem:
+            out.error("entry.version", problem, where, json_line(text, "version"))
+        elif found != sub["version"]:
+            out.error("entry.version", f"{spec.get('file')} gives {found} at the commit but submission.json says {sub['version']}", ctx.tree_file(str(spec.get("file"))), 1)
+
+
+def check_products_row(ctx: Context, out: Outcome) -> None:
+    assert ctx.tree is not None
+    rel = "apps/products-row.json"
+    path = ctx.tree / rel
+    if not path.is_file():
+        out.error("entry.products-row", "apps/products-row.json is missing; it is the app's row for FormPortal's catalog/products.json", ctx.tree_file(rel))
+        return
+    text = read_text(path) or ""
+    try:
+        row = json.loads(text)
+    except ValueError as e:
+        out.error("entry.products-row", f"not JSON: {e.msg}", ctx.tree_file(rel), getattr(e, "lineno", 0))
+        return
+    if not isinstance(row, dict):
+        out.error("entry.products-row", "must be a JSON object", ctx.tree_file(rel), 1)
+        return
+    for key in ("id", "kind", "identifier", "licence"):
+        if row.get(key) != ctx.submission[key]:
+            out.error("entry.products-row", f"{key} is {row.get(key)!r} but submission.json says {ctx.submission[key]!r}", ctx.tree_file(rel), json_line(text, key))
+    if not ctx.args.formportal:
+        out.notes.append("apps/products-row.json was not checked against FormPortal's products schema: no --formportal checkout")
+        return
+    import jsonschema
+
+    try:
+        schema = json.loads((ctx.args.formportal.resolve() / "catalog" / "schema" / "products.schema.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        out.error("entry.products-row", f"FormPortal's products schema could not be read: {e}")
+        return
+    proposed = dict(row, repository=f"https://github.com/{registry.fork_repository(ctx.submission['repository'])}")
+    doc = {"format": "formai-products", "format_version": 1, "products": [proposed]}
+    for e in jsonschema.Draft202012Validator(schema).iter_errors(doc):
+        keys = [k for k in list(e.absolute_path)[2:]]
+        out.error("entry.products-row", f"{'.'.join(str(k) for k in keys) + ': ' if keys else ''}{e.message} (FormPortal's products schema)", ctx.tree_file(rel), json_line(text, *keys))
+
+
+def run_formcompiler_check(ctx: Context, out: Outcome) -> None:
+    assert ctx.entry is not None
+    fc = ctx.args.formcompiler.resolve()
+    script = fc / "scripts" / "registry.py"
+    if not script.is_file():
+        out.error("entry.formcompiler", f"{script} is missing; --formcompiler must be a checkout of formcompiler")
+        return
+    app = ctx.entry.get("app")
+    if not isinstance(app, str) or not registry.APP_FILE_RE.match(app):
+        out.error("entry.formcompiler", f"app {app!r} must be a plain repository name", ctx.tree_file(ctx.entry_rel), json_line(ctx.entry_text, "app"))
+        return
+    if ctx.entry_rel != f"apps/{app}.json":
+        out.error("entry.formcompiler", f"app is {app!r}, so the file must be apps/{app}.json", ctx.tree_file(ctx.entry_rel), json_line(ctx.entry_text, "app"))
+    copy = ctx.work / "formcompiler"
+    (copy / "scripts").mkdir(parents=True)
+    (copy / "apps").mkdir()
+    shutil.copyfile(script, copy / "scripts" / "registry.py")
+    for p in sorted((fc / "apps").glob("*.json")):
+        shutil.copyfile(p, copy / "apps" / p.name)
+    proposed = registry.proposed_entry(ctx.entry, ctx.submission)
+    (copy / "apps" / f"{app}.json").write_text(json.dumps(proposed, indent=2) + "\n", encoding="utf-8")
+    done = subprocess.run([sys.executable, "-I", str(copy / "scripts" / "registry.py"), "check"], capture_output=True, text=True, cwd=copy, timeout=300)
+    lines = [line for line in (done.stdout + "\n" + done.stderr).splitlines() if line.strip()]
+    mine = f"apps/{app}.json: "
+    ours = [line[len(mine):] for line in lines if line.startswith(mine)]
+    for problem in ours:
+        key = re.match(r"^([a-z_]+)(?:\.([a-z_]+))?", problem.split(" ", 1)[0].removeprefix("entry."))
+        keys = [k for k in (key.groups() if key else ()) if k]
+        out.error("entry.formcompiler", f"{problem} (formcompiler's scripts/registry.py check, with repository {proposed['repository']})", ctx.tree_file(ctx.entry_rel), json_line(ctx.entry_text, *keys))
+    summary = lines[-1] if lines else f"exited {done.returncode}"
+    out.notes.append(f"formcompiler's scripts/registry.py check on the proposed entry, with repository {proposed['repository']}: {summary}")
+    if done.returncode != 0 and not ours:
+        out.notes.append("formcompiler's check failed on other entries, not on this one")
+
+
+@check(4, needs_tree=True)
+def check_entry(ctx: Context, out: Outcome) -> None:
+    problem = locate_entry(ctx)
+    if problem:
+        out.error("entry.missing", problem, ctx.tree_file(ctx.entry_rel))
+        return
+    compare_entry(ctx, out)
+    check_products_row(ctx, out)
+    if not ctx.args.formcompiler:
+        out.not_run = "no formcompiler checkout (--formcompiler), so its own registry check was not run"
+        return
+    run_formcompiler_check(ctx, out)
+
+
+SKIP_DIRS = {".git", "node_modules", "dist", "target", ".venv", "venv", "__pycache__", ".pytest_cache", ".mypy_cache"}
+NPM_SECTIONS = ("dependencies", "devDependencies", "optionalDependencies")
+CARGO_SECTIONS = ("dependencies", "build-dependencies", "dev-dependencies")
+PY_LOCKS = ("uv.lock", "poetry.lock", "pdm.lock", "Pipfile.lock")
+REQUIREMENT = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*(\[[^\]]*\])?\s*(.*)$")
+FLAGGED_LICENCE = re.compile(r"\b(AGPL|GPL|LGPL|SSPL|EUPL|CC-BY-NC)", re.I)
+
+
+def walk(root: Path, skip: set[str] = SKIP_DIRS):
+    for p in sorted(root.rglob("*")):
+        rel = p.relative_to(root).parts
+        if any(part in skip for part in rel[:-1]) or p.is_symlink() or not p.is_file():
+            continue
+        yield p
+
+
+def notice_names(text: str) -> set[str]:
+    return {m.lower() for m in re.findall(r"@?[A-Za-z0-9][A-Za-z0-9._/-]*", text)}
+
+
+def named_in_notice(name: str, names: set[str], body: str) -> bool:
+    low = name.lower()
+    variants = {low, low.replace("_", "-"), low.replace("-", "_")}
+    return bool(variants & names) or any(re.search(r"(?<![\w@/.-])%s(?![\w/-])" % re.escape(v), body) for v in variants)
+
+
+def npm_dependencies(ctx: Context, path: Path, out: Outcome) -> list[tuple[str, str, int]]:
+    text = read_text(path) or ""
+    try:
+        doc = json.loads(text)
+    except ValueError as e:
+        out.error("deps.manifest", f"not JSON: {e.msg}", ctx.tree_file(path.relative_to(ctx.tree).as_posix()), getattr(e, "lineno", 0))
+        return []
+    found = []
+    for section in NPM_SECTIONS:
+        deps = doc.get(section) if isinstance(doc, dict) else None
+        for name in deps or {}:
+            found.append((name, path.relative_to(ctx.tree).as_posix(), json_line(text, section, name)))
+    return found
+
+
+def npm_flagged(ctx: Context, lock: Path, out: Outcome) -> None:
+    try:
+        doc = json.loads(lock.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    rel = lock.relative_to(ctx.tree).as_posix()
+    flagged = []
+    for key, pkg in (doc.get("packages") or {}).items():
+        if not key or not isinstance(pkg, dict) or pkg.get("dev") or pkg.get("devOptional"):
+            continue
+        licence = str(pkg.get("license") or "")
+        if FLAGGED_LICENCE.search(licence):
+            flagged.append(f"{key.rpartition('node_modules/')[2]} ({licence})")
+    if flagged:
+        out.notes.append(f"for the owners: {rel} ships packages under licences the family limits in a distributed build: {', '.join(sorted(flagged))}")
+
+
+def python_dependencies(ctx: Context, path: Path, out: Outcome) -> list[tuple[str, str, int]]:
+    rel = path.relative_to(ctx.tree).as_posix()
+    found = []
+    for n, raw in enumerate((read_text(path) or "").splitlines(), 1):
+        line = raw.split(" #", 1)[0].split("\t#", 1)[0].strip()
+        if not line or line.startswith("#") or line.startswith(("-r ", "-c ", "--requirement", "--constraint")):
+            continue
+        if line.startswith("-"):
+            out.error("deps.pinned", f"the option {line.split()[0]} is not allowed in a requirements file", ctx.tree_file(rel), n)
+            continue
+        m = REQUIREMENT.match(line)
+        if not m:
+            continue
+        spec = m.group(3).split(";", 1)[0].strip()
+        if not re.match(r"^===?\s*[A-Za-z0-9.+!-]+$", spec):
+            out.error("deps.pinned", f"{m.group(1)} is not pinned to one version with ==", ctx.tree_file(rel), n)
+        found.append((m.group(1), rel, n))
+    return found
+
+
+def cargo_dependencies(ctx: Context, path: Path, out: Outcome) -> tuple[list[tuple[str, str, int]], bool]:
+    import tomllib
+
+    rel = path.relative_to(ctx.tree).as_posix()
+    text = read_text(path) or ""
+    try:
+        doc = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as e:
+        out.error("deps.manifest", f"not TOML: {e}", ctx.tree_file(rel))
+        return [], False
+    tables = [doc] + [t for t in (doc.get("target") or {}).values() if isinstance(t, dict)]
+    found = []
+    for table in tables:
+        for section in CARGO_SECTIONS:
+            for name in table.get(section) or {}:
+                m = re.search(r"^\s*(?:\[[^\]]*dependencies\.)?%s\b" % re.escape(name), text, flags=re.M)
+                found.append((name, rel, line_of(text, m.start()) if m else 1))
+    return found, "workspace" in doc
+
+
+@check(5, needs_tree=True)
+def check_dependencies(ctx: Context, out: Outcome) -> None:
+    assert ctx.tree is not None
+    tree = ctx.tree
+    locate_entry(ctx)
+    toolchain = (ctx.entry or {}).get("toolchain") if isinstance((ctx.entry or {}).get("toolchain"), dict) else {}
+    files = list(walk(tree))
+    deps: list[tuple[str, str, int]] = []
+    package_jsons = [p for p in files if p.name == "package.json"]
+    for p in package_jsons:
+        lock = next((p.parent / n for n in ("package-lock.json", "npm-shrinkwrap.json") if (p.parent / n).is_file()), None)
+        if lock is None:
+            out.error("deps.lockfile", "package.json has no package-lock.json beside it", ctx.tree_file(p.relative_to(tree).as_posix()))
+        else:
+            npm_flagged(ctx, lock, out)
+        deps += npm_dependencies(ctx, p, out)
+    if toolchain.get("node") and not package_jsons:
+        out.notes.append(f"the entry asks for Node {toolchain.get('node')} but the repository has no package.json")
+    requirements = [p for p in files if re.fullmatch(r"requirements[\w.-]*\.txt", p.name)]
+    for p in requirements:
+        deps += python_dependencies(ctx, p, out)
+    if toolchain.get("python") and not requirements and not any(p.name in PY_LOCKS for p in files):
+        out.error("deps.lockfile", f"the entry asks for Python {toolchain.get('python')} but there is no pinned requirements file or lock file", ctx.tree_file(ctx.entry_rel), json_line(ctx.entry_text, "toolchain", "python"))
+    cargo_tomls = [p for p in files if p.name == "Cargo.toml"]
+    for p in cargo_tomls:
+        found, _ = cargo_dependencies(ctx, p, out)
+        deps += found
+        if not any((d / "Cargo.lock").is_file() for d in [p.parent, *p.parent.parents] if d.is_relative_to(tree)):
+            out.error("deps.lockfile", "Cargo.toml has no Cargo.lock beside it or above it", ctx.tree_file(p.relative_to(tree).as_posix()))
+    if toolchain.get("rust") and not cargo_tomls:
+        out.notes.append("the entry asks for Rust but the repository has no Cargo.toml")
+    notice = tree / "NOTICE.md"
+    if not notice.is_file():
+        out.error("deps.notice", "NOTICE.md is missing; it has a row for every direct dependency", ctx.tree_file("NOTICE.md"))
+        return
+    body = (read_text(notice) or "").lower()
+    names = notice_names(body)
+    seen: set[str] = set()
+    for name, rel, line in deps:
+        if name.lower() in seen:
+            continue
+        seen.add(name.lower())
+        if not named_in_notice(name, names, body):
+            out.error("deps.notice", f"{name} has no row in NOTICE.md", ctx.tree_file(rel), line)
+    out.notes.append(f"{len(seen)} direct dependencies in {len(package_jsons)} package.json, {len(requirements)} requirements and {len(cargo_tomls)} Cargo.toml files")
+
+
+SOURCE_EXT = {
+    ".ts", ".tsx", ".js", ".mjs", ".cjs", ".jsx", ".vue", ".svelte", ".py", ".rs", ".go", ".c", ".h", ".cc", ".cpp",
+    ".hpp", ".m", ".mm", ".swift", ".kt", ".java", ".cs", ".sh", ".bash", ".bat", ".cmd", ".ps1", ".css", ".scss",
+    ".html", ".htm", ".lua", ".rb", ".pl", ".php",
+}
+BINARY_EXT = {
+    ".exe", ".dll", ".so", ".dylib", ".a", ".lib", ".o", ".obj", ".node", ".wasm", ".jar", ".class", ".pyd", ".pyc",
+    ".msi", ".dmg", ".pkg", ".deb", ".rpm", ".appimage", ".apk", ".ipa", ".bin", ".elf",
+}
+MAGIC = [
+    (b"\x7fELF", "an ELF executable or library"),
+    (b"\xfe\xed\xfa\xce", "a Mach-O binary"),
+    (b"\xfe\xed\xfa\xcf", "a Mach-O binary"),
+    (b"\xce\xfa\xed\xfe", "a Mach-O binary"),
+    (b"\xcf\xfa\xed\xfe", "a Mach-O binary"),
+    (b"\xca\xfe\xba\xbe", "a Mach-O universal binary or a Java class"),
+    (b"\x00asm", "a WebAssembly module"),
+]
+SECRETS = [
+    (re.compile(r"-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----"), "a private key"),
+    (re.compile(r"\bAKIA[0-9A-Z]{16}\b"), "a cloud access key"),
+    (re.compile(r"\bgh[pousr]_[A-Za-z0-9]{36,}\b"), "a GitHub token"),
+    (re.compile(r"\bgithub_pat_[A-Za-z0-9_]{60,}\b"), "a GitHub token"),
+    (re.compile(r"\bsk-ant-[A-Za-z0-9_-]{20,}"), "a model provider API key"),
+    (re.compile(r"\bsk-(?:proj-)?[A-Za-z0-9]{32,}\b"), "a model provider API key"),
+    (re.compile(r"\bAIza[0-9A-Za-z_-]{35}\b"), "a cloud API key"),
+    (re.compile(r"\bxox[abposr]-[A-Za-z0-9-]{10,}"), "a chat service token"),
+    (re.compile(r"\b[rs]k_live_[A-Za-z0-9]{20,}\b"), "a payment service key"),
+    (re.compile(r"\bhf_[A-Za-z0-9]{34,}\b"), "a model hub token"),
+    (re.compile(r"""(?i)\b(?:api[_-]?key|secret|access[_-]?token|auth[_-]?token|password)\b\s*[:=]\s*['"][A-Za-z0-9+/_=-]{24,}['"]"""), "a hard-coded credential"),
+]
+LONG_LINE = 1000
+BLOB = re.compile(r"[A-Za-z0-9+/]{256,}={0,2}")
+ESCAPES = re.compile(r"(?:\\x[0-9a-fA-F]{2}|\\u[0-9a-fA-F]{4}){32,}")
+SHOWN_PER_RULE = 40
+
+
+def binary_kind(path: Path, head: bytes) -> str:
+    suffixes = [s.lower() for s in path.suffixes]
+    if path.suffix.lower() in BINARY_EXT or ".so" in suffixes:
+        return f"a prebuilt {path.suffix.lower() or 'binary'} file"
+    for magic, what in MAGIC:
+        if head.startswith(magic):
+            return what
+    if head.startswith(b"MZ") and len(head) >= 64:
+        offset = int.from_bytes(head[60:64], "little")
+        if offset + 4 <= len(head) and head[offset:offset + 4] == b"PE\0\0":
+            return "a Windows executable or library"
+    return ""
+
+
+def is_source(path: Path, text: str) -> bool:
+    return path.suffix.lower() in SOURCE_EXT or (not path.suffix and text.startswith("#!"))
+
+
+@check(6, needs_tree=True)
+def check_refusals(ctx: Context, out: Outcome) -> None:
+    assert ctx.tree is not None
+    found: list[Finding] = []
+    for path in walk(ctx.tree, set()):
+        rel = path.relative_to(ctx.tree).as_posix()
+        where = ctx.tree_file(rel)
+        try:
+            with path.open("rb") as f:
+                head = f.read(4096)
+        except OSError:
+            continue
+        kind = binary_kind(path, head)
+        if kind:
+            found.append(Finding("refusals.binary", f"{kind}; prebuilt executables and libraries are not kept in the tree", where))
+            continue
+        if b"\0" in head:
+            continue
+        text = read_text(path)
+        if text is None:
+            continue
+        for pattern, what in SECRETS:
+            for m in pattern.finditer(text):
+                found.append(Finding("refusals.secret", f"looks like {what}", where, line_of(text, m.start())))
+        if not is_source(path, text):
+            continue
+        long_lines = [(n, len(line)) for n, line in enumerate(text.splitlines(), 1) if len(line) > LONG_LINE]
+        if long_lines:
+            more = f"; {len(long_lines)} such lines, the longest {max(c for _, c in long_lines)} characters" if len(long_lines) > 1 else ""
+            found.append(Finding("refusals.long-line", f"a {long_lines[0][1]}-character line{more}; minified or generated source is refused", where, long_lines[0][0]))
+        blobs = [(m.start(), f"an encoded blob of {len(m.group(0))} characters") for m in BLOB.finditer(text)]
+        blobs += [(m.start(), "a long run of escaped characters") for m in ESCAPES.finditer(text)]
+        if blobs:
+            pos, what = min(blobs)
+            more = f"; {len(blobs)} in this file" if len(blobs) > 1 else ""
+            found.append(Finding("refusals.blob", f"{what}{more}", where, line_of(text, pos)))
+    counts: dict[str, int] = {}
+    for f in found:
+        counts[f.rule] = counts.get(f.rule, 0) + 1
+        if counts[f.rule] <= SHOWN_PER_RULE:
+            out.errors.append(f)
+    for rule, count in counts.items():
+        if count > SHOWN_PER_RULE:
+            out.notes.append(f"{rule}: {count - SHOWN_PER_RULE} more not shown")
+
+
+def taken_names(ctx: Context, approved: bool) -> list[dict]:
+    sub_id = ctx.submission["id"]
+    taken: list[dict] = []
+    fc = ctx.args.formcompiler.resolve()
+    for p in sorted((fc / "apps").glob("*.json")):
+        try:
+            e = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(e, dict):
+            continue
+        cat = e.get("catalog") if isinstance(e.get("catalog"), dict) else {}
+        if approved and cat.get("id") == sub_id:
+            continue
+        taken.append({"where": f"formcompiler apps/{p.name}", "ids": [e.get("app"), cat.get("id")], "names": [e.get("title"), cat.get("name")], "identifier": cat.get("identifier"), "repository": e.get("repository")})
+    if ctx.args.formadaptor:
+        try:
+            rows = json.loads((ctx.args.formadaptor.resolve() / "spec" / "ids.json").read_text(encoding="utf-8")).get("apps") or []
+        except (OSError, ValueError, AttributeError):
+            rows = []
+        for r in rows:
+            if isinstance(r, dict) and not (approved and r.get("catalog") == sub_id):
+                taken.append({"where": f"formadaptor spec/ids.json ({r.get('app')})", "ids": [r.get("app"), r.get("catalog"), r.get("site")], "names": [], "identifier": None, "repository": f"{registry.FORK_OWNER}/{r.get('repo')}"})
+    for r in portal_products(ctx):
+        if not (approved and r.get("id") == sub_id):
+            taken.append({"where": f"formportal catalog/products.json ({r.get('id')})", "ids": [r.get("id")], "names": [r.get("name")], "identifier": r.get("identifier"), "repository": None})
+    return taken
+
+
+def portal_products(ctx: Context) -> list[dict]:
+    if not ctx.args.formportal:
+        return []
+    try:
+        rows = json.loads((ctx.args.formportal.resolve() / "catalog" / "products.json").read_text(encoding="utf-8")).get("products") or []
+    except (OSError, ValueError, AttributeError):
+        return []
+    return [r for r in rows if isinstance(r, dict)]
+
+
+def vendor_names(ctx: Context) -> set[str]:
+    texts = [ctx.submission.get("alt_of", "")] + [str(r.get("alt_of") or "") for r in portal_products(ctx)]
+    names = set()
+    for text in texts:
+        for part in re.split(r"[,/;&]| and ", text):
+            norm = registry.normalise_name(part)
+            if len(norm) >= 4:
+                names.add(norm)
+    return names
+
+
+@check(7)
+def check_names(ctx: Context, out: Outcome) -> None:
+    if not ctx.args.formcompiler:
+        out.not_run = "no formcompiler checkout (--formcompiler), so the names already taken are not known"
+        return
+    if not (ctx.args.formcompiler.resolve() / "apps").is_dir():
+        out.error("names.taken", f"{ctx.args.formcompiler} has no apps/; --formcompiler must be a checkout of formcompiler")
+        return
+    sub = ctx.submission
+    approved = registry.approved_row(registry.load_approved()[0], sub["id"]) is not None
+    if approved:
+        out.notes.append(f"{sub['id']} is on registry/approved.json, so its own entries in the family are not counted as taken")
+    fork = registry.fork_repository(sub["repository"]) or ""
+    sub_file = ctx.sub_file("submission.json")
+    sub_id, sub_name = registry.normalise_name(sub["id"]), registry.normalise_name(sub["name"])
+    for t in taken_names(ctx, approved):
+        if sub_id in {registry.normalise_name(i) for i in t["ids"] if i}:
+            out.error("names.taken", f"the id {sub['id']} is taken by {t['where']}", sub_file, json_line(ctx.text, "id"))
+        if sub_name in {registry.normalise_name(n) for n in t["names"] if n}:
+            out.error("names.taken", f"the name {sub['name']} is taken by {t['where']}", sub_file, json_line(ctx.text, "name"))
+        if t["identifier"] and t["identifier"] == sub["identifier"]:
+            out.error("names.taken", f"the identifier {sub['identifier']} is taken by {t['where']}", sub_file, json_line(ctx.text, "identifier"))
+        if t["repository"] and str(t["repository"]).lower() == fork.lower():
+            out.error("names.taken", f"the fork would be {fork}, which {t['where']} already uses; the original repository needs another name", sub_file, json_line(ctx.text, "repository"))
+    vendors = vendor_names(ctx)
+    fields = {"id": sub["id"], "name": sub["name"], "identifier": sub["identifier"], "repository": fork.partition("/")[2]}
+    for key, value in fields.items():
+        norm = registry.normalise_name(value)
+        for vendor in sorted(vendors):
+            if vendor in norm:
+                out.error("names.vendor", f"{key} {value!r} holds another vendor's product or company name", sub_file, json_line(ctx.text, key))
+    if not ctx.args.formadaptor or not ctx.args.formportal:
+        out.notes.append("formadaptor's ids.json and FormPortal's products.json are also read when --formadaptor and --formportal are given")
+
+
+@check(8)
+def check_blocklist(ctx: Context, out: Outcome) -> None:
+    blocked, problems = registry.load_blocklist()
+    for p in problems:
+        out.error("blocklist.format", p, "registry/blocklist.json")
+    sub = ctx.submission
+    reason = registry.blocked_reason(blocked, sub["id"], sub["version"])
+    if reason:
+        out.error("blocklist.blocked", f"{sub['id']} {sub['version']} is on the block list: {reason}", ctx.sub_file("submission.json"), json_line(ctx.text, "version"))
+
+
+def run_submission(folder: Path, args: argparse.Namespace) -> tuple[Context, list[Outcome]]:
+    with tempfile.TemporaryDirectory(prefix="formanything-check-") as tmp:
+        ctx = Context(folder=folder, args=args, work=Path(tmp), label=registry.display(folder))
+        load_submission(ctx)
+        outcomes: list[Outcome] = []
+        for number, name in NAMES.items():
+            out = Outcome(number, name)
+            outcomes.append(out)
+            item = CHECKS.get(number)
+            if item is None:
+                out.not_run = "this check is not written yet"
+            elif number > 1 and not ctx.valid:
+                out.not_run = "submission.json must pass Shape first"
+            elif item.needs_tree and ctx.tree is None:
+                out.not_run = "the repository was not read at the commit (see Repository)"
+            else:
+                item.run(ctx, out)
+        return ctx, outcomes
+
+
+def report_dict(results: list[tuple[Context, list[Outcome]]], header: list[str], registry_problems: list[str]) -> dict:
+    subs = []
+    for ctx, outcomes in results:
+        sub = ctx.submission if ctx.valid else {}
+        subs.append({
+            "folder": ctx.label,
+            "id": sub.get("id"),
+            "version": sub.get("version"),
+            "repository": sub.get("repository"),
+            "commit": sub.get("commit"),
+            "passed": not any(o.failed for o in outcomes),
+            "checks": [o.as_dict() for o in outcomes],
+        })
+    return {
+        "format": "formanything-check-report",
+        "format_version": 1,
+        "passed": not registry_problems and all(s["passed"] for s in subs),
+        "notes": header,
+        "registry_problems": registry_problems,
+        "submissions": subs,
+    }
+
+
+def print_report(report: dict) -> None:
+    print("FormAnything Registry checks")
+    for line in report["notes"]:
+        print(f"note: {line}")
+    for p in report["registry_problems"]:
+        print(f"error registry · {p}")
+    width = max(len(n) for n in NAMES.values())
+    for sub in report["submissions"]:
+        print()
+        title = sub["folder"]
+        if sub["id"]:
+            title += f" ({sub['id']} {sub['version']} at {sub['repository']} {str(sub['commit'])[:12]})"
+        print(f"{title}: {'passed' if sub['passed'] else 'FAILED'}")
+        for c in sub["checks"]:
+            reason = f"  {c['reason']}" if c["status"] == NOT_RUN else ""
+            if c["status"] == NOT_RUN and c["allowed"]:
+                reason += " (allowed by --allow-missing-kit)"
+            print(f"  {c['number']} {c['name']:<{width}}  {c['status']}{reason}")
+        for c in sub["checks"]:
+            for e in c["errors"]:
+                where = f"{e['file']}:{e['line']}" if e["file"] and e["line"] else e["file"]
+                print(f"  error {c['number']} {c['name']} · {e['rule']} · {where + ' · ' if where else ''}{e['message']}")
+        for c in sub["checks"]:
+            for n in c["notes"]:
+                print(f"  note  {c['number']} {c['name']} · {n}")
+    print()
+    count = len(report["submissions"])
+    failed = sum(not s["passed"] for s in report["submissions"])
+    plural = "s" if count != 1 else ""
+    print(f"{count} submission{plural} checked; {failed} failed" if failed else f"{count} submission{plural} checked; all passed")
+
+
+def git(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", "-C", str(registry.ROOT), *args], capture_output=True, text=True)
+
+
+def changed_folders(base: str, header: list[str], problems: list[str]) -> list[Path]:
+    out = git("diff", "--name-only", "--no-renames", f"{base}...HEAD")
+    if out.returncode != 0:
+        raise SystemExit(f"git diff --name-only {base}...HEAD failed: {out.stderr.strip()}")
+    names = [n for n in out.stdout.splitlines() if n]
+    ids = sorted({n.split("/")[1] for n in names if n.startswith("submissions/") and n != "submissions/README.md"})
+    header.append(f"{len(names)} changed files against {base}; submissions changed: {', '.join(ids) or 'none'}")
+    for i in ids:
+        f = registry.SUBMISSIONS / i
+        if f.is_symlink() or (f.exists() and not f.is_dir()):
+            problems.append(f"submissions/{i} is not a folder; a submission is a folder of plain files")
+    if any(n.startswith(("tools/", "schema/", "registry/", "kit/")) for n in names):
+        header.append("tools/, schema/, registry/ or kit/ changed, so every submission is checked against the new rules")
+        return registry.submission_dirs()
+    folders = []
+    for i in ids:
+        f = registry.SUBMISSIONS / i
+        if f.is_dir() and not f.is_symlink():
+            folders.append(f)
+        elif not f.exists() and not f.is_symlink():
+            header.append(f"submissions/{i} was removed")
+    return folders
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(prog="check", description="The FormAnything Registry's eight checks for a submission folder. Reads files; runs nothing from a submission.")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--all", action="store_true", help="check every folder under submissions/")
+    mode.add_argument("--changed", action="store_true", help="check the submissions `git diff --name-only <base>...HEAD` changes")
+    ap.add_argument("folders", nargs="*", type=Path, help="submission folders to check")
+    ap.add_argument("--base", default="origin/main", help="the branch --changed compares with (default origin/main)")
+    ap.add_argument("--source", type=Path, help="read the app from this local checkout instead of fetching it (one folder only)")
+    ap.add_argument("--formcompiler", type=Path, help="a checkout of formcompiler, for checks 4 and 7")
+    ap.add_argument("--formadaptor", type=Path, help="a checkout of formadaptor, for the agent manifest schema in check 3")
+    ap.add_argument("--formportal", type=Path, help="a checkout of formportal, for the products schema and names")
+    ap.add_argument("--allow-missing-kit", action="store_true", help="let check 3 report NOT RUN without failing the run while kit/ is not vendored")
+    ap.add_argument("--json", action="store_true", help="print the report as JSON")
+    args = ap.parse_args()
+
+    header: list[str] = []
+    registry_problems = registry.load_licences()[1] + registry.load_blocklist()[1] + registry.load_approved()[1]
+    if args.changed:
+        if git("rev-parse", "--verify", "--quiet", args.base).returncode != 0:
+            raise SystemExit(f"--changed needs {args.base}; fetch it first (git fetch origin main)")
+        folders = changed_folders(args.base, header, registry_problems)
+    elif args.all:
+        folders = registry.submission_dirs()
+    elif args.folders:
+        folders = [f.resolve() for f in args.folders]
+        for f in folders:
+            if not f.is_dir():
+                raise SystemExit(f"{f} is not a folder")
+    else:
+        ap.error("name a submission folder, or give --all or --changed")
+    if args.source and len(folders) != 1:
+        raise SystemExit("--source reads one app, so name exactly one submission folder")
+    if not folders:
+        header.append("no submission to check")
+
+    results = [run_submission(f, args) for f in folders]
+    report = report_dict(results, header, registry_problems)
+    if args.json:
+        print(json.dumps(report, indent=2))
+    else:
+        print_report(report)
+    return 0 if report["passed"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

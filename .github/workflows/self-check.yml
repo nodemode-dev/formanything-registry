@@ -1,0 +1,60 @@
+name: self-check
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: self-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  registry:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Install the tools' requirement
+        run: python -m pip install --quiet -r tools/requirements.txt
+      - name: The tools compile
+        run: python -m py_compile tools/*.py
+      - name: Every JSON file of the registry is well formed
+        run: |
+          for f in schema/*.json registry/*.json; do
+            python -m json.tool "$f" > /dev/null || { echo "::error file=$f::not JSON"; exit 1; }
+          done
+      - name: The schema loads and the registry files keep their formats
+        run: python tools/registry.py check
+      - name: Clone formcompiler, formadaptor and formportal for their checks and schemas
+        run: |
+          for repo in formcompiler formadaptor formportal; do
+            git clone --quiet --depth 1 "https://github.com/nodemode-dev/$repo.git" "$RUNNER_TEMP/$repo"
+            echo "$repo at $(git -C "$RUNNER_TEMP/$repo" rev-parse HEAD)"
+          done
+      - name: Every submission still passes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          python tools/check.py --all \
+            --formcompiler "$RUNNER_TEMP/formcompiler" \
+            --formadaptor "$RUNNER_TEMP/formadaptor" \
+            --formportal "$RUNNER_TEMP/formportal" | tee "$RUNNER_TEMP/check-report.txt"
+      - name: Report
+        if: always()
+        run: |
+          {
+            echo "## Every submission"
+            echo
+            echo '```'
+            cat "$RUNNER_TEMP/check-report.txt" 2>/dev/null || echo "the check did not run"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

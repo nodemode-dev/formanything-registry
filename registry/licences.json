@@ -1,0 +1,62 @@
+{
+  "format": "formanything-licences",
+  "format_version": 1,
+  "licences": [
+    {
+      "id": "Apache-2.0",
+      "name": "Apache License 2.0",
+      "copyleft": false,
+      "markers": ["Apache License", "Version 2.0, January 2004"],
+      "absent": []
+    },
+    {
+      "id": "MIT",
+      "name": "MIT License",
+      "copyleft": false,
+      "markers": ["Permission is hereby granted, free of charge, to any person obtaining a copy"],
+      "absent": []
+    },
+    {
+      "id": "BSD-2-Clause",
+      "name": "BSD 2-Clause License",
+      "copyleft": false,
+      "markers": ["Redistribution and use in source and binary forms, with or without modification, are permitted"],
+      "absent": ["endorse or promote products derived"]
+    },
+    {
+      "id": "BSD-3-Clause",
+      "name": "BSD 3-Clause License",
+      "copyleft": false,
+      "markers": ["Redistribution and use in source and binary forms, with or without modification, are permitted", "endorse or promote products derived"],
+      "absent": []
+    },
+    {
+      "id": "ISC",
+      "name": "ISC License",
+      "copyleft": false,
+      "markers": ["Permission to use, copy, modify, and", "distribute this software for any purpose with or without fee is hereby granted"],
+      "absent": []
+    },
+    {
+      "id": "MPL-2.0",
+      "name": "Mozilla Public License 2.0",
+      "copyleft": true,
+      "markers": ["Mozilla Public License", "Version 2.0"],
+      "absent": []
+    },
+    {
+      "id": "GPL-3.0-only",
+      "name": "GNU General Public License v3.0 only",
+      "copyleft": true,
+      "markers": ["GNU GENERAL PUBLIC LICENSE", "Version 3, 29 June 2007"],
+      "absent": ["Version 3, 19 November 2007", "incorporates the terms and conditions of version 3 of the GNU General Public License"]
+    },
+    {
+      "id": "GPL-3.0-or-later",
+      "name": "GNU General Public License v3.0 or later",
+      "copyleft": true,
+      "markers": ["GNU GENERAL PUBLIC LICENSE", "Version 3, 29 June 2007"],
+      "absent": ["Version 3, 19 November 2007", "incorporates the terms and conditions of version 3 of the GNU General Public License"]
+    }
+  ]
+}
