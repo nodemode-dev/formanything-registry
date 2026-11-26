@@ -592,10 +592,10 @@ REQUIREMENT = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*(\[[^\]]*\])?\s*(.
 FLAGGED_LICENCE = re.compile(r"\b(AGPL|GPL|LGPL|SSPL|EUPL|CC-BY-NC)", re.I)
 
 
-def walk(root: Path):
+def walk(root: Path, skip: set[str] = SKIP_DIRS):
     for p in sorted(root.rglob("*")):
         rel = p.relative_to(root).parts
-        if any(part in SKIP_DIRS for part in rel[:-1]) or p.is_symlink() or not p.is_file():
+        if any(part in skip for part in rel[:-1]) or p.is_symlink() or not p.is_file():
             continue
         yield p
 
@@ -788,7 +788,7 @@ def is_source(path: Path, text: str) -> bool:
 def check_refusals(ctx: Context, out: Outcome) -> None:
     assert ctx.tree is not None
     found: list[Finding] = []
-    for path in walk(ctx.tree):
+    for path in walk(ctx.tree, set()):
         rel = path.relative_to(ctx.tree).as_posix()
         where = ctx.tree_file(rel)
         try:
