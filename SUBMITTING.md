@@ -43,11 +43,15 @@ The commit you submit must be pushed to your public repository before you submit
 
    ```sh
    pip install -r tools/requirements.txt
-   python3 tools/check.py submissions/<id>
+   for r in formcompiler formadaptor formportal; do git clone --depth 1 "https://github.com/nodemode-dev/$r.git" "../$r"; done
+   python3 tools/check.py --formcompiler ../formcompiler --formadaptor ../formadaptor --formportal ../formportal submissions/<id>
    ```
 
-   They need Python 3.12, git and a network connection to GitHub. Fix every error
-   they print; [POLICY.md](POLICY.md) says what each check wants.
+   They need Python 3.12, git and a network connection to GitHub, and they read the three family repositories the
+   way the `verify` workflow does. Fix every error they print; [POLICY.md](POLICY.md) says what each check wants.
+   In 0.1.0 check 3 reports NOT RUN and fails the run for every submission, because the contract kit is not copied
+   here yet; add `--allow-missing-kit` to see whether everything else passes, and the owners check the contract by
+   reading your repository.
 5. Commit on a branch, push it to your fork and open a pull request against `main`. Fill in the pull request
    template: what the app does, what it sends over the network, and its licence.
 
@@ -140,7 +144,8 @@ changed since the last one. Later versions add an entry above it.
 
 - The `verify` workflow runs `tools/check.py --changed` and puts the report in the job summary. A red check is fixed
   in your app's repository: push the fix, put the new commit (and the new version, if it changed) into
-  `submission.json` on your branch, and the checks run again.
+  `submission.json` on your branch, and the checks run again. In 0.1.0 check 3 is NOT RUN and keeps `verify` red
+  for every submission; that one is not yours to fix, and the owners read the contract instead.
 - `@nodemode-ai` or `@gbarnai` reads the submission, the repository at the pinned commit and the clean-room
   statement, following [docs/REVIEWING.md](docs/REVIEWING.md), and asks for changes in the pull request where
   something does not meet [POLICY.md](POLICY.md).
