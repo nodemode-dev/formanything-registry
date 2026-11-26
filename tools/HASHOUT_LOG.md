@@ -2,6 +2,10 @@
 
 Why the registry's tools, schemas, data files and workflows are the way they are. Newest entry first.
 
+## The approved list · 0.1.0 (registry/approved.json)
+
+The record of who approved what, in a plain file in the tree, because nothing here is signed. Each row is `{"id", "repository", "origin", "commit", "version", "approved_by", "date"}`: `repository` is the fork in nodemode-dev that formcompiler builds, `origin` is the original repository and author credited for it (the owner's answer of 26 November 2026), and `approved_by` is the GitHub login of the owner who merged. The owner who approves writes the row in the same pull request; `tools/handoff.py` prints it ready to paste. It starts empty.
+
 ## The block list · 0.1.0 (registry/blocklist.json)
 
 The same shape as form.ext-registry's block list: a format header and a list `blocked` of rows `{"id", "versions", "reason", "date"}`, where `versions` is a list of x.yy.z versions or `["*"]` for every version. It starts empty. A row is added by an owner's pull request, and check 8 then refuses a submission of that id and version.
