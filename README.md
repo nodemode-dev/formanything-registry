@@ -22,7 +22,8 @@ is built and released. This repository records what was proposed, what was check
    an owner starts the `candidate` workflow, which builds the pinned commit unsigned with the app's own launcher on
    macOS, Windows and Linux, with no secrets, and keeps the installers for seven days.
 5. An owner approves and merges. In the same pull request the owner adds the app to `registry/approved.json`: the
-   id, the repository, the commit, the version, who approved it and the date.
+   id, the fork in nodemode-dev, the original repository and author it credits, the commit, the version, who
+   approved it and the date.
 6. nodemode-dev forks the app's repository. `tools/handoff.py <id>` writes the three files the family needs: the
    app's entry for formcompiler's `apps/`, its row for FormPortal's catalogue and its row for formadaptor's
    `spec/ids.json`. An owner opens those three pull requests.
@@ -55,7 +56,7 @@ It does not say:
 ```
 submissions/<id>/                 one proposed app: submission.json, README.md, PROVENANCE.md, CHANGELOG.md
 schema/submission.schema.json     the shape of submission.json
-registry/approved.json            every approved app: id, repository, commit, version, approver, date
+registry/approved.json            every approved app: id, fork, origin, commit, version, approver, date
 registry/licences.json            the licences a submission may declare
 registry/blocklist.json           ids and versions that are refused
 tools/check.py                    the eight checks of POLICY.md, one report
