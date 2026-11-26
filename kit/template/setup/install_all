@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -e
+source "$(dirname "$0")/lib.sh"
+for arg in "$@"; do
+  case "$arg" in
+    --lite) ;;
+    *) app_die "install takes no argument but --lite, not $arg" ;;
+  esac
+done
+app_say "installing the engine"
+"$FORMSTARTER_ROOT/setup/install_backend"
+app_say "installing the window"
+"$FORMSTARTER_ROOT/setup/install_frontend"
+app_say "done. Boot with ./formstarter"

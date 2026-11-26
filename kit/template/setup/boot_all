@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -e
+source "$(dirname "$0")/lib.sh"
+cd "$FORMSTARTER_ROOT"
+for port in "$FORMSTARTER_PORT" "$FORMSTARTER_WINDOW_PORT"; do
+  if app_port_busy "$port"; then app_die "port $port is already in use; stop what holds it or run ./formstarter doctor"; fi
+done
+pids=()
+setup/boot_backend &
+pids+=($!)
+setup/boot_frontend &
+pids+=($!)
+trap 'kill "${pids[@]}" 2>/dev/null' EXIT INT TERM
+app_say "window http://localhost:$FORMSTARTER_WINDOW_PORT · engine http://127.0.0.1:$FORMSTARTER_PORT"
+wait
