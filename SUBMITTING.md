@@ -21,3 +21,31 @@ FormAnything's Submit step does the work for an app it made or opened:
    [What happens next](#what-happens-next).
 
 The commit you submit must be pushed to your public repository before you submit: the checks fetch it from there.
+
+## By hand
+
+1. Make sure your app keeps the Form App Contract at the commit you will submit (POLICY.md, check 3) and push that
+   commit to your public repository.
+2. Fork `nodemode-dev/formanything-registry` and clone your fork.
+3. Add `submissions/<id>/`, where `<id>` is your app's id:
+
+   ```
+   submissions/<id>/
+     submission.json    what the app is and where it lives (below)
+     README.md          what the app does, one screenshot, what it sends over the network
+     PROVENANCE.md      the clean-room statement
+     CHANGELOG.md       an entry for the submitted version
+     screenshot.png     the screenshot the README shows (any name, kept in the folder)
+   ```
+
+   Nothing else: no app source, no build output, no binaries.
+4. Run the checks:
+
+   ```sh
+   python3 tools/check.py submissions/<id>
+   ```
+
+   They need Python 3.12 with the `jsonschema` package, git and a network connection to GitHub. Fix every error
+   they print; [POLICY.md](POLICY.md) says what each check wants.
+5. Commit on a branch, push it to your fork and open a pull request against `main`. Fill in the pull request
+   template: what the app does, what it sends over the network, and its licence.
