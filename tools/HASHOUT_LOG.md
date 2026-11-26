@@ -2,6 +2,10 @@
 
 Why the registry's tools, schemas, data files and workflows are the way they are. Newest entry first.
 
+## The registry's own check · 0.1.0 (tools/registry.py)
+
+`python3 tools/registry.py check` is what the self-check workflow runs before it checks any submission: the submission schema is a valid draft 2020-12 schema, the three registry files have their format headers and well-formed rows, every approved id still has its submission folder, and every folder under `submissions/` is named as a catalogue id. It reads only this repository and needs no network, so it fails fast and on its own when a pull request breaks the registry's data rather than a submission.
+
 ## The shared helpers · 0.1.0 (tools/registry.py)
 
 One module holds what `check.py`, `handoff.py` and the workflows agree on: the paths, the four files a submission folder holds, the loaders of the three registry files with their format checks, the licence matching, the block list lookup, the name normaliser and the family version rule. The structure follows form.ext-registry's `tools/registry.py` (Apache-2.0), written new here. The version rule is a regular expression, `^[0-9]\.(?:0|[1-9][0-9]?)\.[0-9]$`, the same rule formcompiler's registry enforces; `version_advice` names the version to use instead when a submission breaks it, as formcompiler's gate does. The fork of an approved app is always `nodemode-dev/<repo>` with the original repository's name, which is the form formcompiler's `repository` field takes.

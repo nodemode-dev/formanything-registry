@@ -183,5 +183,42 @@ def display(path: Path) -> str:
     return path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) else str(path)
 
 
+def self_check() -> int:
+    import jsonschema
+
+    problems: list[str] = []
+    try:
+        jsonschema.Draft202012Validator.check_schema(load_schema())
+    except (OSError, ValueError) as e:
+        problems.append(f"schema/submission.schema.json: {e}")
+    except jsonschema.SchemaError as e:
+        problems.append(f"schema/submission.schema.json: not a valid schema: {e.message}")
+    for loader in (load_licences, load_blocklist, load_approved):
+        problems.extend(loader()[1])
+    licences, _ = load_licences()
+    for row in load_approved()[0]:
+        if not SUBMISSIONS.joinpath(str(row.get("id")), "submission.json").is_file():
+            problems.append(f"registry/approved.json: {row.get('id')} has no submissions/{row.get('id')}/submission.json")
+    for folder in submission_dirs():
+        if not ID_RE.match(folder.name):
+            problems.append(f"submissions/{folder.name}: a folder name must be a catalogue id, {ID_RE.pattern}")
+    for p in problems:
+        print(p)
+    print(f"registry: schema, {len(licences)} licences, block list and approved list checked; {len(problems)} problem{'s' if len(problems) != 1 else ''}")
+    return 1 if problems else 0
+
+
+def main() -> int:
+    import argparse
+
+    ap = argparse.ArgumentParser(prog="registry", description="The registry's shared helpers and its own consistency check.")
+    sub = ap.add_subparsers(dest="command", required=True)
+    sub.add_parser("check", help="the schema loads and the registry files are well formed")
+    args = ap.parse_args()
+    if args.command == "check":
+        return self_check()
+    return 2
+
+
 if __name__ == "__main__":
-    sys.exit("usage: imported by tools/check.py and tools/handoff.py")
+    sys.exit(main())
