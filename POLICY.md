@@ -12,8 +12,10 @@ file and the line.
 
 1. **Shape.** `submission.json` follows `schema/submission.schema.json`. The folder name is its `id`. The four files
    `submission.json`, `README.md`, `PROVENANCE.md` and `CHANGELOG.md` exist.
-2. **Repository.** The repository is a public GitHub repository and the commit exists in it. A `LICENSE` is at its
-   root and matches the declared SPDX id, and that id is on `registry/licences.json`.
+2. **Repository.** The repository is a public GitHub repository and the commit exists in it; a repository already
+   in nodemode-dev may still be private, which the report notes, until its release. A `LICENSE` is at its root and
+   matches the declared SPDX id, and that id is on `registry/licences.json`. A commit of more than 100000 files or
+   1 GiB of content is not read and fails this check.
 3. **The Form App Contract.** The kit's checker passes on the repository at that commit: the launcher and its `.bat`
    twin, the launcher commands the contract names, `src-tauri/tauri.conf.json` with an x.yy.z version equal to the
    submission's `version` and an identifier equal to its `identifier`, `agents/manifest.json` valid against
@@ -22,11 +24,15 @@ file and the line.
    the kit copy is not here yet, so this check reports NOT RUN, which fails the run unless `check.py` is given
    `--allow-missing-kit`; the owners then check the contract by reading (see the [README](README.md)).
 4. **The proposed registry entry.** `apps/<id>.json` from the repository, with `repository` set to
-   `nodemode-dev/<repo>`, is accepted by formcompiler's own `scripts/registry.py check`, cloned at run time.
+   `nodemode-dev/<repo>`, is accepted by formcompiler's own `scripts/registry.py check`, cloned at run time. The
+   entry and `apps/products-row.json` agree with `submission.json` on the id, kind, identifier and licence (the
+   entry also on the platforms, the project extensions and, through its version file, the version), and the row
+   passes FormPortal's products schema.
 5. **Dependencies.** A lock file is present for each toolchain the entry names: `package-lock.json` for Node, a
    pinned requirements file for Python, `Cargo.lock` for Rust. `NOTICE.md` has a row for every direct dependency.
-   A dependency under a licence the family never puts in a distributed build (GPL or AGPL in an app that is not
-   itself under that licence, or anything without an open-source licence) is reported for the owners.
+   Shipped (non-development) packages in `package-lock.json` whose `license` names the GPL, AGPL, LGPL or a
+   similar licence the family limits in a distributed build are reported to the owners as a note, not a failure;
+   Python and Rust lock files carry no licence, so those are for the review.
 6. **Refusals.** No secrets, found by pattern anywhere in the tree. No prebuilt executables or libraries in the
    tree. No source lines over 1000 characters and no long encoded blobs, so what is reviewed is what runs.
 7. **Names.** The `id`, the `name` and the `identifier` are not taken in formcompiler's registry, and none of them
