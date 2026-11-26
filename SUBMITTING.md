@@ -150,3 +150,41 @@ changed since the last one. Later versions add an entry above it.
 - The owner approves and merges, adding your app's line to `registry/approved.json` in the same pull request. Or
   the owner declines and closes the pull request, saying which rule or standard it does not meet. A declined app is
   not resubmitted under another id; a new pull request for the same id, once the reason is fixed, is welcome.
+
+## What happens after approval
+
+1. **nodemode-dev forks your repository.** The fork, `nodemode-dev/<repo>`, is what formcompiler builds; your own
+   repository stays yours and is never changed by the family.
+2. **You and your repository are credited by name.** The fork's README and `NOTICE.md` name the original
+   repository and its author (from `origin` in `submission.json`), and so do `registry/approved.json` and the app's
+   row in FormPortal. The fork is described as "the forked build included with the Form family".
+3. **You become a maintainer of the fork.** Of that one repository only, so you keep developing your app where the
+   family builds it.
+4. **Three pull requests list the app.** `tools/handoff.py <id>` writes the files and their pull request texts into
+   `dist/handoff/<id>/`, and an owner opens them: the app's entry in formcompiler's `apps/<id>.json`, with
+   `repository` set to the fork; its row in FormPortal's `catalog/products.json`; and its row in formadaptor's
+   `spec/ids.json`.
+5. **formcompiler builds the fork.** Once the entry is merged and the fork's own checks pass on `main`, an owner
+   starts the first build. formcompiler builds, signs and drafts the release `v<version>` on the fork for macOS,
+   Windows and Linux, and an owner publishes it. FormPortal offers the app from its next catalogue refresh, and
+   formadaptor proposes the app's skills and agent description to the family's agent repositories.
+
+## Updating an app
+
+Every later update is a pull request to the fork, `nodemode-dev/<repo>`, not to this repository. Raise the version
+by the x.yy.z rule at every place the app writes it, add a `CHANGELOG.md` entry, and let the fork's checks pass. An
+owner reviews and merges it, and starts formcompiler's build of the new version. Work in your own repository reaches
+the family only when it is proposed to the fork this way.
+
+Come back here only when what the submission says changes: the name, the kind, the summary, the identifier or the
+licence. That is a pull request that changes `submissions/<id>/`, checked and reviewed like the first one, because
+it changes what the family lists. A change of licence is reviewed again against [POLICY.md](POLICY.md).
+
+## Withdrawing an app
+
+Before approval, close your pull request; nothing is kept.
+
+After approval, open an issue here that says why. The owners disable the app's entry in formcompiler and remove its
+FormPortal row, so it is no longer built or offered. Releases already published stay where they are, as
+formcompiler keeps every published release; a version can be yanked from the catalogue. The licence you chose
+already allows the family to keep what it released, and the owners decide with you whether the fork is archived.
