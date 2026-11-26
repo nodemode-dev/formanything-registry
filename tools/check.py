@@ -1,11 +1,15 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import json
+import os
 import re
 import subprocess
 import sys
 import tempfile
+import urllib.error
+import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -234,6 +238,156 @@ def check_changelog(ctx: Context, out: Outcome) -> None:
     version = str(ctx.submission.get("version", ""))
     if not re.search(r"^#{1,4}\s.*(?<![\d.])%s(?![\d.])" % re.escape(version), text, flags=re.M):
         out.error("shape.changelog", f"CHANGELOG.md has no heading for the submitted version {version}", ctx.sub_file("CHANGELOG.md"), 1)
+
+
+LICENCE_FILES = ("LICENSE", "LICENSE.md", "LICENSE.txt", "LICENCE", "LICENCE.md", "LICENCE.txt", "COPYING")
+
+
+def git_env() -> dict:
+    env = dict(os.environ)
+    env.update(GIT_TERMINAL_PROMPT="0", GIT_LFS_SKIP_SMUDGE="1", GIT_CONFIG_NOSYSTEM="1")
+    token = os.environ.get("GH_TOKEN")
+    if token:
+        basic = base64.b64encode(f"x-access-token:{token}".encode()).decode("ascii")
+        n = int(env.get("GIT_CONFIG_COUNT", "0") or 0)
+        env.update({"GIT_CONFIG_COUNT": str(n + 1), f"GIT_CONFIG_KEY_{n}": "http.https://github.com/.extraheader", f"GIT_CONFIG_VALUE_{n}": f"AUTHORIZATION: basic {basic}"})
+    return env
+
+
+def git_at(gitdir: Path, *args: str, **kw) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-C", str(gitdir), *args], capture_output=True, env=git_env(), **kw)
+
+
+def export_commit(gitdir: Path, commit: str, dest: Path) -> tuple[int, list[str], str]:
+    listed = git_at(gitdir, "ls-tree", "-r", "-z", "--full-tree", commit)
+    if listed.returncode != 0:
+        return 0, [], listed.stderr.decode("utf-8", "replace").strip()
+    blobs: list[tuple[str, str]] = []
+    skipped: list[str] = []
+    for item in listed.stdout.split(b"\0"):
+        if not item:
+            continue
+        meta, _, raw = item.partition(b"\t")
+        mode, kind, sha = meta.decode().split()
+        rel = raw.decode("utf-8", "replace")
+        parts = Path(rel).parts
+        if rel.startswith("/") or ".." in parts or ".git" in parts:
+            skipped.append(f"{rel} (an unsafe path)")
+        elif mode == "120000":
+            skipped.append(f"{rel} (a symbolic link)")
+        elif kind != "blob":
+            skipped.append(f"{rel} (a submodule)")
+        else:
+            blobs.append((sha, rel))
+    shas = dest.parent / f"{dest.name}.shas"
+    shas.write_text("".join(f"{sha}\n" for sha, _ in blobs), encoding="ascii")
+    with shas.open("rb") as feed:
+        proc = subprocess.Popen(["git", "-c", "core.hooksPath=/dev/null", "-C", str(gitdir), "cat-file", "--batch"], stdin=feed, stdout=subprocess.PIPE, env=git_env())
+        assert proc.stdout is not None
+        for sha, rel in blobs:
+            head = proc.stdout.readline().split()
+            if len(head) != 3 or head[1] != b"blob":
+                proc.kill()
+                return 0, skipped, f"git cat-file gave no blob for {rel}"
+            data = proc.stdout.read(int(head[2]))
+            proc.stdout.read(1)
+            target = dest / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(data)
+        proc.wait()
+    shas.unlink()
+    return len(blobs), skipped, ""
+
+
+def repository_visibility(owner: str, repo: str) -> tuple[bool | None, str]:
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "formanything-registry-check"}
+    token = os.environ.get("GH_TOKEN")
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    req = urllib.request.Request(f"https://api.github.com/repos/{owner}/{repo}", headers=headers)
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            data = json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return None, "GitHub answers that it does not exist (or that it is private and this token cannot see it)"
+        return None, f"GitHub answered {e.code}"
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        return None, f"GitHub could not be asked: {e}"
+    return bool(data.get("private", True)), ""
+
+
+def obtain_tree(ctx: Context, out: Outcome) -> None:
+    sub = ctx.submission
+    owner, repo = registry.parse_repository(sub["repository"]) or ("", "")
+    commit = sub["commit"]
+    dest = ctx.work / "tree"
+    dest.mkdir()
+    sub_line = json_line(ctx.text, "commit")
+    if ctx.args.source:
+        src = ctx.args.source.resolve()
+        if git_at(src, "rev-parse", "--git-dir").returncode != 0:
+            out.error("repository.source", f"--source {src} is not a git checkout, so the commit cannot be read from it")
+            return
+        if git_at(src, "cat-file", "-e", f"{commit}^{{commit}}").returncode != 0:
+            out.error("repository.commit", f"commit {commit} is not in the local checkout {src}", ctx.sub_file("submission.json"), sub_line)
+            return
+        gitdir = src
+        out.notes.append(f"read from the local checkout {src}; nothing was fetched, and whether the repository is public was not asked")
+    else:
+        gitdir = ctx.work / "git"
+        git_at(ctx.work, "init", "-q", "--bare", str(gitdir))
+        url = f"https://github.com/{owner}/{repo}.git"
+        fetched = git_at(gitdir, "fetch", "-q", "--depth", "1", "--no-tags", "--no-recurse-submodules", url, commit)
+        if fetched.returncode != 0:
+            tail = " | ".join(fetched.stderr.decode("utf-8", "replace").strip().splitlines()[-3:])
+            out.error("repository.commit", f"commit {commit} could not be fetched from {url}: {tail}", ctx.sub_file("submission.json"), sub_line)
+            return
+        private, problem = repository_visibility(owner, repo)
+        if private is None:
+            out.notes.append(f"whether {owner}/{repo} is public is not known: {problem}")
+        elif private and owner != registry.FORK_OWNER:
+            out.error("repository.public", f"{owner}/{repo} is private; a submission points at a public repository", ctx.sub_file("submission.json"), json_line(ctx.text, "repository"))
+        elif private:
+            out.notes.append(f"{owner}/{repo} is private in {registry.FORK_OWNER}; it must be public before the release")
+    count, skipped, problem = export_commit(gitdir, commit, dest)
+    if problem:
+        out.error("repository.commit", f"the tree at {commit} could not be read: {problem}", ctx.sub_file("submission.json"), sub_line)
+        return
+    ctx.tree = dest
+    ctx.tree_label = f"{owner}/{repo}@{commit[:7]}"
+    out.notes.append(f"{count} files read at {commit[:12]}")
+    if skipped:
+        shown = ", ".join(skipped[:5]) + (f" and {len(skipped) - 5} more" if len(skipped) > 5 else "")
+        out.notes.append(f"not read: {shown}")
+
+
+@check(2)
+def check_repository(ctx: Context, out: Outcome) -> None:
+    sub = ctx.submission
+    origin = sub["origin"]["repository"]
+    if origin != sub["repository"]:
+        out.notes.append(f"the submitted repository is {sub['repository']}; the credit goes to {origin} and {sub['origin']['author']}")
+    licences, _ = registry.load_licences()
+    spdx = sub["licence"]
+    row = registry.licence_row(licences, spdx)
+    if row is None:
+        out.error("repository.licence-list", f"{spdx} is not on registry/licences.json; an owner may add another open-source licence there in the same pull request", ctx.sub_file("submission.json"), json_line(ctx.text, "licence"))
+    elif row.get("copyleft"):
+        out.notes.append(f"{spdx} is copyleft: if approved, the app cannot share code with the Apache-2.0 apps, and the review says so")
+    obtain_tree(ctx, out)
+    if ctx.tree is None:
+        return
+    found = [n for n in LICENCE_FILES if (ctx.tree / n).is_file()]
+    if not found:
+        out.error("repository.licence-file", f"no LICENSE at the root of the repository ({', '.join(LICENCE_FILES)})", ctx.tree_file("LICENSE"))
+        return
+    text = read_text(ctx.tree / found[0]) or ""
+    matched = registry.identify_licences(text, licences)
+    if not matched:
+        out.error("repository.licence-file", "the text does not read as any licence on registry/licences.json", ctx.tree_file(found[0]), 1)
+    elif row is not None and spdx not in matched:
+        out.error("repository.licence-match", f"the text reads as {' or '.join(matched)} but submission.json declares {spdx}", ctx.tree_file(found[0]), 1)
 
 
 def run_submission(folder: Path, args: argparse.Namespace) -> tuple[Context, list[Outcome]]:
