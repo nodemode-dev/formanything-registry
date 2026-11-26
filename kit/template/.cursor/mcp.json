@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "formstarter": {
+      "command": "${workspaceFolder}/formstarter",
+      "args": ["mcp"]
+    }
+  }
+}
