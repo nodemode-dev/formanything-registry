@@ -54,3 +54,21 @@ what makes them safe to run on anyone's pull request, with a read-only token and
 - **It keeps the family's agent surface.** Its skills, its MCP server (when it has one) and its agent manifest
   describe what the app really does, so formadaptor can describe it to agents.
 - **Its licence fits** (below).
+
+## Licences
+
+- **Apache-2.0 is the default path.** FormAnything writes a new app under the Apache License 2.0, and most of the
+  family's apps are under it. An Apache-2.0 app can share code with them both ways.
+- **Any licence on `registry/licences.json` may be submitted.** The list holds open-source licences the owners have
+  accepted. Another open-source licence can be proposed by adding it to the list in the same pull request, with a
+  reason; an owner decides.
+- **The licence is weighed at review.** It is one of the standards above, not only a check: the owners ask whether
+  it lets the family build, sign and redistribute the app, and what it means for the apps around it.
+- **A copyleft app can be approved, and then cannot share code with the Apache-2.0 apps.** Code from an app under
+  the GPL, for example, never goes into an Apache-2.0 app, and the review says so when it approves one.
+- **Form code keeps its licence.** Anything in the app that came from the Form family's template or other Form
+  family code stays under the Apache License 2.0 with its attribution to NodeAgentc, Inc., whatever licence the app
+  itself declares.
+- **Dependencies follow the family's licence rule.** Permissive licences anywhere; MPL unedited; LGPL only as
+  separate, replaceable, unpatched libraries; GPL and AGPL never in a distributed build of an app that is not under
+  that licence itself. Every direct dependency has a row in the app's `NOTICE.md`.
