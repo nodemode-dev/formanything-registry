@@ -830,6 +830,91 @@ def check_refusals(ctx: Context, out: Outcome) -> None:
             out.notes.append(f"{rule}: {count - SHOWN_PER_RULE} more not shown")
 
 
+def taken_names(ctx: Context, approved: bool) -> list[dict]:
+    sub_id = ctx.submission["id"]
+    taken: list[dict] = []
+    fc = ctx.args.formcompiler.resolve()
+    for p in sorted((fc / "apps").glob("*.json")):
+        try:
+            e = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(e, dict):
+            continue
+        cat = e.get("catalog") if isinstance(e.get("catalog"), dict) else {}
+        if approved and cat.get("id") == sub_id:
+            continue
+        taken.append({"where": f"formcompiler apps/{p.name}", "ids": [e.get("app"), cat.get("id")], "names": [e.get("title"), cat.get("name")], "identifier": cat.get("identifier"), "repository": e.get("repository")})
+    if ctx.args.formadaptor:
+        try:
+            rows = json.loads((ctx.args.formadaptor.resolve() / "spec" / "ids.json").read_text(encoding="utf-8")).get("apps") or []
+        except (OSError, ValueError, AttributeError):
+            rows = []
+        for r in rows:
+            if isinstance(r, dict) and not (approved and r.get("catalog") == sub_id):
+                taken.append({"where": f"formadaptor spec/ids.json ({r.get('app')})", "ids": [r.get("app"), r.get("catalog"), r.get("site")], "names": [], "identifier": None, "repository": f"{registry.FORK_OWNER}/{r.get('repo')}"})
+    for r in portal_products(ctx):
+        if not (approved and r.get("id") == sub_id):
+            taken.append({"where": f"formportal catalog/products.json ({r.get('id')})", "ids": [r.get("id")], "names": [r.get("name")], "identifier": r.get("identifier"), "repository": None})
+    return taken
+
+
+def portal_products(ctx: Context) -> list[dict]:
+    if not ctx.args.formportal:
+        return []
+    try:
+        rows = json.loads((ctx.args.formportal.resolve() / "catalog" / "products.json").read_text(encoding="utf-8")).get("products") or []
+    except (OSError, ValueError, AttributeError):
+        return []
+    return [r for r in rows if isinstance(r, dict)]
+
+
+def vendor_names(ctx: Context) -> set[str]:
+    texts = [ctx.submission.get("alt_of", "")] + [str(r.get("alt_of") or "") for r in portal_products(ctx)]
+    names = set()
+    for text in texts:
+        for part in re.split(r"[,/;&]| and ", text):
+            norm = registry.normalise_name(part)
+            if len(norm) >= 4:
+                names.add(norm)
+    return names
+
+
+@check(7)
+def check_names(ctx: Context, out: Outcome) -> None:
+    if not ctx.args.formcompiler:
+        out.not_run = "no formcompiler checkout (--formcompiler), so the names already taken are not known"
+        return
+    if not (ctx.args.formcompiler.resolve() / "apps").is_dir():
+        out.error("names.taken", f"{ctx.args.formcompiler} has no apps/; --formcompiler must be a checkout of formcompiler")
+        return
+    sub = ctx.submission
+    approved = registry.approved_row(registry.load_approved()[0], sub["id"]) is not None
+    if approved:
+        out.notes.append(f"{sub['id']} is on registry/approved.json, so its own entries in the family are not counted as taken")
+    fork = registry.fork_repository(sub["repository"]) or ""
+    sub_file = ctx.sub_file("submission.json")
+    sub_id, sub_name = registry.normalise_name(sub["id"]), registry.normalise_name(sub["name"])
+    for t in taken_names(ctx, approved):
+        if sub_id in {registry.normalise_name(i) for i in t["ids"] if i}:
+            out.error("names.taken", f"the id {sub['id']} is taken by {t['where']}", sub_file, json_line(ctx.text, "id"))
+        if sub_name in {registry.normalise_name(n) for n in t["names"] if n}:
+            out.error("names.taken", f"the name {sub['name']} is taken by {t['where']}", sub_file, json_line(ctx.text, "name"))
+        if t["identifier"] and t["identifier"] == sub["identifier"]:
+            out.error("names.taken", f"the identifier {sub['identifier']} is taken by {t['where']}", sub_file, json_line(ctx.text, "identifier"))
+        if t["repository"] and str(t["repository"]).lower() == fork.lower():
+            out.error("names.taken", f"the fork would be {fork}, which {t['where']} already uses; the original repository needs another name", sub_file, json_line(ctx.text, "repository"))
+    vendors = vendor_names(ctx)
+    fields = {"id": sub["id"], "name": sub["name"], "identifier": sub["identifier"], "repository": fork.partition("/")[2]}
+    for key, value in fields.items():
+        norm = registry.normalise_name(value)
+        for vendor in sorted(vendors):
+            if vendor in norm:
+                out.error("names.vendor", f"{key} {value!r} holds another vendor's product or company name", sub_file, json_line(ctx.text, key))
+    if not ctx.args.formadaptor or not ctx.args.formportal:
+        out.notes.append("formadaptor's ids.json and FormPortal's products.json are also read when --formadaptor and --formportal are given")
+
+
 def run_submission(folder: Path, args: argparse.Namespace) -> tuple[Context, list[Outcome]]:
     with tempfile.TemporaryDirectory(prefix="formanything-check-") as tmp:
         ctx = Context(folder=folder, args=args, work=Path(tmp), label=registry.display(folder))
