@@ -48,7 +48,7 @@ Someone else's build runs only when an owner starts it: `workflow_dispatch` with
 
 ## The self-check workflow · 0.1.0 (.github/workflows/self-check.yml)
 
-On every push, and by hand: the tools compile, every JSON file under `schema/` and `registry/` parses, `tools/registry.py check` confirms the schema is a valid schema and the registry files keep their formats, and `tools/check.py --all` runs the eight checks on every submission against today's formcompiler, formadaptor and formportal. A submission that passed when it merged can stop passing when the family's contract moves on, and this is where that shows. An approved id is not refused by Names for its own family entries, so an approved submission keeps passing after formcompiler lists it. It has the same read-only permissions and pinned actions as verify. The kit's hash check joins it when the kit is vendored.
+On every push, and by hand: the tools compile, every JSON file under `schema/` and `registry/` parses, `tools/registry.py check` confirms the schema is a valid schema and the registry files keep their formats, and `tools/check.py --all` runs the eight checks on every submission against today's formcompiler, formadaptor and formportal. A submission that passed when it merged can stop passing when the family's contract moves on, and this is where that shows. An approved id is not refused by Names for its own family entries, so an approved submission keeps passing after formcompiler lists it. It has the same read-only permissions and pinned actions as verify. From 0.2.0 it starts with `tools/check_kit.py`, the kit copy's hash check, as verify does.
 
 ## The verify workflow · 0.1.0 (.github/workflows/verify.yml)
 
