@@ -2,6 +2,10 @@
 
 Why the registry's tools, schemas, data files and workflows are the way they are. Newest entry first.
 
+## The block list · 0.1.0 (registry/blocklist.json)
+
+The same shape as form.ext-registry's block list: a format header and a list `blocked` of rows `{"id", "versions", "reason", "date"}`, where `versions` is a list of x.yy.z versions or `["*"]` for every version. It starts empty. A row is added by an owner's pull request, and check 8 then refuses a submission of that id and version.
+
 ## Telling the GPL from the AGPL and LGPL · 0.1.0 (registry/licences.json)
 
 The GPL's own text names the GNU Affero and GNU Lesser licences (section 13 and the closing note), so "absent" phrases built on those names refused every real GPL-3.0 `LICENSE`. The phrases now are the AGPL's date line, `Version 3, 19 November 2007`, and the LGPL's opening sentence that it incorporates version 3 of the GPL, which neither appears in the GPL itself.
