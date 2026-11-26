@@ -10,7 +10,7 @@ from pathlib import Path
 KIT = Path(__file__).resolve().parent.parent
 LIST_NAME = "kit.sha256"
 SKIPPED_DIRS = {"__pycache__", "node_modules", "venv", ".venv", "dist", "target", "dist-engine", ".vite", ".git"}
-SKIPPED_PATHS = {"template/src-tauri/engine", "template/src-tauri/gen", "template/backend/build"}
+SKIPPED_PATHS = {"template/src-tauri/engine", "template/src-tauri/gen", "template/src-tauri/permissions", "template/backend/build"}
 
 
 def tracked_files(kit: Path) -> list[str] | None:
@@ -28,6 +28,8 @@ def tracked_files(kit: Path) -> list[str] | None:
     found = []
     for raw in listed.stdout.decode("utf-8", errors="surrogateescape").split("\0"):
         if not raw:
+            continue
+        if prefix not in ("", ".") and not raw.startswith(prefix + "/"):
             continue
         rel = raw[len(prefix) + 1:] if prefix not in ("", ".") else raw
         path = kit / rel
@@ -56,8 +58,14 @@ def kit_files(kit: Path) -> list[str]:
     return tracked if tracked is not None else walked_files(kit)
 
 
+CRLF_SUFFIXES = (".bat", ".cmd", ".ps1")
+
+
 def sha256_of(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    data = path.read_bytes()
+    if path.name.lower().endswith(CRLF_SUFFIXES):
+        data = data.replace(b"\r\n", b"\n")
+    return hashlib.sha256(data).hexdigest()
 
 
 def listing(kit: Path) -> str:
@@ -99,7 +107,7 @@ def problems(kit: Path) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="kit_hashes", description="Write or check kit.sha256, the SHA-256 of every file of the Form App Contract kit but itself.")
+    ap = argparse.ArgumentParser(prog="kit_hashes", description="Write or check kit.sha256, the SHA-256 of every file of the Form App Contract kit but itself. Batch files (.bat, .cmd, .ps1) are hashed with CRLF read as LF, so a checkout with either line ending gives the same list.")
     mode = ap.add_mutually_exclusive_group(required=True)
     mode.add_argument("--write", action="store_true", help="write kit.sha256 for the files now in the kit")
     mode.add_argument("--check", action="store_true", help="exit 1 when a file differs from kit.sha256, is missing, or is not listed")

@@ -2,6 +2,18 @@
 
 Why the Form App Contract and its tools are the way they are. Newest entry first.
 
+## Batch files hash the same with either line ending · 0.2.0 (tools/kit_hashes.py)
+
+The repository's and the template's `.gitattributes` check `.bat` files out with CRLF, while `kit.sha256` was written from the LF bytes git stores, so `--check` failed on every fresh clone (21 batch files) and on the registry's vendored copy. A file whose name ends in `.bat`, `.cmd` or `.ps1` is now hashed with each CRLF read as LF, in both modes, so the list is the same whatever the working tree's line endings; every other file is hashed byte for byte. The folder walk also leaves out `template/src-tauri/permissions`, which a Tauri build writes and git ignores. In the git mode the tool asks git for the tracked files under the kit folder only (`git ls-files -- .` run in the kit, with paths outside the kit's prefix dropped), so inside a larger repository that tracks the kit as part of its own tree, such as formanything-registry, it lists exactly the kit's committed files and nothing of the host; a kit file the host has not committed yet is not listed until it is. Checked with `--check` on a fresh `git clone` of this repository, on a plain copy of the kit with no git, and on a scratch repository that tracks the kit under `vendor/kit`, each exit 0.
+
+## TEMPLATE.json keeps nothing it does not have · 0.2.0 (template/TEMPLATE.json)
+
+`never_copied.kept` named `src-tauri/binaries/.gitkeep`, which the template does not hold: FormStarter's shell bundles its engine as the `engine` resource folder, not as a sidecar under `binaries`, so there is nothing there to keep. The list is now empty; `src-tauri/binaries` stays among the generated paths that are never copied, in case a build leaves one. The entry below that speaks of the `.gitkeep` describes the first map. Checked by running `new` into `/tmp` (made, exit 0).
+
+## The products row schema check is the kit's own · 0.2.0 (tools/formapp.py)
+
+`schema_errors` had the name, the keyword order and several lines of form.ext's GPL-3.0-only manifest validator, which this Apache-2.0 kit may not take from. It is written again as a generator per kind of value (`walk_schema` with string, list and object faults), keeping the kit's own messages, so the report reads as before. Checked by running the old and the new function on 5000 altered products rows (no difference) and validate on the template and on FormAnything (the same report).
+
 ## Clause 11.9 proposes prelaunch · 0.2.0 (CONTRACT.md, tools/formapp.py)
 
 Clause 11.9 told a new app to propose the catalogue state `public`, but the family's apps start as `prelaunch` and the owners move them on when the app is released; the template's `apps/formstarter.json` proposes `prelaunch`, as the lead asked. The clause and its rule line in the checker's table now say `prelaunch` and `in-development`. It stays a review clause: a released app's state is whatever the owners set, so a tool that required `prelaunch` would fail every released app. Clause 11.6 already accepts `prelaunch`, `public` and `live`.

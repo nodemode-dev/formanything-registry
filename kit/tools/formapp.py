@@ -1214,46 +1214,71 @@ ENTRY_FIELDS = ["app", "repository", "title", "enabled", "release", "version", "
 ENTRY_OPTIONAL = ["notes_for_owner"]
 PLATFORMS = {"macos-arm64", "macos-x64", "macos-universal", "linux-x64", "linux-arm64", "windows-x64", "windows-x86", "windows-arm64"}
 CATALOG_FIELDS = ["id", "name", "kind", "summary", "identifier", "licence", "state"]
-TYPES = {"object": dict, "array": list, "string": str, "boolean": bool, "null": type(None)}
+PY_TYPE = {"object": dict, "array": list, "string": str, "null": type(None), "integer": int}
+
+
+def fits_type(value: object, kind: str) -> bool:
+    if kind == "boolean":
+        return value is True or value is False
+    want = PY_TYPE.get(kind)
+    return want is None or (isinstance(value, want) and not isinstance(value, bool))
+
+
+def string_faults(text: str, schema: dict, label: str):
+    pattern = schema.get("pattern")
+    if pattern is not None and re.search(pattern, text) is None:
+        yield f"{label} {text!r} does not match {pattern}"
+    if len(text) < schema.get("minLength", 0):
+        yield f"{label} is empty"
+    limit = schema.get("maxLength")
+    if limit is not None and len(text) > limit:
+        yield f"{label} is over {limit} characters"
+
+
+def list_faults(items: list, schema: dict, label: str):
+    if len(items) < schema.get("minItems", 0):
+        yield f"{label} has too few items"
+    if schema.get("uniqueItems"):
+        seen = [json.dumps(x, sort_keys=True) for x in items]
+        if len(set(seen)) < len(seen):
+            yield f"{label} repeats an item"
+    each = schema.get("items")
+    if isinstance(each, dict):
+        for n in range(len(items)):
+            yield from walk_schema(items[n], each, f"{label}[{n}]")
+
+
+def object_faults(obj: dict, schema: dict, where: str):
+    lead = f"{where}." if where else ""
+    yield from (f"{lead}{k} is required" for k in schema.get("required", []) if k not in obj)
+    fields = schema.get("properties", {})
+    closed = schema.get("additionalProperties") is False
+    for k in obj:
+        if k in fields:
+            yield from walk_schema(obj[k], fields[k], lead + k)
+        elif closed:
+            yield f"{lead}{k} is not a field of this file"
+
+
+def walk_schema(value: object, schema: dict, where: str):
+    label = where or "the row"
+    if "const" in schema and value != schema["const"]:
+        yield f"{label} must be {schema['const']!r}"
+    if "enum" in schema and value not in schema["enum"]:
+        yield f"{label} must be one of {', '.join(str(x) for x in schema['enum'])}"
+    kind = schema.get("type")
+    if kind and not fits_type(value, kind):
+        yield f"{label} must be of type {kind}"
+    elif isinstance(value, str):
+        yield from string_faults(value, schema, label)
+    elif isinstance(value, list):
+        yield from list_faults(value, schema, label)
+    elif isinstance(value, dict):
+        yield from object_faults(value, schema, where)
 
 
 def schema_errors(value: object, schema: dict, where: str = "") -> list[str]:
-    out: list[str] = []
-    label = where or "the row"
-    if "const" in schema and value != schema["const"]:
-        out.append(f"{label} must be {schema['const']!r}")
-    if "enum" in schema and value not in schema["enum"]:
-        out.append(f"{label} must be one of {', '.join(map(str, schema['enum']))}")
-    kind = schema.get("type")
-    if kind and (not isinstance(value, TYPES[kind]) or (kind != "boolean" and isinstance(value, bool))):
-        return out + [f"{label} must be of type {kind}"]
-    if isinstance(value, str):
-        if "pattern" in schema and not re.search(schema["pattern"], value):
-            out.append(f"{label} {value!r} does not match {schema['pattern']}")
-        if len(value) < schema.get("minLength", 0):
-            out.append(f"{label} is empty")
-        if "maxLength" in schema and len(value) > schema["maxLength"]:
-            out.append(f"{label} is over {schema['maxLength']} characters")
-    if isinstance(value, list):
-        if len(value) < schema.get("minItems", 0):
-            out.append(f"{label} has too few items")
-        if schema.get("uniqueItems") and len({json.dumps(v, sort_keys=True) for v in value}) != len(value):
-            out.append(f"{label} repeats an item")
-        if isinstance(schema.get("items"), dict):
-            for i, v in enumerate(value):
-                out += schema_errors(v, schema["items"], f"{label}[{i}]")
-    if isinstance(value, dict):
-        props = schema.get("properties", {})
-        for key in schema.get("required", []):
-            if key not in value:
-                out.append(f"{(where + '.') if where else ''}{key} is required")
-        for key, v in value.items():
-            name = f"{where}.{key}" if where else key
-            if key in props:
-                out += schema_errors(v, props[key], name)
-            elif schema.get("additionalProperties") is False:
-                out.append(f"{name} is not a field of this file")
-    return out
+    return list(walk_schema(value, schema, where))
 
 
 def check_entry(app: App, r: Report) -> None:
