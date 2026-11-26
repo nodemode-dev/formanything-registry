@@ -242,6 +242,9 @@ def check_changelog(ctx: Context, out: Outcome) -> None:
 
 
 LICENCE_FILES = ("LICENSE", "LICENSE.md", "LICENSE.txt", "LICENCE", "LICENCE.md", "LICENCE.txt", "COPYING")
+MAX_TREE_FILES = 100_000
+MAX_TREE_BYTES = 1 << 30
+FETCH_SECONDS = 900
 
 
 def git_env() -> dict:
@@ -260,16 +263,17 @@ def git_at(gitdir: Path, *args: str, **kw) -> subprocess.CompletedProcess:
 
 
 def export_commit(gitdir: Path, commit: str, dest: Path) -> tuple[int, list[str], str]:
-    listed = git_at(gitdir, "ls-tree", "-r", "-z", "--full-tree", commit)
+    listed = git_at(gitdir, "ls-tree", "-r", "-l", "-z", "--full-tree", commit)
     if listed.returncode != 0:
         return 0, [], listed.stderr.decode("utf-8", "replace").strip()
     blobs: list[tuple[str, str]] = []
     skipped: list[str] = []
+    total = 0
     for item in listed.stdout.split(b"\0"):
         if not item:
             continue
         meta, _, raw = item.partition(b"\t")
-        mode, kind, sha = meta.decode().split()
+        mode, kind, sha, size = meta.decode().split()
         rel = raw.decode("utf-8", "replace")
         parts = Path(rel).parts
         if rel.startswith("/") or ".." in parts or ".git" in parts:
@@ -280,6 +284,9 @@ def export_commit(gitdir: Path, commit: str, dest: Path) -> tuple[int, list[str]
             skipped.append(f"{rel} (a submodule)")
         else:
             blobs.append((sha, rel))
+            total += int(size)
+    if len(blobs) > MAX_TREE_FILES or total > MAX_TREE_BYTES:
+        return 0, skipped, f"{len(blobs)} files and {total} bytes at the commit, more than the checks read ({MAX_TREE_FILES} files, {MAX_TREE_BYTES} bytes)"
     shas = dest.parent / f"{dest.name}.shas"
     shas.write_text("".join(f"{sha}\n" for sha, _ in blobs), encoding="ascii")
     with shas.open("rb") as feed:
@@ -293,8 +300,11 @@ def export_commit(gitdir: Path, commit: str, dest: Path) -> tuple[int, list[str]
             data = proc.stdout.read(int(head[2]))
             proc.stdout.read(1)
             target = dest / rel
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(data)
+            try:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
+            except OSError:
+                skipped.append(f"{rel} (could not be written out)")
         proc.wait()
     shas.unlink()
     return len(blobs), skipped, ""
@@ -339,7 +349,11 @@ def obtain_tree(ctx: Context, out: Outcome) -> None:
         gitdir = ctx.work / "git"
         git_at(ctx.work, "init", "-q", "--bare", str(gitdir))
         url = f"https://github.com/{owner}/{repo}.git"
-        fetched = git_at(gitdir, "fetch", "-q", "--depth", "1", "--no-tags", "--no-recurse-submodules", url, commit)
+        try:
+            fetched = git_at(gitdir, "fetch", "-q", "--depth", "1", "--no-tags", "--no-recurse-submodules", url, commit, timeout=FETCH_SECONDS)
+        except subprocess.TimeoutExpired:
+            out.error("repository.commit", f"fetching commit {commit} from {url} took more than {FETCH_SECONDS // 60} minutes", ctx.sub_file("submission.json"), sub_line)
+            return
         if fetched.returncode != 0:
             tail = " | ".join(fetched.stderr.decode("utf-8", "replace").strip().splitlines()[-3:])
             out.error("repository.commit", f"commit {commit} could not be fetched from {url}: {tail}", ctx.sub_file("submission.json"), sub_line)

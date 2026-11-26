@@ -2,6 +2,10 @@
 
 Why the registry's tools, schemas, data files and workflows are the way they are. Newest entry first.
 
+## How much of a repository is read · 0.1.0 (tools/check.py)
+
+A stranger's repository decides how much the checker fetches and writes, so both are bounded. The fetch of the one commit stops after 15 minutes and check 2 fails with that reason. The tree is listed with sizes first (`git ls-tree -l`), and a commit with more than 100000 files or more than 1 GiB of file content is refused by check 2 before anything is written, which keeps the runner's disk and memory safe and is far above any Form app. A path that cannot be written out (two names that decode to the same text) is listed as not read instead of stopping the run. Run here: the fetch of a public repository at a pinned commit still reads it; with the limits lowered in a throwaway interpreter session the scratch commit was refused with the counts named.
+
 ## Refusals read every folder of the tree · 0.1.0 (tools/check.py)
 
 Check 6 skipped `node_modules`, `dist`, `target` and virtual environment folders, the list check 5 uses to find manifests. For refusals that was a way past the rule: an executable committed as `dist/tool.exe` or `target/helper` passed, and a build script could then run it. Those folders are not in a clean repository, so anything committed in them is part of what would be built, and check 6 now reads every file of the tree (`.git` is never written out). Check 5 keeps its skip list. Run here: a scratch commit with `dist/tool.exe` and an ELF file under `target/` passed check 6 before and fails it now with both named.
