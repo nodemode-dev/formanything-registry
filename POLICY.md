@@ -18,8 +18,9 @@ file and the line.
    whatever its name says, named with that type's extension, at most 5 MiB, and it is the one image the README
    shows.
 2. **Repository.** The repository is a public GitHub repository and the commit exists in it; a repository already
-   in nodemode-dev may still be private, which the report notes, until its release. A `LICENSE` is at its root and
-   matches the declared SPDX id, and that id is on `registry/licences.json`. A commit of more than 100000 files or
+   in nodemode-dev may still be private, which the report notes, until its release. A `LICENSE` is at its root,
+   and when its text reads as one of the accepted licences it is the declared SPDX id. A declared licence that is
+   not accepted is not refused: it is marked for the owners' decision (see Licences). A commit of more than 100000 files or
    1 GiB of content is not read and fails this check.
 3. **The Form App Contract.** The kit's checker, `kit/tools/formapp.py validate <folder> --json` run from this
    repository's copy of the kit, finds no broken MUST clause of `kit/CONTRACT.md` in the repository at that commit:
@@ -74,9 +75,10 @@ what makes them safe to run on anyone's pull request, with a read-only token and
 
 - **Apache-2.0 is the default path.** FormAnything writes a new app under the Apache License 2.0, and most of the
   family's apps are under it. An Apache-2.0 app can share code with them both ways.
-- **Any licence on `registry/licences.json` may be submitted.** The list holds open-source licences the owners have
-  accepted. Another open-source licence can be proposed by adding it to the list in the same pull request, with a
-  reason; an owner decides.
+- **The accepted licences are Apache-2.0, MIT, BSD-2-Clause, BSD-3-Clause, ISC, MPL-2.0, GPL-3.0-only and
+  GPL-3.0-or-later.** `registry/licences.json` is that list, the one the checks read; the owners change it, not a
+  submission. An app under another licence may still be submitted: the checks do not refuse it, they mark it for
+  the owners' decision, and the licence may affect whether the app is approved.
 - **The licence is weighed at review.** It is one of the standards above, not only a check: the owners ask whether
   it lets the family build, sign and redistribute the app, and what it means for the apps around it.
 - **A copyleft app can be approved, and then cannot share code with the Apache-2.0 apps.** Code from an app under
