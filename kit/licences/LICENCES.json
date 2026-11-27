@@ -1,0 +1,15 @@
+{
+  "format": "form-app-licences",
+  "format_version": 1,
+  "licences": [
+    {"id": "Apache-2.0", "name": "Apache License 2.0", "text": null, "copyleft": false, "fill": {}},
+    {"id": "MIT", "name": "MIT License", "text": "MIT.txt", "copyleft": false, "fill": {"<year> <copyright holders>": "{year} {holder}"}},
+    {"id": "BSD-2-Clause", "name": "BSD 2-Clause License", "text": "BSD-2-Clause.txt", "copyleft": false, "fill": {"<year> <owner>": "{year} {holder}"}},
+    {"id": "BSD-3-Clause", "name": "BSD 3-Clause License", "text": "BSD-3-Clause.txt", "copyleft": false, "fill": {"<year> <owner>.": "{year} {holder}"}},
+    {"id": "ISC", "name": "ISC License", "text": "ISC.txt", "copyleft": false, "fill": {"<year> <owner>": "{year} {holder}"}},
+    {"id": "MPL-2.0", "name": "Mozilla Public License 2.0", "text": "MPL-2.0.txt", "copyleft": true, "fill": {}},
+    {"id": "GPL-3.0-only", "name": "GNU General Public License v3.0 only", "text": "GPL-3.0.txt", "copyleft": true, "fill": {}},
+    {"id": "GPL-3.0-or-later", "name": "GNU General Public License v3.0 or later", "text": "GPL-3.0.txt", "copyleft": true, "fill": {}}
+  ],
+  "unlisted": {"text": "UNLISTED.txt", "fill": {"<id>": "{id}"}}
+}

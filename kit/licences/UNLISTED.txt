@@ -1,0 +1,12 @@
+LICENSE PLACEHOLDER: REPLACE THIS WHOLE FILE
+
+This app was made with the licence <id>, which is not one of the eight on the
+Form family registry's list. The kit carries no text for it, so this file is
+only a placeholder and grants nothing.
+
+Before the app is checked or submitted, replace this whole file with the full,
+unchanged text of <id> as its steward publishes it. Until then the contract's
+clause 8.1 fails on this file.
+
+An unlisted licence is not refused: it is marked for the owners' decision, and
+they weigh it at review.
