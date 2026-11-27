@@ -2,6 +2,10 @@
 
 Why the registry's tools, schemas, data files and workflows are the way they are. Newest entry first.
 
+## A submission folder holds four files and one screenshot · 0.4.0 (tools/check.py, tools/registry.py)
+
+The owner's answer of 27 November 2026: anything in `submissions/<id>/` beyond the four files and one screenshot is refused. Shape used to walk the folder with `rglob` and let through any number of images in any subfolder, judged by their names. It now lists the folder's own entries only, without walking into anything: a link, a folder or a file that is neither one of the four nor an image is refused by name, and the sentence carries the allowed list (`registry.FOLDER_RULE`, kept beside `SUBMISSION_FILES` so every message says the same). A file counts as the screenshot when its name ends in an image extension or its first bytes are an image; more than one is refused with all their names, none is refused, and the README may show only that one file. Run here on a throwaway FormBlocks submission under `/tmp`: an `app.py` and a `.DS_Store`, a `src/` folder, a second PNG, no screenshot, and a README that shows `../other.png` were each refused with one sentence naming the file; the honest folder passed all eight checks.
+
 ## check_kit.py trusts the kit's own tool · 0.2.0 (tools/check_kit.py)
 
 The kit at FormAnything 46462da fixed the fault the entry below works around: its `kit_hashes.py` reads CR LF as LF in `.bat`, `.cmd` and `.ps1` files and keeps to the kit folder inside a larger repository. So `check_kit.py` no longer hashes git's stored blobs or reads `git status` itself; it runs `python -I kit/tools/kit_hashes.py --check --kit kit`, relays each file the kit's tool names, and still fails when `schema/submission.schema.json` is not the kit's byte for byte. One rule for the hash list, kept by the kit, is simpler than two that could disagree. Run here: it passes on this tree, and in a fresh clone under `/tmp` both it and `python3 -I kit/tools/kit_hashes.py --check` exit 0; an edited kit file in the clone fails with the file named.

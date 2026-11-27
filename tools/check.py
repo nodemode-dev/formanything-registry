@@ -29,7 +29,6 @@ NAMES = {
     7: "Names",
     8: "Block list",
 }
-IMAGE_EXT = {".png", ".webp", ".jpg", ".jpeg", ".gif"}
 
 
 @dataclass
@@ -96,6 +95,7 @@ class Context:
     entry: dict | None = None
     entry_rel: str = ""
     entry_text: str = ""
+    screenshot: str = ""
 
     def sub_file(self, name: str) -> str:
         return f"{self.label}/{name}"
@@ -150,6 +150,16 @@ def read_text(path: Path) -> str | None:
     return data.decode("utf-8", errors="replace")
 
 
+def file_head(path: Path, size: int = 16) -> bytes:
+    if path.is_symlink() or not path.is_file():
+        return b""
+    try:
+        with path.open("rb") as f:
+            return f.read(size)
+    except OSError:
+        return b""
+
+
 def load_submission(ctx: Context) -> None:
     path = ctx.folder / "submission.json"
     if not path.is_file():
@@ -170,12 +180,25 @@ def check_shape(ctx: Context, out: Outcome) -> None:
     for name in registry.SUBMISSION_FILES:
         if not (folder / name).is_file():
             out.error("shape.files", f"{name} is missing; a submission folder holds {', '.join(registry.SUBMISSION_FILES)}", ctx.sub_file(name))
-    for p in sorted(folder.rglob("*")):
-        rel = p.relative_to(folder).as_posix()
+    shots: list[Path] = []
+    for p in sorted(folder.iterdir()):
+        name = p.name
         if p.is_symlink():
-            out.error("shape.files", "a symbolic link does not belong in a submission folder", ctx.sub_file(rel))
-        elif p.is_file() and rel not in registry.SUBMISSION_FILES and p.suffix.lower() not in IMAGE_EXT:
-            out.error("shape.files", "only the four files and the README's screenshots belong in a submission folder; the app's code stays in its repository", ctx.sub_file(rel))
+            out.error("shape.files", f"{name} is a symbolic link, and links are never followed; remove it: {registry.FOLDER_RULE}", ctx.sub_file(name))
+        elif p.is_dir():
+            out.error("shape.files", f"{name}/ is a folder; remove it: {registry.FOLDER_RULE}", ctx.sub_file(name))
+        elif name in registry.SUBMISSION_FILES:
+            continue
+        elif p.suffix.lower() in registry.SCREENSHOT_EXT or registry.image_type(file_head(p)):
+            shots.append(p)
+        else:
+            out.error("shape.files", f"{name} does not belong here, and the app's code and files stay in its repository; remove it: {registry.FOLDER_RULE}", ctx.sub_file(name))
+    if len(shots) > 1:
+        out.error("shape.files", f"{len(shots)} screenshots ({', '.join(p.name for p in shots)}); keep the one README.md shows and remove the rest: {registry.FOLDER_RULE}", ctx.sub_file(shots[1].name))
+    elif not shots:
+        out.error("shape.files", f"the screenshot is missing; add the one README.md shows: {registry.FOLDER_RULE}", ctx.sub_file("screenshot.png"))
+    else:
+        ctx.screenshot = shots[0].name
     if not path.is_file():
         return
     try:
@@ -227,13 +250,12 @@ def check_readme(ctx: Context, out: Outcome) -> None:
         if re.match(r"^[a-z]+:", src) or src.startswith("//"):
             out.error("shape.readme", f"the screenshot {src} must be kept in the submission folder, not fetched from elsewhere", ctx.sub_file("README.md"), line_of(text, pos))
             continue
-        target = (ctx.folder / src).resolve()
-        if not target.is_relative_to(ctx.folder.resolve()) or not target.is_file() or target.suffix.lower() not in IMAGE_EXT:
-            out.error("shape.readme", f"the screenshot {src} is not an image in the submission folder", ctx.sub_file("README.md"), line_of(text, pos))
+        if ctx.screenshot and src.removeprefix("./") != ctx.screenshot:
+            out.error("shape.readme", f"README.md shows {src}, but it may show only the folder's screenshot, {ctx.screenshot}", ctx.sub_file("README.md"), line_of(text, pos))
             continue
         local.append(src)
-    if not local:
-        out.error("shape.readme", "README.md must show one screenshot kept in the folder, for example ![FormBlocks](screenshot.png)", ctx.sub_file("README.md"), 1)
+    if not local and ctx.screenshot:
+        out.error("shape.readme", f"README.md must show the folder's screenshot with a relative link, for example ![FormBlocks]({ctx.screenshot or 'screenshot.png'})", ctx.sub_file("README.md"), 1)
     if not re.search(r"^#{1,4}\s+.*\bnetwork\b", text, flags=re.M | re.I):
         out.error("shape.readme", "README.md needs a section whose heading names the network, saying what the app sends over it, or that it sends nothing", ctx.sub_file("README.md"), 1)
 

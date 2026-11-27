@@ -19,6 +19,20 @@ SCHEMA_MIRROR = ROOT / "schema" / "submission.schema.json"
 REPO = "nodemode-dev/formanything-registry"
 FORK_OWNER = "nodemode-dev"
 SUBMISSION_FILES = ("submission.json", "README.md", "PROVENANCE.md", "CHANGELOG.md")
+SCREENSHOT_TYPES = {"PNG": (".png",), "JPEG": (".jpg", ".jpeg"), "WebP": (".webp",)}
+SCREENSHOT_EXT = {ext for exts in SCREENSHOT_TYPES.values() for ext in exts}
+SCREENSHOT_MAX = 5 << 20
+FOLDER_RULE = f"a submission folder holds only {', '.join(SUBMISSION_FILES)} and one screenshot (PNG, JPEG or WebP, at most {SCREENSHOT_MAX >> 20} MiB)"
+
+
+def image_type(head: bytes) -> str | None:
+    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "PNG"
+    if head.startswith(b"\xff\xd8\xff"):
+        return "JPEG"
+    if len(head) >= 12 and head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return "WebP"
+    return None
 
 ID_RE = re.compile(r"^[a-z][a-z0-9-]{1,31}$")
 VERSION_RE = re.compile(r"^[0-9]\.(?:0|[1-9][0-9]?)\.[0-9]$")
