@@ -677,6 +677,17 @@ def walk(root: Path, skip: set[str] = SKIP_DIRS):
         yield p
 
 
+def notice_rows(text: str) -> str:
+    rows = []
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("|") and not re.fullmatch(r"[|:\s-]+", line):
+            rows.append(line[1:].split("|", 1)[0])
+        elif re.match(r"^(?:[-*+]|\d+[.)])\s", line):
+            rows.append(line)
+    return "\n".join(rows)
+
+
 def notice_names(text: str) -> set[str]:
     return {m.lower() for m in re.findall(r"@?[A-Za-z0-9][A-Za-z0-9._/-]*", text)}
 
@@ -815,7 +826,7 @@ def check_dependencies(ctx: Context, out: Outcome) -> None:
     notice_text = read_manifest(ctx, notice, out)
     if notice_text is None:
         return
-    body = notice_text.lower()
+    body = notice_rows(notice_text).lower()
     names = notice_names(body)
     seen: set[str] = set()
     for name, rel, line, section in deps:
