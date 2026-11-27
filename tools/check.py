@@ -1162,6 +1162,7 @@ def report_dict(results: list[tuple[Context, list[Outcome]]], header: list[str],
             "version": sub.get("version"),
             "repository": sub.get("repository"),
             "commit": sub.get("commit"),
+            "read_from": ctx.read_from,
             "passed": not any(o.failed for o in outcomes),
             "checks": [o.as_dict() for o in outcomes],
         })
@@ -1211,6 +1212,55 @@ def print_report(report: dict) -> None:
     decide = sum(len(c["decisions"]) for s in report["submissions"] for c in s["checks"])
     tail = f"; {decide} point{'s' if decide != 1 else ''} marked for the owners' decision" if decide else ""
     print((f"{count} submission{plural} checked; {failed} failed" if failed else f"{count} submission{plural} checked; all passed") + tail)
+
+
+MD_SPECIAL = re.compile(r"([\\`*_\[\]#|~])")
+
+
+def md(text) -> str:
+    text = str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\r", " ").replace("\n", " ")
+    return MD_SPECIAL.sub(r"\\\1", text)
+
+
+def markdown_report(report: dict) -> str:
+    count = len(report["submissions"])
+    failed = sum(not s["passed"] for s in report["submissions"])
+    decide = report["decisions"]
+    verdict = "**All passed**" if report["passed"] else "**Failed**"
+    tail = f", {decide} point{'s' if decide != 1 else ''} marked for the owners' decision" if decide else ""
+    out = ["## FormAnything Registry checks", "", f"{verdict}: {count} submission{'s' if count != 1 else ''} checked, {failed} failed{tail}.", ""]
+    out += [f"- {md(n)}" for n in report["notes"]]
+    out += [f"- registry problem: {md(p)}" for p in report["registry_problems"]]
+    for sub in report["submissions"]:
+        title = f"{md(sub['id'])} {md(sub['version'])}" if sub["id"] else md(sub["folder"])
+        out += ["", f"### {title} · {'passed' if sub['passed'] else 'FAILED'}", ""]
+        if sub["id"]:
+            out.append(f"Submitted: {md(sub['repository'])} at commit `{sub['commit']}`, in {md(sub['folder'])}.")
+            out.append("")
+        out.append(f"Read from: {md(sub['read_from'])}." if sub["read_from"] else "Read from: nothing; the app was not read at the commit (see check 2).")
+        out += ["", "| # | Check | Result |", "| --- | --- | --- |"]
+        for c in sub["checks"]:
+            result = c["status"]
+            if c["status"] == NOT_RUN:
+                result += f": {md(c['reason'])}" + (" (allowed by --allow-missing-kit)" if c["allowed"] else "")
+            out.append(f"| {c['number']} | {c['name']} | {result} |")
+        errors = [(c, e) for c in sub["checks"] for e in c["errors"]]
+        if errors:
+            out += ["", "Errors:", ""]
+            for c, e in errors:
+                where = f"{e['file']}:{e['line']}" if e["file"] and e["line"] else e["file"]
+                out.append(f"- {c['number']} {c['name']} · {md(e['rule'])} · {md(where) + ' · ' if where else ''}{md(e['message'])}")
+        decisions = [(c, d) for c in sub["checks"] for d in c["decisions"]]
+        if decisions:
+            out += ["", "For the owners' decision:", ""]
+            out += [f"- {c['number']} {c['name']} · {md(d)}" for c, d in decisions]
+        notes = [(c, n) for c in sub["checks"] for n in c["notes"]]
+        if notes:
+            out += ["", f"<details><summary>Notes ({len(notes)})</summary>", ""]
+            out += [f"- {c['number']} {c['name']} · {md(n)}" for c, n in notes]
+            out += ["", "</details>"]
+    out += ["", "Written by tools/check.py. The checks read files and run nothing from a submission or its repository.", ""]
+    return "\n".join(out)
 
 
 def git(*args: str) -> subprocess.CompletedProcess:
@@ -1287,6 +1337,7 @@ def main() -> int:
     ap.add_argument("--formportal", type=Path, help="a checkout of formportal, for the products schema and names")
     ap.add_argument("--allow-missing-kit", action="store_true", help="let check 3 report NOT RUN without failing the run in a copy of the tools that has no kit/; this repository always has it")
     ap.add_argument("--json", action="store_true", help="print the report as JSON")
+    ap.add_argument("--markdown", type=Path, metavar="FILE", help="also write the report as markdown to FILE, for the job summary or to paste into the pull request")
     args = ap.parse_args()
 
     header: list[str] = judged_by(args)
@@ -1311,6 +1362,8 @@ def main() -> int:
 
     results = [run_submission(f, args) for f in folders]
     report = report_dict(results, header, registry_problems)
+    if args.markdown:
+        args.markdown.write_text(markdown_report(report), encoding="utf-8")
     if args.json:
         print(json.dumps(report, indent=2))
     else:
