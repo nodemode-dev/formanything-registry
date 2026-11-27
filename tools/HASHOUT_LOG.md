@@ -2,6 +2,10 @@
 
 Why the registry's tools, schemas, data files and workflows are the way they are. Newest entry first.
 
+## A row arrives with its submission · 0.4.0 (tools/check.py)
+
+The self-check sees the tree as it is and cannot tell which pull request brought a row. `--changed` can: when `registry/approved.json` is among the changed files, each row that is new or different from the base's (`git show <base>:registry/approved.json`, read as data) must belong to a submission folder the same change touches, or the run fails with a registry problem that says the row goes into the submission's own pull request, after the hand-off. A removed row is not this rule's business. Run here in a git copy of the registry under `/tmp` with `origin/main` set by hand: a branch adding `submissions/formblocks/` and its row raised no registry problem (its check 2 failed only because the private repository cannot be fetched from here); a branch adding the row alone, the submission already on the base, was refused with that sentence.
+
 ## An approved row needs its hand-off record and its submission · 0.4.0 (tools/registry.py)
 
 The other half of the hand-off order. `load_approved` now refuses a row without a `handoff` record of 64 hex characters, with the command that writes one, so a row typed by hand or pasted from an older hand-off cannot stand; because `check.py` loads the same file, `verify` fails on it too. The self-check compares each row's commit and version with its `submissions/<id>/submission.json` and refuses a difference, since the two are changed together in one pull request; a linked `submission.json` counts as missing. The self-check cannot recompute the record, which needs the app's tree; `tools/handoff.py` does that on the branch. Run here in a copy of the registry under `/tmp`: a row with no record and a row at another commit were each named with what to do; a row pasted from the hand-off passed.

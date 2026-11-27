@@ -1177,6 +1177,15 @@ def changed_folders(base: str, header: list[str], problems: list[str]) -> list[P
         f = registry.SUBMISSIONS / i
         if f.is_symlink() or (f.exists() and not f.is_dir()):
             problems.append(f"submissions/{i} is not a folder; a submission is a folder of plain files")
+    if "registry/approved.json" in names:
+        shown = git("show", f"{base}:registry/approved.json")
+        try:
+            before = json.loads(shown.stdout).get("approved") or [] if shown.returncode == 0 else []
+        except (ValueError, AttributeError):
+            before = []
+        for row in registry.load_approved()[0]:
+            if row not in before and row.get("id") not in ids:
+                problems.append(f"registry/approved.json approves {row.get('id')} in this change, but submissions/{row.get('id')}/ is not part of it: the approved row goes into the pull request that adds or changes the submission, after the hand-off has run on its branch")
     if any(n.startswith(("tools/", "schema/", "registry/", "kit/")) for n in names):
         header.append("tools/, schema/, registry/ or kit/ changed, so every submission is checked against the new rules")
         return registry.submission_dirs()
