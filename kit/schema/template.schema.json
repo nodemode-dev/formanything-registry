@@ -5,7 +5,7 @@
   "description": "template/TEMPLATE.json in the kit: the template app's identity, the tokens tools/formapp.py new replaces to make a new app from it, and which files it copies unchanged or leaves out.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["format", "format_version", "template", "tokens", "names", "locks", "verbatim", "never_copied"],
+  "required": ["format", "format_version", "template", "tokens", "licence", "names", "locks", "verbatim", "never_copied"],
   "$defs": {
     "port": {"type": "integer", "minimum": 1024, "maximum": 65535},
     "paths": {"type": "array", "items": {"type": "string", "minLength": 1, "pattern": "^[^/][^\\\\]*$"}, "uniqueItems": true}
@@ -46,6 +46,31 @@
           "match": {"enum": ["text", "number", "keyed"], "description": "text: anywhere; number: not next to another digit; keyed: only as the quoted value of one of keys."},
           "keys": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1, "description": "For keyed tokens, the JSON or TOML keys whose value it is."},
           "locks": {"type": "boolean", "description": "True when the token is also replaced in the lock files; every other token leaves them alone."}
+        }
+      }
+    },
+    "licence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "holder"],
+      "description": "How new writes a licence other than the template's own: the licence file, whose copyright line it fills, where it keeps the template's own licence text, and the sentences that state the licence.",
+      "properties": {
+        "file": {"type": "string", "minLength": 1, "pattern": "^[^/][^\\\\]*$", "description": "The licence file new writes whole from the kit's licences/ folder (a placeholder for an unlisted id)."},
+        "holder": {"type": "string", "minLength": 1, "description": "The copyright holder written into a licence text's copyright line."},
+        "kept_as": {"type": "string", "minLength": 1, "pattern": "^[^/][^\\\\]*$", "description": "Where the template's own licence text is written in an app under another licence, for the files that stay under it."},
+        "statements": {
+          "type": "array",
+          "description": "Sentences that state the template's licence. Each is replaced only for another licence, after checking it occurs exactly once in each file, before the names are replaced.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["files", "text", "with"],
+            "properties": {
+              "files": {"$ref": "#/$defs/paths", "minItems": 1},
+              "text": {"type": "string", "minLength": 1, "description": "The sentence as the template writes it."},
+              "with": {"type": "string", "description": "What it becomes: {id} is the SPDX id, {name} the licence's full name, {badge} the id escaped for the badge service."}
+            }
+          }
         }
       }
     },

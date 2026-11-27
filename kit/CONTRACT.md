@@ -1,6 +1,6 @@
 # Form App Contract, version 1
 
-One contract for every whole app that joins the Form family. An author makes the app to it, FormAnything checks a project by it, formanything-registry checks a submission by it, and the owners review what no tool can judge. It describes what the family's released apps (FormCAD 0.31.0, FormVis 2.8.1, FormSculpt 1.27.0, FormDeck 0.46.3) already do; where they differ, it says which form it chose, and `HASHOUT_LOG.md` says why. The kit's template, FormStarter (`template/`), keeps every clause the tool checks, MUST and SHOULD alike, and so does an app `tools/formapp.py new` makes from it, until its author changes it.
+One contract for every whole app that joins the Form family. An author makes the app to it, FormAnything checks a project by it, formanything-registry checks a submission by it, and the owners review what no tool can judge. It describes what the family's released apps (FormCAD 0.31.0, FormVis 2.8.1, FormSculpt 1.27.0, FormDeck 0.46.3) already do; where they differ, it says which form it chose, and `HASHOUT_LOG.md` says why. The kit's template, FormStarter (`template/`), keeps every clause the tool checks, MUST and SHOULD alike, and so does an app `tools/formapp.py new` makes from it under any licence on the registry's list, until its author changes it (under an unlisted licence the app fails 8.1 until its author puts the licence's text in `LICENSE`).
 
 How to read a clause:
 
@@ -59,6 +59,7 @@ src-tauri/    the desktop shell: Tauri 2
 agents/       manifest.json
 <skills>/     the skill packs (clause 6.6), mirrored into .claude/skills and .agents/skills
 apps/         <app>.json and products-row.json, the proposed registry files (section 11)
+LICENSES/     Apache-2.0.txt, in an app under another licence that carries the family's files (clause 8.9)
 .github/workflows/ci.yml
 ```
 
@@ -218,15 +219,17 @@ The family's licence law, for everything a distributed build carries:
 - Every dependency gets a row in `NOTICE.md` (the work, its licence, where it is used) before it is used, and the row is removed when it goes.
 - Where a capability exists only under a licence that is not allowed, it is written clean room from a functional spec (section 10).
 
-An app is open source under one licence, in `LICENSE` at its root. Apache-2.0 is the family's default for apps; any other open-source licence on the registry's list (Apache-2.0, MIT, BSD-2-Clause, BSD-3-Clause, ISC, MPL-2.0, GPL-3.0-only, GPL-3.0-or-later) may be chosen, and the owners weigh it at review. A licence outside that list is allowed too and marked for the owners' decision; it is never refused by a tool. An app under a copyleft licence cannot take code from the family's Apache-2.0 apps into an Apache-2.0 app, nor give code to one.
+An app is open source under one licence, in `LICENSE` at its root. Apache-2.0 is the family's default for apps; any other open-source licence on the registry's list (Apache-2.0, MIT, BSD-2-Clause, BSD-3-Clause, ISC, MPL-2.0, GPL-3.0-only, GPL-3.0-or-later) may be chosen, and the owners weigh it at review. A licence outside that list is allowed too and marked for the owners' decision; it is never refused by a tool. An app under a copyleft licence (MPL-2.0, GPL-3.0-only, GPL-3.0-or-later, or an unlisted one of that kind) cannot share code with the family's Apache-2.0 apps: none of its own code may go into them, and the owners weigh the licence at review. Whatever the app's licence, the files it took from the kit's template, the dock module and the window's shell above all, stay under the Apache License 2.0 with their attribution to NodeAgentc, Inc. (clause 8.9). `tools/formapp.py new --licence <SPDX id>` writes the chosen licence's text from the kit's `licences/` folder into `LICENSE` and names the licence in every place the template states one; for an unlisted id it writes a placeholder `LICENSE` that the author replaces with the licence's text (clause 8.1).
 
-- **8.1** MUST, tool. `LICENSE` at the root holds the text of the app's licence. The checker recognises Apache-2.0, MIT, BSD-2-Clause, BSD-3-Clause, ISC, MPL-2.0, GPL-3.0 and AGPL-3.0. A text it does not recognise, or a licence named (8.2) that is not on the registry's list, is not refused: the report lists it under `marked`, for the owners' decision at review. Only an empty `LICENSE` fails.
+- **8.1** MUST, tool. `LICENSE` at the root holds the text of the app's licence. The checker recognises Apache-2.0, MIT, BSD-2-Clause, BSD-3-Clause, ISC, MPL-2.0, GPL-3.0 and AGPL-3.0. A text it does not recognise, or a licence named (8.2) that is not on the registry's list, is not refused: the report lists it under `marked`, for the owners' decision at review. Only an empty `LICENSE` fails, or one that is still the placeholder `tools/formapp.py new` writes for an unlisted licence (its first line is `LICENSE PLACEHOLDER`): the licence is allowed, but its text must be there.
 - **8.2** MUST, tool. The licence is named the same everywhere it is named: `license` in `frontend/package.json`, `bundle.license` in `src-tauri/tauri.conf.json` when set, `catalog.licence` in `apps/<app>.json` and `licence` in `apps/products-row.json`. When the checker does not recognise `LICENSE`, these names are held to each other.
 - **8.3** MUST, tool. `NOTICE.md` has at least one table whose header names a licence column.
 - **8.4** SHOULD, tool. Every direct dependency of the window (`dependencies` of `frontend/package.json`) and of the engine (`backend/requirements.txt`) is named in `NOTICE.md`.
 - **8.5** MUST, tool. No package the window ships (a package in `frontend/package-lock.json` that is not marked `dev`) is offered only under GPL or AGPL: its licence expression has at least one choice that the law above allows.
 - **8.6** MUST, review. The rest of the law above holds, for the engine's frozen packages and the shell's crates as well as the window's packages.
 - **8.7** MUST, review. An Apache-2.0 app copies code only from Apache-2.0 (or more permissive) sources, family or not, and credits each in `NOTICE.md`; it copies nothing from a GPL-3.0-only family repository.
+- **8.8** SHOULD, tool. `license` of `[package]` in `src-tauri/Cargo.toml`, when set, names the same licence as clause 8.2's places, so the desktop shell's crate does not claim another licence than the app.
+- **8.9** SHOULD, tool. An app whose `LICENSE` is not the Apache License 2.0 and that carries the family's dock module (`frontend/src/dock/`) also carries the Apache License 2.0's text in another licence file (`LICENSES/Apache-2.0.txt`, which `tools/formapp.py new` writes, or any file named `LICENSE*` or `COPYING*` or under a `LICENSES/` folder), because the dock module, and every file taken from the kit's template, stays under that licence with its attribution to NodeAgentc, Inc. whatever the app's own licence.
 
 ## 9. The laws every app's `CLAUDE.md` carries
 
@@ -262,7 +265,7 @@ A Form app often does the work another product does. It is written from what tha
 - **10.2** MUST, review. No other vendor's product or company name appears in the app's name, registry name, identifier, code, identifiers, commands, MCP tools or interface text. Such a name appears only to name a file format or compatibility, in the README's "instead of" line, in a trademark notice, and in the products row's `alt_of`.
 - **10.3** MUST, review. The app's names (the registry name, the display name, the identifier and the project file extensions) are its own: not taken in formcompiler's registry or in FormPortal's products, and not close enough to another product's name to confuse.
 - **10.4** MUST, review. A feature the owners have declined for a family app (for patent, licence or trademark risk) is not added under another name.
-- **10.5** MUST, review. When the app is approved, the family forks its repository into `nodemode-dev` and builds the fork. The original repository and its author are credited in the fork's `README.md` and `NOTICE.md`, in the registry's approved list and in FormPortal's row, and the fork is described as "the forked build included with the Form family". Every later change reaches the fork by pull request, and the original author becomes a maintainer of that one repository only.
+- **10.5** MUST, review. When the app is approved, the family forks its repository into `nodemode-dev` and builds the fork. The original repository and its author are credited in the fork's `README.md` and `NOTICE.md`, in the registry's approved list and in FormPortal's row, and the fork is described as "the forked build included with the Form family". Every later change reaches the fork by pull request, and the original author becomes a maintainer of that one repository only. An app whose repository is already in `nodemode-dev` is not forked again: its repository is the one the family builds, and the submission's `origin.fork` names that repository itself.
 
 ## 11. The proposed registry entry and products row
 

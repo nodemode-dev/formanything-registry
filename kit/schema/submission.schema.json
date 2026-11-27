@@ -51,7 +51,7 @@
         "repository": {"$ref": "#/$defs/github_repository", "description": "The original repository to credit; the same as repository."},
         "author": {"type": "string", "minLength": 1, "maxLength": 100, "description": "The author's name as the credit shows it."},
         "login": {"$ref": "#/$defs/github_login", "description": "The author's GitHub login, added as a maintainer of the fork."},
-        "fork": {"type": "string", "pattern": "^nodemode-dev/[A-Za-z0-9._-]+$", "description": "The fork's name in nodemode-dev, which is the repository of apps/<id>.json."}
+        "fork": {"type": "string", "pattern": "^nodemode-dev/[A-Za-z0-9._-]+$", "description": "The fork's name in nodemode-dev, which is the repository of apps/<id>.json. For an app whose repository is already in nodemode-dev nothing is forked, and this is that repository itself."}
       }
     }
   }

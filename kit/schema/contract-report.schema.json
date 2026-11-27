@@ -60,6 +60,32 @@
         }
       }
     },
+    "licence": {
+      "type": ["object", "null"],
+      "description": "The app's declared licence against its LICENSE file (clauses 8.1 and 8.2), or null when the folder was not read. A report without it says nothing about the licence.",
+      "additionalProperties": false,
+      "required": ["file", "present", "placeholder", "declared"],
+      "properties": {
+        "file": {"type": ["string", "null"], "description": "The licence the checker reads in LICENSE (GPL-3.0 and AGPL-3.0 without -only or -or-later, which the text does not say), or null when it recognises none."},
+        "present": {"type": "boolean", "description": "Whether LICENSE is at the root."},
+        "placeholder": {"type": "boolean", "description": "Whether LICENSE is still the placeholder the kit's new writes for an unlisted licence."},
+        "declared": {
+          "type": "array",
+          "description": "Each place the licence is named (clause 8.2), in the checker's order.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["file", "line", "licence", "agrees"],
+            "properties": {
+              "file": {"type": "string", "description": "The file, relative to the folder, with forward slashes."},
+              "line": {"type": ["integer", "null"], "minimum": 1, "description": "The line where the licence is named, where there is one."},
+              "licence": {"type": ["string", "null"], "description": "The licence named there, or null when the key is missing or not a string."},
+              "agrees": {"type": "boolean", "description": "Whether it agrees with LICENSE, or with the first name when LICENSE is not recognised."}
+            }
+          }
+        }
+      }
+    },
     "review": {
       "type": "array",
       "description": "The clauses only an owner can check, in clause order.",

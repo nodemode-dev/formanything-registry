@@ -5,7 +5,9 @@ import json
 import os
 import re
 import sys
+from datetime import date
 from pathlib import Path
+from urllib.parse import quote
 
 CONTRACT_VERSION = 1
 REPORT_FORMAT = "form-app-contract-report"
@@ -94,6 +96,8 @@ CLAUSES: list[tuple[str, str, str, str]] = [
     ("8.5", "MUST", "tool", "no shipped window package only under GPL or AGPL"),
     ("8.6", "MUST", "review", "the family's licence law holds for the engine and the shell"),
     ("8.7", "MUST", "review", "an Apache-2.0 app copies only from permissive sources, credited"),
+    ("8.8", "SHOULD", "tool", "the desktop shell's Cargo.toml names the same licence"),
+    ("8.9", "SHOULD", "tool", "an app under another licence carries the Apache License text for the family's dock module"),
     ("9.1", "MUST", "tool", "the law of hand-made edits is stated"),
     ("9.2", "MUST", "tool", "the law of zero DOM flash is stated"),
     ("9.3", "MUST", "tool", "the law of tokens and z-index is stated"),
@@ -109,7 +113,7 @@ CLAUSES: list[tuple[str, str, str, str]] = [
     ("10.2", "MUST", "review", "no other vendor's name in names, code, commands, tools or interface"),
     ("10.3", "MUST", "review", "the app's names are its own and not taken"),
     ("10.4", "MUST", "review", "no declined feature under another name"),
-    ("10.5", "MUST", "review", "the fork credits the original repository and author"),
+    ("10.5", "MUST", "review", "the fork credits the original repository and author; an app already in nodemode-dev is its own fork"),
     ("11.1", "MUST", "tool", "apps/<app>.json exists and is one object"),
     ("11.2", "MUST", "tool", "the entry has the new app's fields and no others"),
     ("11.3", "MUST", "tool", "app, repository, release, version file, checks and platforms are right"),
@@ -140,6 +144,7 @@ class Report:
         self.checked: set[str] = set()
         self.problems: list[dict] = []
         self.marked: list[dict] = []
+        self.licence: dict | None = None
 
     def check(self, *numbers: str) -> None:
         self.checked.update(numbers)
@@ -171,6 +176,7 @@ class Report:
             "problems": problems,
             "review": review,
             "marked": self.marked,
+            "licence": self.licence,
         }
 
 
@@ -1099,19 +1105,24 @@ RECOGNISED = ("Apache-2.0", "MIT", "BSD-2-Clause", "BSD-3-Clause", "ISC", "MPL-2
 LISTED = ("Apache-2.0", "MIT", "BSD-2-Clause", "BSD-3-Clause", "ISC", "MPL-2.0", "GPL-3.0-only", "GPL-3.0-or-later")
 
 
+LICENCE_PLACEHOLDER = "LICENSE PLACEHOLDER"
+LICENCE_TITLES = (
+    ("apache license", "Apache-2.0", "version 2.0"),
+    ("gnu affero general public license", "AGPL-3.0", "version 3"),
+    ("gnu lesser general public license", None, ""),
+    ("gnu library general public license", None, ""),
+    ("gnu general public license", "GPL-3.0", "version 3"),
+    ("mozilla public license", "MPL-2.0", "2.0"),
+)
+
+
 def licence_of(text: str) -> str | None:
     head = " ".join(text[:6000].split())
     low = head.lower()
-    if "apache license" in low and "version 2.0" in low:
-        return "Apache-2.0"
-    if "gnu affero general public license" in low and "version 3" in low:
-        return "AGPL-3.0"
-    if "gnu lesser general public license" in low:
-        return None
-    if "gnu general public license" in low and "version 3" in low:
-        return "GPL-3.0"
-    if "mozilla public license" in low and "2.0" in low:
-        return "MPL-2.0"
+    titled = sorted((low.find(title), name, needs) for title, name, needs in LICENCE_TITLES if title in low)
+    if titled:
+        _, name, needs = titled[0]
+        return name if name and needs in low else None
     if "permission is hereby granted, free of charge" in low:
         return "MIT"
     if "permission to use, copy, modify, and/or distribute" in low:
@@ -1158,6 +1169,8 @@ def check_licences(app: App, r: Report) -> None:
     detected = licence_of(text) if text is not None else None
     if text is not None and not text.strip():
         r.fail("8.1", "LICENSE is empty", "LICENSE", 1)
+    elif text is not None and text.lstrip().startswith(LICENCE_PLACEHOLDER):
+        r.fail("8.1", "LICENSE is still the kit's placeholder for an unlisted licence: replace the whole file with the full text of the app's licence", "LICENSE", 1)
     elif text is not None and detected is None:
         r.mark("8.1", f"LICENSE is not a text the checker recognises ({', '.join(RECOGNISED)}); it is not refused, and the owners decide on it at review", "LICENSE", 1)
     names: list[tuple[str, object, int | None]] = []
@@ -1176,11 +1189,34 @@ def check_licences(app: App, r: Report) -> None:
     if isinstance(row, dict):
         names.append(("apps/products-row.json", row.get("licence"), json_line(app.text("apps/products-row.json"), "licence")))
     first_rel, first = next(((rel, n) for rel, n, _ in names if isinstance(n, str) and n), (None, None))
+    declared = []
     for rel, named, line in names:
+        agrees = True
         if detected and not same_licence(detected, named):
+            agrees = False
             r.fail("8.2", f"names the licence {named!r} but LICENSE is {detected}", rel, line)
         elif not detected and named != first:
+            agrees = False
             r.fail("8.2", f"names the licence {named!r} but {first_rel} names {first!r}", rel, line)
+        declared.append({"file": rel, "line": line, "licence": named if isinstance(named, str) else None, "agrees": agrees})
+    r.check("8.8")
+    cargo = app.text("src-tauri/Cargo.toml")
+    pkg_block = re.search(r"^\[package\]\s*$(.*?)(?=^\[|\Z)", cargo or "", re.MULTILINE | re.DOTALL)
+    crate_lic = re.search(r'^license\s*=\s*"([^"]*)"', pkg_block.group(1), re.MULTILINE) if pkg_block else None
+    if crate_lic:
+        named = crate_lic.group(1)
+        cargo_line = line_of(cargo, r'^license\s*=')
+        if detected and not same_licence(detected, named):
+            r.fail("8.8", f"names the licence {named!r} but LICENSE is {detected}", "src-tauri/Cargo.toml", cargo_line)
+        elif not detected and first is not None and named != first:
+            r.fail("8.8", f"names the licence {named!r} but {first_rel} names {first!r}", "src-tauri/Cargo.toml", cargo_line)
+    r.check("8.9")
+    if text is not None and detected != "Apache-2.0" and app.is_file("frontend/src/dock/MANIFEST.json"):
+        kept = [rel for rel in app.files() if rel != "LICENSE" and (rel.startswith("LICENSES/") or "/LICENSES/" in rel or re.match(r"^(?:LICEN[CS]E|COPYING)", rel.rsplit("/", 1)[-1], re.IGNORECASE))]
+        if not any(licence_of(app.text(rel) or "") == "Apache-2.0" for rel in kept):
+            r.fail("8.9", "LICENSE is not the Apache License 2.0, and no other licence file holds its text, which the family's dock module in frontend/src/dock/ (and any file taken from the template) is under: add it as LICENSES/Apache-2.0.txt", "LICENSE", 1)
+    placeholder = text is not None and text.lstrip().startswith(LICENCE_PLACEHOLDER)
+    r.licence = {"file": detected, "present": text is not None, "placeholder": placeholder, "declared": declared}
     marked = set()
     for rel, named, line in names:
         if isinstance(named, str) and named and named not in LISTED and named not in marked:
@@ -1492,6 +1528,18 @@ def print_report(data: dict) -> None:
     print("\nleft to review by an owner")
     for item in data["review"]:
         print(f"  {item['clause']:<5} {item['rule']}")
+    lic = data.get("licence")
+    if lic:
+        if not lic["present"]:
+            reads = "there is no LICENSE"
+        elif lic["placeholder"]:
+            reads = "LICENSE is still the kit's placeholder"
+        elif lic["file"]:
+            reads = f"LICENSE reads {lic['file']}" + (" (the same text for -only and -or-later)" if lic["file"] in ("GPL-3.0", "AGPL-3.0") else "")
+        else:
+            reads = "LICENSE is a text the checker does not recognise"
+        named = "; ".join(f"{d['licence'] or '(none)'} in {d['file']}" + ("" if d["agrees"] else ", which differs") for d in lic["declared"]) or "named nowhere the checker reads"
+        print(f"\nlicence: {reads}; declared {named}")
     c = data["counts"]
     verdict = "passes every MUST clause the tool checks" if data["ok"] else "fails"
     print(f"\n{verdict}: {c['must_failed']} MUST failed, {c['should_failed']} SHOULD not held, {c['checked']} clauses checked, {c['review']} left to review")
@@ -1669,7 +1717,119 @@ NEW_ID_RE = re.compile(r"^[a-z][a-z0-9]{1,31}\Z")
 DISPLAY_NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9]{1,39}\Z")
 KIND_RE = re.compile(r"^[a-z][a-z-]{1,23}\Z")
 SUMMARY_BANNED = set('"\\<>&`$') | {EM_DASH, EN_DASH}
-NEW_LICENCES = ["Apache-2.0"]
+LICENCES_DIR = Path(__file__).resolve().parent.parent / "licences"
+LICENCES_INDEX = "LICENCES.json"
+SPDX_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.+-]{1,40}\Z")
+COPYLEFT_FAMILIES = ("GPL-", "LGPL-", "AGPL-", "MPL-", "EPL-", "EUPL-", "CDDL-", "OSL-", "CC-BY-SA-")
+
+
+def load_licences(folder: Path) -> dict:
+    path = folder / LICENCES_INDEX
+    if path.is_symlink() or not path.is_file():
+        raise NewError(f"{path} is missing: the kit lists the licences new can write there")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise NewError(f"{path} cannot be read as JSON ({e})")
+    if not isinstance(data, dict) or data.get("format") != "form-app-licences" or data.get("format_version") != 1 or not isinstance(data.get("licences"), list):
+        raise NewError(f"{path} is not a form-app-licences file, format version 1")
+    rows = {}
+    for row in data["licences"]:
+        if not isinstance(row, dict) or not isinstance(row.get("id"), str) or not isinstance(row.get("name"), str) or not isinstance(row.get("fill", {}), dict):
+            raise NewError(f"{path}: each licence needs an id, a name and a fill object")
+        if row.get("text") is not None and not isinstance(row["text"], str):
+            raise NewError(f"{path}: the text of {row['id']} is neither a file name nor null")
+        rows[row["id"]] = row
+    unlisted = data.get("unlisted")
+    if not isinstance(unlisted, dict) or not isinstance(unlisted.get("text"), str):
+        raise NewError(f"{path}: unlisted must name the placeholder text")
+    return {"rows": rows, "unlisted": unlisted}
+
+
+def licence_text(folder: Path, name: str) -> str:
+    path = folder / name
+    if "/" in name or "\\" in name or name.startswith(".") or path.is_symlink() or not path.is_file():
+        raise NewError(f"the licence text {path} is missing")
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as e:
+        raise NewError(f"the licence text {path} cannot be read ({e})")
+
+
+def filled(text: str, fill: dict, values: dict[str, str]) -> str:
+    for placeholder, value in fill.items():
+        if isinstance(placeholder, str) and isinstance(value, str) and placeholder:
+            text = text.replace(placeholder, value.format(**values))
+    return text
+
+
+def is_copyleft(licence: str, row: dict | None) -> bool:
+    return bool(row["copyleft"]) if row is not None else licence.startswith(COPYLEFT_FAMILIES)
+
+
+def licence_notes(licence: str, row: dict | None) -> list[str]:
+    notes = []
+    if row is None:
+        notes.append(f"{licence} is not on the registry's list, so LICENSE is a placeholder that you must replace with the full text of {licence}, and the owners decide on the licence at review.")
+    if is_copyleft(licence, row):
+        notes.append(f"{licence} is a copyleft licence, so this app cannot share code with the family's Apache-2.0 apps, and the owners weigh the licence at review.")
+    return notes
+
+
+def badge_label(licence: str) -> str:
+    return quote(licence.replace("-", "--").replace("_", "__").replace(" ", "_"), safe="-_.")
+
+
+def licence_statements(template: Path, block: dict, words: dict[str, str]) -> dict[str, list[tuple[str, str]]]:
+    statements = block.get("statements", [])
+    if not isinstance(statements, list):
+        raise NewError(f"{TEMPLATE_MAP}: licence.statements must be a list")
+    edits: dict[str, list[tuple[str, str]]] = {}
+    for s in statements:
+        if not isinstance(s, dict) or not isinstance(s.get("files"), list) or not s["files"] or not isinstance(s.get("text"), str) or not s["text"] or not isinstance(s.get("with"), str):
+            raise NewError(f"{TEMPLATE_MAP}: each licence statement needs files, text and with")
+        new = s["with"]
+        for key, word in words.items():
+            new = new.replace("{" + key + "}", word)
+        for rel in s["files"]:
+            path = template / rel
+            if not isinstance(rel, str) or path.is_symlink() or not path.is_file():
+                raise NewError(f"{TEMPLATE_MAP}: the licence statement's file {rel} is not in the template")
+            count = path.read_text(encoding="utf-8").count(s["text"])
+            if count != 1:
+                raise NewError(f"{TEMPLATE_MAP}: {rel} holds the licence statement {s['text'][:60]!r} {count} times, not once")
+            edits.setdefault(rel, []).append((s["text"], new))
+    return edits
+
+
+def licence_plan(template: Path, data: dict, values: dict[str, str], licences: dict, folder: Path) -> dict:
+    block = data.get("licence")
+    if not isinstance(block, dict) or not isinstance(block.get("file"), str) or not isinstance(block.get("holder"), str):
+        raise NewError(f"{TEMPLATE_MAP}: licence must name the licence file and the copyright holder")
+    kept_as = block.get("kept_as")
+    if kept_as is not None and (not isinstance(kept_as, str) or not kept_as or kept_as.startswith("/") or any(p in ("", ".", "..") for p in kept_as.split("/"))):
+        raise NewError(f"{TEMPLATE_MAP}: licence.kept_as must be a relative path inside the new app")
+    licence = values["licence"]
+    row = licences["rows"].get(licence)
+    if licence == str(data["template"]["licence"]):
+        return {"overrides": {}, "added": {}, "edits": {}, "row": row}
+    source = template / block["file"]
+    if source.is_symlink() or not source.is_file():
+        raise NewError(f"the template's licence file {block['file']} is missing")
+    added = {kept_as: source.read_bytes()} if kept_as else {}
+    fill_values = {"year": str(date.today().year), "holder": block["holder"], "id": licence}
+    if row is not None and row.get("text"):
+        text = filled(licence_text(folder, row["text"]), row.get("fill", {}), fill_values)
+    elif row is not None:
+        raise NewError(f"{LICENCES_INDEX} gives {licence} no text, and the template's own licence is {data['template']['licence']}")
+    else:
+        unlisted = licences["unlisted"]
+        text = filled(licence_text(folder, unlisted["text"]), unlisted.get("fill", {}), fill_values)
+    words = {"id": licence, "name": row["name"] if row is not None else f"licence {licence}", "badge": badge_label(licence)}
+    edits = licence_statements(template, block, words)
+    if block["file"] in edits:
+        raise NewError(f"{TEMPLATE_MAP}: a licence statement names {block['file']}, which new writes whole")
+    return {"overrides": {block["file"]: text.encode("utf-8")}, "added": added, "edits": edits, "row": row}
 
 
 def port_value(label: str, value: int) -> int:
@@ -1706,8 +1866,8 @@ def new_values(args: argparse.Namespace, data: dict, taken: set[str]) -> dict[st
     if not 1 <= len(summary) <= 160 or not summary.isprintable() or SUMMARY_BANNED.intersection(summary) or PICTOGRAPH_RE.search(summary):
         raise NewError("the summary is one printable line of 1 to 160 characters, without quotes, backslashes, <, >, &, `, $, dashes U+2013 or U+2014, or pictographs")
     licence = args.licence or str(base["licence"])
-    if licence not in NEW_LICENCES:
-        raise NewError(f"the licence {licence!r} cannot be written yet: the kit carries no licence text but Apache-2.0, so new accepts only {', '.join(NEW_LICENCES)} for now")
+    if not SPDX_ID_RE.match(licence):
+        raise NewError(f"the licence {licence!r} is not an SPDX id as the registry's submission takes one: a letter or digit, then 1 to 40 letters, digits, dots, plus signs and hyphens (MIT, GPL-3.0-only, EUPL-1.2)")
     window = port_value("window", int(base["window_port"]) if args.window_port is None else args.window_port)
     preview = port_value("preview", window + 1)
     engine = port_value("engine", int(base["engine_port"]) if args.engine_port is None else args.engine_port)
@@ -1795,7 +1955,11 @@ def make_dirs(root: Path, rel_dir: str) -> None:
             raise NewError(f"{at} is not a folder")
 
 
-def write_new(template: Path, root: Path, plan: list[tuple[str, str]], renamer: Renamer) -> list[str]:
+def write_new(template: Path, root: Path, plan: list[tuple[str, str]], renamer: Renamer, chosen: dict) -> list[str]:
+    overrides, added, edits = chosen["overrides"], chosen["added"], chosen["edits"]
+    unplanned = sorted(set(edits) - {rel for rel, kind in plan if kind in ("renamed", "lock")})
+    if unplanned:
+        raise NewError(f"{TEMPLATE_MAP}: the licence statements name {', '.join(unplanned)}, which new does not copy with its names replaced")
     targets: dict[str, str] = {}
     for rel, _ in plan:
         out = renamer.rel(rel)
@@ -1805,21 +1969,29 @@ def write_new(template: Path, root: Path, plan: list[tuple[str, str]], renamer: 
         if out in targets:
             raise NewError(f"{rel} and {targets[out]} would both be written as {out}")
         targets[out] = rel
+    for out in added:
+        if out in targets:
+            raise NewError(f"{out} is written from the template's {targets[out]} and would be written again for the licence")
     nofollow = getattr(os, "O_NOFOLLOW", 0)
     written: list[str] = []
+    jobs: list[tuple[str, bytes, int]] = []
     for rel, kind in plan:
-        out = renamer.rel(rel)
         src = template / rel
-        data = src.read_bytes()
-        if kind != "verbatim" and not is_binary(data):
-            data = renamer.contents(data.decode("utf-8"), kind).encode("utf-8")
+        data = overrides[rel] if rel in overrides else src.read_bytes()
+        if rel not in overrides and kind != "verbatim" and not is_binary(data):
+            text = data.decode("utf-8")
+            for old, new in edits.get(rel, []):
+                text = text.replace(old, new, 1)
+            data = renamer.contents(text, kind).encode("utf-8")
+        jobs.append((renamer.rel(rel), data, src.lstat().st_mode & 0o777))
+    jobs.extend((out, data, 0o644) for out, data in sorted(added.items()))
+    for out, data, mode in jobs:
         target = root / out
         make_dirs(root, out.rpartition("/")[0])
         try:
             target.parent.resolve().relative_to(root)
         except ValueError:
             raise NewError(f"{out} would be written outside {root}")
-        mode = src.lstat().st_mode & 0o777
         fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | nofollow | getattr(os, "O_BINARY", 0), mode)
         with os.fdopen(fd, "wb") as f:
             f.write(data)
@@ -1834,22 +2006,31 @@ def cmd_new(args: argparse.Namespace) -> int:
         data = load_template(template)
         taken = family_ids(Path(args.family_ids)) if args.family_ids else set()
         values = new_values(args, data, taken)
+        licences = load_licences(LICENCES_DIR)
+        chosen = licence_plan(template, data, values, licences, LICENCES_DIR)
+        overrides, licence_row = chosen["overrides"], chosen["row"]
         renamer = Renamer(data["tokens"], values, data["names"])
         plan = plan_copy(template, data)
+        absent = sorted(set(overrides) - {rel for rel, _ in plan})
+        if absent:
+            raise NewError(f"{TEMPLATE_MAP} names {', '.join(absent)} as the licence file, but the template holds no such file")
         root = open_destination(Path(args.dest), template)
-        files = write_new(template, root, plan, renamer)
+        files = write_new(template, root, plan, renamer, chosen)
     except (NewError, OSError) as e:
         if args.json:
             print(json.dumps({"error": str(e)}, ensure_ascii=False))
         else:
             print(f"formapp new: {e}", file=sys.stderr)
         return 1
+    notes = licence_notes(values["licence"], licence_row)
     if args.json:
-        print(json.dumps({"path": str(root), "id": values["id"], "name": values["name"], "files": files}, indent=2, ensure_ascii=False))
+        print(json.dumps({"path": str(root), "id": values["id"], "name": values["name"], "files": files, "licence": values["licence"], "notes": notes}, indent=2, ensure_ascii=False))
         return 0
     print(f"made {root}: {values['name']} ({values['id']}) from the {data['template']['name']} template")
     print(f"  identifier {values['identifier']} · window {values['window_port']} · preview {values['preview_port']} · engine {values['engine_port']} · kind {values['kind']} · licence {values['licence']}")
     print(f"  {len(files)} files; nothing was installed, built or regenerated")
+    for note in notes:
+        print(f"note: {note}")
     print(f"next: cd {root} && ./{values['id']}_oc_install, then ./{values['id']} doctor")
     return 0
 
@@ -1872,11 +2053,11 @@ def main(argv: list[str] | None = None) -> int:
     n.add_argument("--identifier", help="the bundle identifier (default ai.nodemode.<id>)")
     n.add_argument("--kind", help="the catalogue kind (default the template's)")
     n.add_argument("--summary", help="the one-line catalogue summary (default the template's)")
-    n.add_argument("--licence", help="the SPDX id of the app's licence (only Apache-2.0 for now)")
+    n.add_argument("--licence", "--license", dest="licence", help="the SPDX id of the app's licence (default the template's, Apache-2.0); the kit writes the text of Apache-2.0, MIT, BSD-2-Clause, BSD-3-Clause, ISC, MPL-2.0, GPL-3.0-only and GPL-3.0-or-later, and for any other id a placeholder LICENSE the author replaces")
     n.add_argument("--window-port", type=int, help="the window's port; the preview takes the next one (default the template's)")
     n.add_argument("--engine-port", type=int, help="the engine's port (default the template's)")
     n.add_argument("--family-ids", help="a file of ids the family's apps already use: one per line, or JSON (a list of ids, or of objects with id or app, or an object with apps)")
-    n.add_argument("--json", action="store_true", help="print {path, id, name, files} as JSON, or {error} when nothing was made")
+    n.add_argument("--json", action="store_true", help="print {path, id, name, files, licence, notes} as JSON, or {error} when nothing was made")
     n.add_argument("--template", help=argparse.SUPPRESS)
     n.set_defaults(fn=cmd_new)
     args = ap.parse_args(argv)
