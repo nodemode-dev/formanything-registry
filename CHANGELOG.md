@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.5.0 · 2026-11-27
+
+The fork rule now says what holds for an app that already lives in nodemode-dev, a bridge the kit made useless is gone, and the kit is copied again from FormAnything's 0.5.0 kit. The repository is still private until 13 December 2026 and holds no submission yet.
+
+- An app already in nodemode-dev is not forked. When the owner of the submitted repository is nodemode-dev, the repository is its own origin and is what formcompiler builds, the author is still credited, the hand-off's pull request texts say "already in the organisation" instead of describing a fork, and the approved row records `forked: false`. `POLICY.md`, `SUBMITTING.md`, `docs/REVIEWING.md`, the README and the pull request template say so.
+- A new Shape rule closes the gap that came with it: an `origin.repository` in nodemode-dev must be the submitted repository, so a submission from another owner cannot name a nodemode-dev repository as its origin and have nothing forked.
+- The self-check compares an approved row's repository and `forked` with the submission it belongs to.
+- The clause 8.1 bridge in `tools/check.py` is removed. It moved a clause 8.1 failure into the owners' decisions, and since the 0.4.0 kit an unlisted licence no longer fails that clause. Check 3 now shows each point the kit's own report marks for the owners as a decision; the checker had not been reading that list.
+- `docs/REVIEWING.md` says `candidate` needs an environment named `candidate` with required reviewers before its first run.
+- `kit/`: 268 files and `kit.sha256` taken whole from FormAnything 0.5.0's kit; the SHA-256 of `kit/kit.sha256` begins `807bb0e94b24`. The kit's `new` takes a licence choice and carries the standard texts it writes under `kit/licences/` (`NOTICE.md` has a row saying they are data and license nothing here); clauses 8.8 and 8.9 say where a made app states its licence; clause 8.1 fails when an unlisted licence's `LICENSE` is still the kit's placeholder; clause 10.5 and `origin.fork` are worded for an app already in nodemode-dev; the template's Windows launch never hands a person's words to the command interpreter, and its desktop shell has the fixes the first Linux desktop builds turned up.
+- Run for this version: `tools/check_kit.py`, `tools/registry.py check` and `tools/check.py --all` here (all exit 0); the eight checks on a throwaway FormBlocks submission at FormBlocks' 0.5.0 release commit, read with `--source` and formcompiler, formadaptor and formportal checkouts (all eight pass, with the note that nothing is forked); the hand-off on a throwaway submission into a scratch folder, with formcompiler's own registry check accepting the written entry; hostile cases for the new rule (a submission from another owner crediting a nodemode-dev repository, a credited repository in nodemode-dev that is not the submitted one, a fork name that differs from the repository's, an empty credited login), each refused.
+- Not run for this version: the three workflows on GitHub by us (the owner reports that every run so far has passed; `candidate.yml` has not run); the account type read from GitHub's API; a fetch of FormBlocks from GitHub, which is private until 13 December, so without a local source check 2 stops at the fetch.
+
 ## v0.4.0 · 2026-11-26
 
 The owners' six answers about the gate are written into the documents and, where a machine can check them, enforced. The kit is copied again from FormAnything's 0.4.0 kit. The repository is still private until 13 December 2026 and holds no submission yet.
