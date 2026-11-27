@@ -99,6 +99,7 @@ class Context:
     entry_text: str = ""
     screenshot: str = ""
     links: dict[str, str] = field(default_factory=dict)
+    read_from: str = ""
 
     def sub_file(self, name: str) -> str:
         return f"{self.label}/{name}"
@@ -390,6 +391,44 @@ def repository_visibility(owner: str, repo: str) -> tuple[bool | None, str, str]
     return bool(data.get("private", True)), "", kind
 
 
+def local_checkout_state(src: Path, commit: str) -> tuple[str, list[str]]:
+    head = git_at(src, "rev-parse", "--verify", "--quiet", "HEAD^{commit}").stdout.decode("utf-8", "replace").strip()
+    if head != commit:
+        at = f"at {head}" if head else "at no commit"
+        return f"the checkout {src} is {at}, not at the submitted commit {commit}; check out that commit there (git -C {src} checkout {commit}) or clone the repository afresh at it, and run again", []
+    status = git_at(src, "-c", "core.untrackedCache=false", "status", "--porcelain=v1", "-z", "--untracked-files=normal", "--ignore-submodules=all")
+    if status.returncode != 0:
+        return f"git status could not be read in {src}: {status.stderr.decode('utf-8', 'replace').strip()}", []
+    items = [item for item in status.stdout.decode("utf-8", "replace").split("\0") if len(item) > 3 and item[2] == " "]
+    changed = [item[3:] for item in items if not item.startswith("??")]
+    untracked = [item[3:] for item in items if item.startswith("??")]
+    if changed:
+        shown = ", ".join(changed[:5]) + (f" and {len(changed) - 5} more" if len(changed) > 5 else "")
+        return f"the checkout {src} is at {commit} but has {len(changed)} uncommitted change{'s' if len(changed) != 1 else ''} to its files ({shown}); the checks read the commit, so a report from this checkout would not be about what is on disk: discard the changes, or commit them and submit the new commit, or use a fresh clone at the submitted commit, and run again", []
+    return "", untracked
+
+
+NO_COMMIT_SAID = ("not our ref", "unadvertised object", "couldn't find remote ref", "no such remote ref", "not a valid object")
+NO_ACCESS_SAID = ("repository not found", "not found", "could not read username", "could not read password", "authentication failed", "terminal prompts disabled", "error: 401", "error: 403", "error: 404")
+NO_NETWORK_SAID = ("could not resolve host", "failed to connect", "connection timed out", "operation timed out", "connection reset", "connection refused", "ssl", "proxy", "unable to access")
+
+
+def fetch_failure(owner: str, repo: str, commit: str, stderr: str) -> tuple[str, str, str]:
+    lines = [line.strip() for line in stderr.strip().splitlines() if line.strip()]
+    said = " | ".join(lines[-2:]) or "nothing"
+    text = stderr.lower()
+    name = f"{owner}/{repo}"
+    if any(s in text for s in NO_COMMIT_SAID):
+        return "repository.commit", f"GitHub gave this run {name}, but commit {commit} is not in it: push that commit to {name} (a commit that is only on your machine or on another fork cannot be fetched), or name a commit that is there (git said: {said})", "commit"
+    if any(s in text for s in NO_ACCESS_SAID):
+        if owner.lower() == registry.FORK_OWNER:
+            return "repository.access", f"GitHub did not let this run read {name}: it does not exist, or it is private and this run's read-only token cannot see it. A repository already in {registry.FORK_OWNER} may stay private until its release: an owner runs the checks from a local checkout instead and puts the report in the pull request (docs/REVIEWING.md, \"A private app\"), or this check is run again once {name} is public (git said: {said})", "repository"
+        return "repository.access", f"GitHub did not let this run read {name}: it does not exist, or it is private. A submission points at a public repository: make {name} public, or correct repository in submission.json (git said: {said})", "repository"
+    if any(s in text for s in NO_NETWORK_SAID):
+        return "repository.fetch", f"GitHub could not be reached to fetch {commit} from {name}, so nothing about the repository is known yet; run the check again (git said: {said})", "commit"
+    return "repository.commit", f"commit {commit} could not be fetched from {name} (git said: {said})", "commit"
+
+
 def obtain_tree(ctx: Context, out: Outcome) -> None:
     sub = ctx.submission
     owner, repo = registry.parse_repository(sub["repository"]) or ("", "")
@@ -403,10 +442,18 @@ def obtain_tree(ctx: Context, out: Outcome) -> None:
             out.error("repository.source", f"--source {src} is not a git checkout, so the commit cannot be read from it")
             return
         if git_at(src, "cat-file", "-e", f"{commit}^{{commit}}").returncode != 0:
-            out.error("repository.commit", f"commit {commit} is not in the local checkout {src}", ctx.sub_file("submission.json"), sub_line)
+            out.error("repository.commit", f"commit {commit} is not in the local checkout {src}; fetch it there, or clone the repository afresh, and run again", ctx.sub_file("submission.json"), sub_line)
+            return
+        problem, untracked = local_checkout_state(src, commit)
+        if problem:
+            out.error("repository.source", problem, ctx.sub_file("submission.json"), sub_line)
             return
         gitdir = src
-        out.notes.append(f"read from the local checkout {src}; nothing was fetched, and whether the repository is public was not asked")
+        ctx.read_from = f"a local checkout, {src}, at commit {commit}: its HEAD is the submitted commit and none of its files differs from it"
+        out.notes.append(f"read from {ctx.read_from}; the files were read from the commit in its object store, nothing was fetched, and whether the repository is public was not asked")
+        if untracked:
+            shown = ", ".join(untracked[:5]) + (f" and {len(untracked) - 5} more" if len(untracked) > 5 else "")
+            out.notes.append(f"the checkout also holds {len(untracked)} untracked file{'s' if len(untracked) != 1 else ''} that no commit has ({shown}), not read")
     else:
         gitdir = ctx.work / "git"
         git_at(ctx.work, "init", "-q", "--bare", str(gitdir))
@@ -417,9 +464,10 @@ def obtain_tree(ctx: Context, out: Outcome) -> None:
             out.error("repository.commit", f"fetching commit {commit} from {url} took more than {FETCH_SECONDS // 60} minutes", ctx.sub_file("submission.json"), sub_line)
             return
         if fetched.returncode != 0:
-            tail = " | ".join(fetched.stderr.decode("utf-8", "replace").strip().splitlines()[-3:])
-            out.error("repository.commit", f"commit {commit} could not be fetched from {url}: {tail}", ctx.sub_file("submission.json"), sub_line)
+            rule, message, key = fetch_failure(owner, repo, commit, fetched.stderr.decode("utf-8", "replace"))
+            out.error(rule, message, ctx.sub_file("submission.json"), json_line(ctx.text, key))
             return
+        ctx.read_from = f"GitHub, {owner}/{repo} at commit {commit}, fetched by this run"
         private, problem, kind = repository_visibility(owner, repo)
         if kind:
             out.notes.append(f"{owner} is {kind} on GitHub; any account may submit, and the review checks who speaks for it (docs/REVIEWING.md)")
