@@ -7,7 +7,9 @@ rule, the file and the line.
 ## 1. The checks
 
 - [ ] `verify` is green on the latest push: its first step, the kit copy's check, passed, and the report in its job
-      summary shows all eight checks PASS.
+      summary shows all eight checks PASS. For an app in nodemode-dev whose repository is still private, `verify`
+      fails check 2 with `repository.access` and cannot do more; then an owner's local report, posted in the pull
+      request, stands in for it until the repository is public ([A private app](#a-private-app)).
 - [ ] Check 3's notes are read: each SHOULD clause that does not hold is understood, and every clause listed "for
       the owners' review" is judged against `kit/CONTRACT.md` at the pinned commit. Ask for the ones that fail.
 - [ ] Every `decide` line of the report, the points marked for the owners' decision, is decided and the decision
@@ -75,3 +77,41 @@ Approve:
       formadaptor's row for `spec/ids.json`. The FormPortal row credits the author too.
 - [ ] When formcompiler's entry is merged and the fork's checks are green, start the first build, try the draft,
       and publish it.
+
+## A private app
+
+An app already in nodemode-dev may keep its repository private until its release. What the workflows can do for it:
+
+- `verify` runs with this repository's own token, read only, which GitHub limits to this repository. It cannot read
+  another private repository, and nothing is added to let it: no secret, no wider permission, no
+  `pull_request_target`. So check 2 fails with `repository.access`, whose sentence in the job summary says the
+  repository does not exist or is private to this run, and checks 3 to 6 report NOT RUN. Checks 1, 7 and 8 still
+  run, since they read only the submission folder and the family's lists.
+- `candidate` checks the app out with the same kind of token, so it cannot build a private app either.
+- `self-check` checks every merged submission on each push, so a submission merged while its repository is private
+  turns `self-check` red at check 2 until the repository is public. That is expected, not a broken registry.
+- Once the repository is public, re-running the failed `verify` job (or `self-check`) reads it with no change to any
+  file.
+
+Until then an owner runs the checks on their own machine, where their own git credentials can read the repository,
+and posts the report in the pull request as the record:
+
+```sh
+gh pr checkout <number>
+C=$(python3 -c "import json; print(json.load(open('submissions/<id>/submission.json'))['commit'])")
+git clone -q https://github.com/nodemode-dev/<repo>.git ../<repo>-check && git -C ../<repo>-check checkout -q "$C"
+python3 tools/check.py submissions/<id> --source ../<repo>-check \
+  --formcompiler ../formcompiler --formadaptor ../formadaptor --formportal ../formportal --markdown ../<id>-report.md
+gh pr comment <number> --body-file ../<id>-report.md
+```
+
+The family checkouts are fresh clones, as in the [README](../README.md#tools). `--source` reads the submitted
+commit from the checkout's object store and refuses a checkout whose `HEAD` is another commit or whose files have
+uncommitted changes, so use a fresh clone at the commit, as above. `--markdown` writes the report for the pull
+request; the tools never post anything, so the last line is yours to run or the file is yours to paste. Before
+relying on a posted report, read its first lines: "judged by the registry at ... with no local change to tools/,
+kit/, schema/ or registry/", the kit copy and the three family commits, and per submission "Read from: a local
+checkout, ..., at commit ...: its HEAD is the submitted commit and none of its files differs from it", where the
+commit must be the one in `submission.json` on the pull request's latest push. A report with local changes to the
+tools is not the registry's judgement. A new push to the pull request needs a new report. The hand-off reads the
+app the same way: `python3 tools/handoff.py <id> --source ../<repo>-check`.
