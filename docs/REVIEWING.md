@@ -41,8 +41,10 @@ rule, the file and the line.
 
 ## 4. Licence
 
-- [ ] `licence` is on `registry/licences.json` and fits the app (POLICY.md, "Licences").
-- [ ] A licence added to the list in this pull request is open source and has a reason.
+- [ ] `licence` fits the app (POLICY.md, "Licences"). One of the eight on `registry/licences.json` is accepted; any
+      other was marked for your decision, and you decide whether the app can be approved under it.
+- [ ] The pull request does not change `registry/licences.json`: the list changes only when the owners decide it,
+      in a pull request of its own.
 - [ ] Form family code in the app keeps Apache-2.0 and its attribution to NodeAgentc, Inc.
 - [ ] For a copyleft app, the approving review says in words that it cannot share code with the Apache-2.0 apps.
 
