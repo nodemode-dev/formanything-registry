@@ -50,6 +50,9 @@ file and the line.
    carry no licence, so those are for the review.
 6. **Refusals.** No secrets, found by pattern anywhere in the tree. No prebuilt executables or libraries in the
    tree. No source lines over 1000 characters and no long encoded blobs, so what is reviewed is what runs.
+   Symbolic links in the app are never followed, by the checks or the review, and a link whose target is outside
+   the app (an absolute path, or one that climbs above the repository's root) refuses the submission; commit the
+   file itself instead.
 7. **Names.** The `id`, the `name` and the `identifier` are not taken in formcompiler's registry, and none of them
    holds another vendor's product or company name. The one field that may name other products is `alt_of`, which
    says what the app is an alternative to, for FormPortal.
