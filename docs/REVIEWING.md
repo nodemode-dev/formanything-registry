@@ -54,11 +54,13 @@ Decline: close the pull request with the rule or standard it does not meet.
 
 Approve:
 
-- [ ] On the pull request's branch run `python3 tools/handoff.py <id>`. Paste its
+- [ ] Before merging, on the pull request's branch, run `python3 tools/handoff.py <id>`. Paste its
       `dist/handoff/<id>/registry/approved-row.json` into `registry/approved.json` in this pull request, with
       `approved_by` set to your login: `id`, `repository` (the fork, `nodemode-dev/<repo>`), `origin`, `commit`,
-      `version`, `approved_by` and `date`. `python3 tools/registry.py check` refuses the row until `approved_by` is
-      filled in.
+      `version`, `approved_by`, `date` and `handoff`, the hand-off's record. Commit it on the branch and run the
+      hand-off again: it confirms the row is its own. `python3 tools/registry.py check` refuses a row without
+      `approved_by` or without its record, or at another commit than the submission; the hand-off refuses a row
+      written by another run, and `verify` refuses a row whose submission is not in this pull request.
 - [ ] Approve and merge with a merge commit.
 - [ ] Fork the repository into nodemode-dev. In the fork's README and `NOTICE.md`, credit the original repository
       and its author by name and describe the fork as "the forked build included with the Form family".
