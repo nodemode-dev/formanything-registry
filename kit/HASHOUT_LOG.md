@@ -2,6 +2,10 @@
 
 Why the Form App Contract and its tools are the way they are. Newest entry first.
 
+## Clause 1.5 leaves the app that carries the template alone · 0.3.0 (CONTRACT.md, tools/formapp.py, kit.sha256)
+
+Clause 1.5 (a SHOULD) looks for the template's names in an app made from it, to catch a file copied in by hand. FormAnything carries the template in `kit/template/` and teaches it in its skill packs and their mirrors, so the clause reported 43 files there that must name FormStarter. An app whose folder holds `kit/template/TEMPLATE.json` is now exempt, as FormStarter itself already was, and the clause's text says so. Checked: `formapp.py validate` on FormAnything gives 0 MUST failed and 0 SHOULD not held; on an app made by `new` under `/tmp` the same; `kit_hashes.py --write` then `--check` (246 files match). This is the only change to `kit/` in 0.3.0.
+
 ## Batch files hash the same with either line ending · 0.2.0 (tools/kit_hashes.py)
 
 The repository's and the template's `.gitattributes` check `.bat` files out with CRLF, while `kit.sha256` was written from the LF bytes git stores, so `--check` failed on every fresh clone (21 batch files) and on the registry's vendored copy. A file whose name ends in `.bat`, `.cmd` or `.ps1` is now hashed with each CRLF read as LF, in both modes, so the list is the same whatever the working tree's line endings; every other file is hashed byte for byte. The folder walk also leaves out `template/src-tauri/permissions`, which a Tauri build writes and git ignores. In the git mode the tool asks git for the tracked files under the kit folder only (`git ls-files -- .` run in the kit, with paths outside the kit's prefix dropped), so inside a larger repository that tracks the kit as part of its own tree, such as formanything-registry, it lists exactly the kit's committed files and nothing of the host; a kit file the host has not committed yet is not listed until it is. Checked with `--check` on a fresh `git clone` of this repository, on a plain copy of the kit with no git, and on a scratch repository that tracks the kit under `vendor/kit`, each exit 0.

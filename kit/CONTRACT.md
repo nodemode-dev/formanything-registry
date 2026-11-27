@@ -19,7 +19,7 @@ A Form app is a desktop program for one kind of work, built and released by the 
 - **1.2** SHOULD, tool. A new app's registry name is lower case, matches `^[a-z][a-z0-9-]{1,31}$`, and is also its catalogue id, so one word names the app everywhere. Older apps that differ keep their names.
 - **1.3** MUST, review. The app does one kind of work well, says plainly what it sends over the network if it sends anything, keeps no tracking, and looks and behaves like a member of the family.
 - **1.4** MUST, review. The app is built from its own source by formcompiler with the `contract` build mode (clause 2.4), on macOS, Linux and Windows, from a public repository that the family forks into `nodemode-dev` on approval (section 11).
-- **1.5** SHOULD, tool. An app made from the kit's template (`template/`, the app FormStarter) answers only to its own names: no text file outside the dock module still holds the template's id or display name (`formstarter`, `FormStarter`, in any case). `tools/formapp.py new` replaces them all; one that remains is a file copied in by hand. FormStarter itself is exempt.
+- **1.5** SHOULD, tool. An app made from the kit's template (`template/`, the app FormStarter) answers only to its own names: no text file outside the dock module still holds the template's id or display name (`formstarter`, `FormStarter`, in any case). `tools/formapp.py new` replaces them all; one that remains is a file copied in by hand. FormStarter itself is exempt, and so is an app that carries the template in `kit/template/` (FormAnything), whose own documents must name it.
 
 ## 2. Launcher and scripts
 
