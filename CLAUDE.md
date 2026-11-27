@@ -41,8 +41,10 @@ builds a release, signs anything or holds a key. Python 3.12 tools and GitHub Ac
 14. FormAnything's Submit step calls this repository's tools and reads its files, so these stay as they are unless
     FormAnything changes with them: `tools/check.py` with `--json`, `--source`, `--markdown` and the three family
     options, and its JSON report's fields; `tools/handoff.py` with `--preview`, `--folder`, `--source` and
-    `--formcompiler`, and the three paths `--preview` writes; and the lines of `.github/pull_request_template.md`
-    that begin `**What it does**`, `**Repository and commit**` and `**What it sends over the network**`.
+    `--formcompiler`, and the three paths `--preview` writes; and in `.github/pull_request_template.md` the lines
+    that begin `- [ ] A new app`, `- [ ] A change to an approved app`, `**What it does**`, `**Repository and
+    commit**`, `**What it sends over the network**`, `**Licence**`, ``- [ ] `tools/check.py` ``, `- [ ] This pull
+    request changes only my app's folder`, and the heading `## For a change to the registry`, where Submit stops.
 
 ## Layout
 

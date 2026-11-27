@@ -1,3 +1,5 @@
+<!-- FormAnything's Submit step fills this template by the start of its lines: keep the headings and line beginnings as they are unless FormAnything changes with them (CLAUDE.md, rule 14). -->
+
 ## What this pull request is
 
 - [ ] A new app: adds `submissions/<id>/`

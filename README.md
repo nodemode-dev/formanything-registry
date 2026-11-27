@@ -99,6 +99,10 @@ post in a pull request. `--source <checkout>` reads the app from a local clone i
 that is still private: the clone must be at the submitted commit with no uncommitted change, and the report says
 it was read that way ([docs/REVIEWING.md](docs/REVIEWING.md#a-private-app)).
 
+FormAnything's Submit step calls `handoff.py` with `--preview`, `--folder`, `--source` and `--formcompiler`, and
+`check.py` with `--json`, `--source` and `--markdown`: these options are an interface another repository depends
+on, and change only together with FormAnything (agent rule 14 in [CLAUDE.md](CLAUDE.md)).
+
 The report names each of the eight checks, and for a failure the rule, the file and the line; it exits 0 only when
 every check passed. `check.py` fetches the repository at the pinned commit into a temporary folder and removes it
 afterwards; it runs nothing it fetched (`--source <checkout>` reads the same commit from a local clone instead).
