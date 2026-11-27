@@ -147,7 +147,7 @@ def row_in_tree(sub: dict, folder: Path, record: str) -> tuple[bool, str]:
 
 
 def credit_lines(sub: dict, who: dict) -> list[str]:
-    author = f"[{who['author']}]({who['author_url']})" if who["author_url"] else who["author"]
+    author = f"{who['author']} ([{who['login']}]({who['author_url']}))"
     if not who["forked"]:
         return [
             f"{sub['name']} was written by {author} in [{who['origin']}]({who['origin_url']}). "
@@ -157,11 +157,14 @@ def credit_lines(sub: dict, who: dict) -> list[str]:
     return [
         f"{sub['name']} was written by {author} in [{who['origin']}]({who['origin_url']}). "
         f"`{who['fork']}` is the forked build included with the Form family: formcompiler builds the fork, every later update is made on the fork by pull request, "
-        f"and {who['author']} is a maintainer of that one repository.",
+        f"and `{who['login']}` is a maintainer of that one repository.",
     ]
 
 
-def pr_texts(sub: dict, app: str, entry_rel: str, who: dict) -> dict[str, str]:
+def pr_texts(sub: dict, app: str, entry_rel: str, who: dict, row: dict) -> dict[str, str]:
+    systems = row.get("minimum_os") or {}
+    labels = {"macos": "macOS", "windows": "Windows", "linux": "Linux"}
+    oldest = " and ".join(v if v.lower().startswith(k) else f"{labels.get(k, k)} {v}" for k, v in systems.items()) or "none given"
     short = sub["commit"][:12]
     source = f"submissions/{sub['id']}/ in nodemode-dev/formanything-registry, reviewed at {sub['repository']} commit `{sub['commit']}`"
     credit_text = "\n".join(credit_lines(sub, who))
@@ -185,19 +188,20 @@ def pr_texts(sub: dict, app: str, entry_rel: str, who: dict) -> dict[str, str]:
             "",
             "## Before the first build",
             "",
-            f"- `{who['fork']}` exists in nodemode-dev" + (f", forked from `{who['origin']}`, with its README and `NOTICE.md` crediting {who['author']}." if who["forked"] else f" already, so no fork is made; its README and `NOTICE.md` credit `{who['origin']}` and {who['author']} by name."),
+            f"- `{who['fork']}` exists in nodemode-dev" + (f", forked from `{who['origin']}`, with its README and `NOTICE.md` crediting {who['author']}." if who["forked"] else f" already, so no fork is made; its README and `NOTICE.md` credit `{who['origin']}` and {who['author']} by name." if who["credited"] else f" already, so no fork is made; its README and `NOTICE.md` name {who['author']} as its author."),
             f"- formcompiler's release credential reaches `{who['fork']}`.",
         ],
         "formportal": [
             f"# feat(catalog): list {sub['name']} in products.json",
             "",
-            f"Adds {sub['name']}'s row to `catalog/products.json`, approved in {source}.",
+            f"Adds the row for {sub['name']} to `catalog/products.json`, approved in {source}.",
             "",
             credit_text,
             "",
             "## What changes",
             "",
             f"- `catalog/products.json`: one row for `{sub['id']}`, with `repository` `https://github.com/{who['fork']}`" + (" and a `note` that credits the original repository and author." if who["credited"] else ", the repository itself: it is already in the organisation, so the row carries no forked build's `note`."),
+            f"- The row's kind is `{row.get('kind')}`, its identifier `{row.get('identifier')}`, its oldest systems {oldest}, its group `{row.get('group')}` and its status `{row.get('status')}`, which the owners change at release.",
             "",
             "## Checks",
             "",
@@ -212,7 +216,11 @@ def pr_texts(sub: dict, app: str, entry_rel: str, who: dict) -> dict[str, str]:
             "",
             "## What changes",
             "",
-            f"- `spec/ids.json`: `{{\"app\": \"{app}\", \"repo\": \"{who['fork'].partition('/')[2]}\", \"catalog\": \"{sub['id']}\", \"site\": \"{sub['id']}\"}}`.",
+            f"- `spec/ids.json`: `{{\"app\": \"{app}\", \"repo\": \"{who['fork'].partition('/')[2]}\", \"catalog\": \"{sub['id']}\", \"site\": \"{sub['id']}\"}}`, in its place by `app`.",
+            "",
+            "## Checks",
+            "",
+            f"- `python3 scripts/registry.py ids --compiler <formcompiler> --check` is in step once formcompiler's `apps/{app}.json` is merged; before that it names `{app}` as in `spec/ids.json` and not in the registry, so this pull request follows formcompiler's.",
         ],
     }
     return {k: "\n".join(v) + "\n" for k, v in texts.items()}
@@ -293,7 +301,7 @@ def main() -> int:
     for rel, text in family.items():
         write(out / rel, text)
     write(out / "registry" / "approved-row.json", json.dumps(approved_row(sub, who, record), indent=2, ensure_ascii=False) + "\n")
-    for repo, text in pr_texts(sub, app, entry_rel, who).items():
+    for repo, text in pr_texts(sub, app, entry_rel, who, row).items():
         write(out / f"PR_BODY_{repo}.md", text)
 
     print(f"hand-off for {sub['id']} {sub['version']} written to {registry.display(out)}, record {record[:12]}")
