@@ -35,7 +35,9 @@ builds a release, signs anything or holds a key. Python 3.12 tools and GitHub Ac
     tools or the template is made in FormAnything's `kit/` with its `kit.sha256` in the same commit; then every file
     FormAnything's git lists under `kit/` at that commit is copied here whole with `cp`, the hash list included,
     `kit/schema/submission.schema.json` is copied to `schema/`, `python3 -I tools/check_kit.py` passes, and each
-    commit names the FormAnything commit. Nothing else changes in those commits.
+    commit names FormAnything's version. `NOTICE.md` names the version and the first twelve characters of the
+    SHA-256 of `kit/kit.sha256`. Never name a FormAnything commit hash: the owner signs commits when pushing, which
+    changes every hash. Nothing else changes in those commits.
 
 ## Layout
 
