@@ -20,7 +20,8 @@
       artwork or data was used.
 - [ ] This pull request changes only my app's folder.
 - [ ] I have read [POLICY.md](https://github.com/nodemode-dev/formanything-registry/blob/main/POLICY.md), and I understand that on approval the repository is forked into
-      nodemode-dev, the fork is what is built, and later updates are pull requests to the fork.
+      nodemode-dev, the fork is what is built, and later updates are pull requests to the fork; a repository
+      already in nodemode-dev is not forked, and is itself what is built and what later updates go to.
 
 ## For a change to the registry
 
