@@ -39,10 +39,12 @@ The commit you submit must be pushed to your public repository before you submit
      README.md          what the app does, one screenshot, what it sends over the network
      PROVENANCE.md      the clean-room statement
      CHANGELOG.md       an entry for the submitted version
-     screenshot.png     the screenshot the README shows (any name, kept in the folder)
+     screenshot.png     the one screenshot the README shows: PNG, JPEG or WebP, at most 5 MiB
    ```
 
-   Nothing else: no app source, no build output, no binaries.
+   Nothing else: no second image, no folder, no link, no app source, no build output, no binaries. Check 1 refuses
+   anything else by name. The screenshot may have any name, but its type is read from its first bytes and its name
+   must end in that type's extension (`.png`, `.jpg` or `.jpeg`, `.webp`).
 4. Run the checks:
 
    ```sh
