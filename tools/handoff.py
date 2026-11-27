@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import hashlib
 import json
 import shutil
 import subprocess
@@ -96,7 +97,16 @@ def ids_row(sub: dict, app: str, who: dict) -> dict:
     return {"app": app, "repo": who["fork"].partition("/")[2], "catalog": sub["id"], "site": sub["id"]}
 
 
-def approved_row(sub: dict, who: dict) -> dict:
+def handoff_record(sub: dict, files: dict[str, str]) -> str:
+    digest = hashlib.sha256(f"{sub['id']}\n{sub['commit']}\n{sub['version']}\n".encode())
+    for rel in sorted(files):
+        data = files[rel].encode("utf-8")
+        digest.update(f"{rel}\n{len(data)}\n".encode())
+        digest.update(data)
+    return digest.hexdigest()
+
+
+def approved_row(sub: dict, who: dict, record: str) -> dict:
     origin = {"repository": who["origin_url"], "author": who["author"], "login": who["login"]}
     return {
         "id": sub["id"],
@@ -106,7 +116,24 @@ def approved_row(sub: dict, who: dict) -> dict:
         "version": sub["version"],
         "approved_by": "",
         "date": datetime.date.today().isoformat(),
+        "handoff": record,
     }
+
+
+def row_in_tree(sub: dict, folder: Path, record: str) -> tuple[bool, str]:
+    rows, errs = registry.load_approved()
+    row = registry.approved_row(rows, sub["id"])
+    here = folder.resolve() == (registry.SUBMISSIONS / sub["id"]).resolve()
+    paste = f"paste dist/handoff/{sub['id']}/registry/approved-row.json into registry/approved.json, with approved_by set to your login, in the same pull request as submissions/{sub['id']}/, before it is merged"
+    if not here:
+        return True, f"the submission folder is not this registry's submissions/{sub['id']}/; its approved row goes into the pull request that adds that folder"
+    if row is None:
+        return True, f"next: {paste}"
+    if (row.get("commit"), row.get("version")) != (sub["commit"], sub["version"]):
+        return False, f"registry/approved.json approves {sub['id']} {row.get('version')} at {str(row.get('commit'))[:12]}, but submissions/{sub['id']}/submission.json is {sub['version']} at {sub['commit'][:12]}; the row and the submission change together, so {paste}, replacing the old row"
+    if row.get("handoff") != record:
+        return False, f"registry/approved.json's row for {sub['id']} carries the hand-off record {str(row.get('handoff') or 'none')[:12]}, not this run's {record[:12]}: the row was written by another run of the hand-off, so {paste}, replacing the old row"
+    return True, f"registry/approved.json already holds this hand-off's row for {sub['id']}" + (f"; the file has problems: {'; '.join(errs)}" if errs else "")
 
 
 def credit_lines(sub: dict, who: dict) -> list[str]:
@@ -222,25 +249,33 @@ def main() -> int:
     proposed["repository"] = who["fork"]
     proposed["release"] = "draft"
 
+    family = {
+        f"formcompiler/apps/{app}.json": json.dumps(proposed, indent=2, ensure_ascii=False) + "\n",
+        "formportal/catalog/products-row.json": json.dumps(row, indent=2, ensure_ascii=False) + "\n",
+        "formadaptor/spec/ids-row.json": json.dumps(ids_row(sub, app, who), ensure_ascii=False) + "\n",
+    }
+    record = handoff_record(sub, family)
     out = args.out.resolve() / sub["id"]
     if out.exists():
         shutil.rmtree(out)
-    write(out / "formcompiler" / "apps" / f"{app}.json", json.dumps(proposed, indent=2, ensure_ascii=False) + "\n")
-    write(out / "formportal" / "catalog" / "products-row.json", json.dumps(row, indent=2, ensure_ascii=False) + "\n")
-    write(out / "formadaptor" / "spec" / "ids-row.json", json.dumps(ids_row(sub, app, who), ensure_ascii=False) + "\n")
-    write(out / "registry" / "approved-row.json", json.dumps(approved_row(sub, who), indent=2, ensure_ascii=False) + "\n")
+    for rel, text in family.items():
+        write(out / rel, text)
+    write(out / "registry" / "approved-row.json", json.dumps(approved_row(sub, who, record), indent=2, ensure_ascii=False) + "\n")
     for repo, text in pr_texts(sub, app, entry_rel, who).items():
         write(out / f"PR_BODY_{repo}.md", text)
 
-    print(f"hand-off for {sub['id']} {sub['version']} written to {registry.display(out)}")
+    print(f"hand-off for {sub['id']} {sub['version']} written to {registry.display(out)}, record {record[:12]}")
     for p in sorted(out.rglob("*")):
         if p.is_file():
             print(f"  {p.relative_to(out).as_posix()}")
+    in_order, said = row_in_tree(sub, folder, record)
+    print(said if in_order else f"refused: {said}")
+    status = 0 if in_order else 1
     if args.formcompiler:
         ok, said = formcompiler_accepts(args.formcompiler.resolve(), app, proposed)
         print(f"formcompiler's scripts/registry.py check: {'accepts' if ok else 'refuses'} apps/{app}.json ({said})")
-        return 0 if ok else 1
-    return 0
+        status = status or (0 if ok else 1)
+    return status
 
 
 if __name__ == "__main__":

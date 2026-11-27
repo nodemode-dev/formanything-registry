@@ -45,6 +45,21 @@
         }
       }
     },
+    "marked": {
+      "type": "array",
+      "description": "What is not refused but marked for the owners' decision at review, such as a licence outside the registry's list (clause 8.1). A report without it marks nothing.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["clause", "message", "file", "line"],
+        "properties": {
+          "clause": {"$ref": "#/$defs/clause"},
+          "message": {"type": "string", "description": "What is marked and why, in one sentence."},
+          "file": {"type": ["string", "null"], "description": "The file, relative to the folder, with forward slashes, or null."},
+          "line": {"type": ["integer", "null"], "minimum": 1, "description": "The line in that file, counted from 1, where there is one."}
+        }
+      }
+    },
     "review": {
       "type": "array",
       "description": "The clauses only an owner can check, in clause order.",

@@ -1,8 +1,10 @@
 import { onShellMounted } from './app';
-import type { DockAdapter, DockAgentStatus, DockChannel, DockChatEvent, DockErrorKind, DockTerminal } from './dock/adapter';
+import type { DockAdapter, DockAgentStatus, DockChannel, DockChatEvent, DockErrorKind, DockKind, DockTerminal } from './dock/adapter';
 import { Dock } from './dock/dock';
+import { openOutsideAgents } from './dock-outside';
 import { ApiError, keyHeaders } from './io/api';
 import { chatApi, chatSocket } from './io/chat-api';
+import { live } from './io/live';
 import { outsideAgents } from './io/outside-agents';
 import { terminalApi, termSocket } from './io/terminal-api';
 import { commands } from './ui/commands';
@@ -16,15 +18,39 @@ const WORDS = { app: 'FormStarter', noun: 'notes', start: './formstarter' } as c
 const LEAD = "Ask Claude Code about your notes. It works through FormStarter's commands, and every change shows in the window.";
 
 const CODES: Record<string, DockErrorKind> = { refused: 'refused', unreachable: 'unreachable', not_installed: 'notInstalled', old_engine: 'oldEngine', busy: 'busy' };
+const ALL: Array<DockKind | Extra> = ['chat', 'shell', 'claude', 'codex', 'cursor', 'antigravity'];
+const AGENT_KINDS_FROM = [2, 2];
+let offered: Array<DockKind | Extra> = [...ALL];
+
+const atLeast = (version: string, want: number[]): boolean => {
+  const have = version.split('.').map((n) => Number.parseInt(n, 10) || 0);
+  for (let i = 0; i < want.length; i += 1) if ((have[i] ?? 0) !== want[i]) return (have[i] ?? 0) > (want[i] ?? 0);
+  return true;
+};
+
+async function engineOffers(): Promise<Array<DockKind | Extra>> {
+  try {
+    const c = await terminalApi.contract();
+    if (!c.available) return ['chat'];
+    return atLeast(c.contract, AGENT_KINDS_FROM) ? [...ALL] : ALL.filter((k) => k !== 'antigravity');
+  } catch (err) {
+    return errorKind(err) === 'oldEngine' ? ['chat', 'shell', 'claude'] : [...ALL];
+  }
+}
 
 function socketChannel(socket: WebSocket): DockChannel {
   let data = (_chunk: string | Uint8Array): void => undefined;
   let exit = (): void => undefined;
   let closed = (): void => undefined;
+  let status = (_text: string): void => undefined;
   socket.binaryType = 'arraybuffer';
   socket.addEventListener('message', (msg) => {
     if (typeof msg.data === 'string') { data(msg.data); return; }
-    try { if ((JSON.parse(new TextDecoder().decode(msg.data as ArrayBuffer)) as { type?: string }).type === 'exit') exit(); } catch { return; }
+    try {
+      const frame = JSON.parse(new TextDecoder().decode(msg.data as ArrayBuffer)) as { type?: string; text?: unknown };
+      if (frame.type === 'exit') exit();
+      else if (frame.type === 'status') status(typeof frame.text === 'string' ? frame.text : '');
+    } catch { return; }
   });
   socket.addEventListener('close', () => closed());
   const send = (text: string): void => {
@@ -37,6 +63,7 @@ function socketChannel(socket: WebSocket): DockChannel {
     onData: (handler) => { data = handler; },
     onExit: (handler) => { exit = handler; },
     onClose: (handler) => { closed = handler; },
+    onStatus: (handler) => { status = handler; },
     close: () => socket.close(),
   };
 }
@@ -62,7 +89,7 @@ export function formstarterDock(): DockAdapter<Extra> {
       sizes: { minHeight: 120, maxHeightShare: 0.7, defaultHeight: 280, minWidth: 320, maxWidthShare: 0.6, defaultWidth: 440 },
     },
     chordLabel: () => `${isMac ? 'Cmd' : 'Ctrl'}+J`,
-    tabs: () => ({ builtin: ['chat', 'shell', 'claude', 'codex', 'cursor', 'antigravity'] }),
+    tabs: () => ({ builtin: offered }),
     classes: { iconButton: 'ui-icon-btn', button: 'ui-btn', primaryButton: 'ui-btn ui-btn-primary', input: 'ui-input', select: 'ui-input', note: 'ui-note' },
     t: (_key, english) => english.replace(/\{(app|noun|start)\}/g, (_m, name: string) => WORDS[name as keyof typeof WORDS] ?? ''),
     onTheme: (handler) => { onTheme(() => handler()); },
@@ -106,6 +133,7 @@ export function formstarterDock(): DockAdapter<Extra> {
     },
     consent: { subscribe: (add, withdraw) => outsideAgents.subscribe(add, withdraw), answer: (id, choice) => outsideAgents.answer(id, choice) },
     storedChoice: { get: () => outsideAgents.get(), set: (value) => outsideAgents.set(value) },
+    openSettings: () => openOutsideAgents(),
   };
 }
 
@@ -117,6 +145,13 @@ onShellMounted(({ hosts }) => {
   const dock = new Dock(formstarterDock());
   agentDock = dock;
   dock.mount(hosts.root, hosts.status);
+  void engineOffers().then((kinds) => {
+    if (kinds.join() === offered.join()) return;
+    offered = kinds;
+    dock.refresh();
+  });
+  live.on('terminals', () => { void dock.sync(); });
+  live.onState((s) => { if (s === 'open') void dock.sync(); });
   commands.add(
     {
       id: 'dock.toggle',

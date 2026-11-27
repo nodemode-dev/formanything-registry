@@ -5,7 +5,11 @@ not hold the app: it points at a public GitHub repository and one commit of it, 
 behaviour came from and what changed. There are two ways to open one. Read [POLICY.md](POLICY.md) first: it says
 what an app must be to be approved.
 
-Anyone with a GitHub account may submit. One app per pull request, and only that app's folder in it.
+Any GitHub account may submit, a person's or an organisation's. The account that opens the pull request, the
+account that owns the repository and the `origin.login` to be credited may all differ, for example a member
+submitting an organisation's app; the owners then check that whoever submits may speak for the repository's owner,
+and that `origin.login` names a person who will maintain the fork, since an organisation cannot be made a
+maintainer of a repository. One app per pull request, and only that app's folder in it.
 
 ## With FormAnything
 
@@ -35,10 +39,12 @@ The commit you submit must be pushed to your public repository before you submit
      README.md          what the app does, one screenshot, what it sends over the network
      PROVENANCE.md      the clean-room statement
      CHANGELOG.md       an entry for the submitted version
-     screenshot.png     the screenshot the README shows (any name, kept in the folder)
+     screenshot.png     the one screenshot the README shows: PNG, JPEG or WebP, at most 5 MiB
    ```
 
-   Nothing else: no app source, no build output, no binaries.
+   Nothing else: no second image, no folder, no link, no app source, no build output, no binaries. Check 1 refuses
+   anything else by name. The screenshot may have any name, but its type is read from its first bytes and its name
+   must end in that type's extension (`.png`, `.jpg` or `.jpeg`, `.webp`).
 4. Run the checks:
 
    ```sh
@@ -96,7 +102,7 @@ the schema does not list is refused.
 | `name` | The display name, up to 40 characters. No other vendor's product or company name. |
 | `kind` | The catalogue kind FormPortal groups apps by, for example `cad` or `bricks`: lower-case letters and hyphens, 2 to 24 characters. |
 | `summary` | One sentence saying what the app does, up to 160 characters. FormPortal shows it. |
-| `licence` | The SPDX id of the app's licence, for example `Apache-2.0`. It must be on [`registry/licences.json`](registry/licences.json) and match the `LICENSE` at the repository's root (check 2). |
+| `licence` | The SPDX id of the app's licence, for example `Apache-2.0`, matching the `LICENSE` at the repository's root (check 2). The accepted licences are the eight in [`registry/licences.json`](registry/licences.json); another is not refused but marked for the owners' decision, and it may affect whether the app is approved ([POLICY.md](POLICY.md), "Licences"). |
 | `repository` | The public GitHub repository the commit is in, as `https://github.com/<owner>/<repo>`. |
 | `commit` | The full 40-character commit the submission is reviewed at. The checks, the review and the first build all use this commit and no other. |
 | `version` | The app's version at that commit, by the family rule x.yy.z (x 0 to 9, yy 0 to 99, z 0 to 9, no zero padding). It equals the version in `src-tauri/tauri.conf.json`. The kit's schema allows a `-beta.N` or `-rc.N` suffix, but the registry takes released versions only (check 1). |
@@ -107,7 +113,7 @@ the schema does not list is refused.
 | `minimum_os` | The oldest system the app runs on, with all three of `macos`, `windows` and `linux`, for example `{"macos": "macOS 13", "windows": "", "linux": ""}`. Leave a value empty when there is nothing to say. |
 | `author` | The person or organisation who made the app, as they want to be credited, up to 100 characters. |
 | `contact` | An email address or a URL where the owners reach you during the review, 3 to 200 characters. |
-| `origin` | The original repository and its author, who are credited by name when the app is forked into nodemode-dev: `repository` (as above), `author`, `login` (the author's GitHub login, added as a maintainer of the fork) and `fork` (`nodemode-dev/<repo>`, with the submitted repository's name). Usually `repository` is the same as above; it differs when the submitted repository is itself a fork of someone else's work. |
+| `origin` | The original repository and its author, who are credited by name when the app is forked into nodemode-dev: `repository` (as above), `author`, `login` (the GitHub login of the person added as a maintainer of the fork; for an organisation's app, a person who speaks for it, since an organisation cannot be a maintainer) and `fork` (`nodemode-dev/<repo>`, with the submitted repository's name). Usually `repository` is the same as above; it differs when the submitted repository is itself a fork of someone else's work. |
 
 The fields are the ones FormPortal's catalogue row and formcompiler's entry need, so `tools/handoff.py` can write
 both from this file and the app's own `apps/<id>.json` after approval.
@@ -154,8 +160,9 @@ changed since the last one. Later versions add an entry above it.
   It builds the pinned commit unsigned with your app's own launcher on macOS, Windows and Linux, with no secrets
   and a read-only token, and keeps the installers for seven days. The owners install and use them; you may be
   asked to fix what they find.
-- The owner approves and merges, adding your app's line to `registry/approved.json` in the same pull request. Or
-  the owner declines and closes the pull request, saying which rule or standard it does not meet. A declined app is
+- The owner approves: before merging, the owner runs `tools/handoff.py <id>` on your pull request's branch, which
+  writes the files the family needs and your app's approved row, adds that row to `registry/approved.json` in the
+  same pull request, and merges. Or the owner declines and closes the pull request, saying which rule or standard it does not meet. A declined app is
   not resubmitted under another id; a new pull request for the same id, once the reason is fixed, is welcome.
 
 ## What happens after approval
@@ -167,8 +174,8 @@ changed since the last one. Later versions add an entry above it.
    row in FormPortal. The fork is described as "the forked build included with the Form family".
 3. **You become a maintainer of the fork.** Of that one repository only, so you keep developing your app where the
    family builds it.
-4. **Three pull requests list the app.** `tools/handoff.py <id>` writes the files and their pull request texts into
-   `dist/handoff/<id>/`, and an owner opens them: the app's entry in formcompiler's `apps/<id>.json`, with
+4. **Three pull requests list the app.** The hand-off that ran before the merge wrote the files and their pull
+   request texts into `dist/handoff/<id>/`, and an owner opens them: the app's entry in formcompiler's `apps/<id>.json`, with
    `repository` set to the fork; its row in FormPortal's `catalog/products.json`; and its row in formadaptor's
    `spec/ids.json`.
 5. **formcompiler builds the fork.** Once the entry is merged and the fork's own checks pass on `main`, an owner

@@ -14,7 +14,7 @@ rarely and carefully.
 | Fix or improve someone else's app | An issue or pull request on that app's fork in nodemode-dev. A pull request here that changes another author's `submissions/<id>/` is accepted only with that author's approval on it, or from a maintainer. |
 | Report a harmful app, or a way past the checks | Privately, as [SECURITY.md](SECURITY.md) says. Not a public issue. |
 | Withdraw your app | Close your pull request, or after approval open an issue here that says why. |
-| Propose a licence for the list | Add it to `registry/licences.json` in the pull request of the app that needs it, with a reason ([POLICY.md](POLICY.md), "Licences"). |
+| Submit an app under a licence not on the list | Submit it as it is: the checks mark the licence for the owners' decision rather than refuse it, and it may affect approval. Do not change `registry/licences.json` in the app's pull request; the owners change the list in a pull request of its own ([POLICY.md](POLICY.md), "Licences"). |
 | Improve the registry itself: the checks, the hand-off, the schema, the workflows, the documents | A pull request as described under [Changing the registry itself](#changing-the-registry-itself). |
 | Change the Form App Contract: the launcher, the files an app must have, the submission format | **Not here.** The contract is FormAnything's `kit/`, and this repository keeps an unchanged copy of it in `kit/` with its `kit.sha256`. Open an issue or pull request on FormAnything; once the kit changes there, a maintainer copies every file of the kit at that commit here again, hash list included, and names the FormAnything commit in the pull request. A pull request that edits `kit/` here is refused by `tools/check_kit.py`. |
 
@@ -104,7 +104,8 @@ contribution to them is licensed under the same terms.
 
 A submission's folder is part of this repository and is under the same licence. The app it points at keeps its own
 licence in its own repository. Submitting does not change that licence, but approval means the family forks the
-repository and builds, signs and redistributes the app under it, so choose one on `registry/licences.json`.
+repository and builds, signs and redistributes the app under it, so choose one of the eight on
+`registry/licences.json` if you can; another is for the owners to decide.
 
 ## Conduct
 

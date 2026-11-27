@@ -2,7 +2,8 @@
 
 The public gate for whole apps in the Form family. A submission is a folder, `submissions/<id>/`, that points at one
 commit of a public repository; `tools/check.py` runs the eight checks of `POLICY.md` on it, the owners review it,
-and on approval `tools/handoff.py` writes the files formcompiler, FormPortal and formadaptor need. Nothing here
+and the approving owner runs `tools/handoff.py` before the merge, with the approved row in the same pull request:
+it writes the files formcompiler, FormPortal and formadaptor need. Nothing here
 builds a release, signs anything or holds a key. Python 3.12 tools and GitHub Actions, no interface. Apache-2.0.
 
 ## Laws for every change
@@ -34,13 +35,16 @@ builds a release, signs anything or holds a key. Python 3.12 tools and GitHub Ac
     tools or the template is made in FormAnything's `kit/` with its `kit.sha256` in the same commit; then every file
     FormAnything's git lists under `kit/` at that commit is copied here whole with `cp`, the hash list included,
     `kit/schema/submission.schema.json` is copied to `schema/`, `python3 -I tools/check_kit.py` passes, and each
-    commit names the FormAnything commit. Nothing else changes in those commits.
+    commit names FormAnything's version. `NOTICE.md` names the version and the first twelve characters of the
+    SHA-256 of `kit/kit.sha256`. Never name a FormAnything commit hash: the owner signs commits when pushing, which
+    changes every hash. Nothing else changes in those commits.
 
 ## Layout
 
 - `submissions/<id>/`: one proposed app: `submission.json` (schema `schema/submission.schema.json`), `README.md`,
   `PROVENANCE.md`, `CHANGELOG.md` and a screenshot. Never the app's source.
-- `registry/approved.json`: one row per approved app, written by the approving owner in the merging pull request.
+- `registry/approved.json`: one row per approved app, written by the approving owner in the submission's own pull
+  request, before the hand-off runs and before the merge.
   `registry/licences.json`: the licences a submission may declare. `registry/blocklist.json`: refused ids and
   versions.
 - `tools/check.py` (the eight checks), `tools/registry.py` (shared helpers and `check`, the self-check),

@@ -61,10 +61,12 @@
     ],
     "tabs": [
       "terminal",
+      "chat",
       "claude-code",
       "codex",
       "cursor",
-      "antigravity"
+      "antigravity",
+      "outside-agents"
     ]
   },
   "extensions": null

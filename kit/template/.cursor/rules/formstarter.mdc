@@ -1,0 +1,12 @@
+---
+description: FormStarter's rules for any agent working in this repository or driving the running app
+alwaysApply: true
+---
+
+# FormStarter
+
+Read `AGENTS.md` and `CLAUDE.md` at the root before the first change; their laws hold for every agent, whichever program it runs in.
+
+- Changing the code: the `formstarter-harness` skill in `.agents/skills/formstarter-harness/SKILL.md` says how the repository is built, booted and checked.
+- Using the running app: the `formstarter` MCP server in `.cursor/mcp.json` starts `./formstarter mcp`, which reaches the open window. The `formstarter-driving` skill in `.agents/skills/formstarter-driving/SKILL.md` says how to use its tools. The person answers in the window before any change is made.
+- `./formstarter agents check` must pass after any change to the skills, the MCP configuration files or the command catalogue.

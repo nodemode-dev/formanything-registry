@@ -10,7 +10,9 @@ rule, the file and the line.
       summary shows all eight checks PASS.
 - [ ] Check 3's notes are read: each SHOULD clause that does not hold is understood, and every clause listed "for
       the owners' review" is judged against `kit/CONTRACT.md` at the pinned commit. Ask for the ones that fail.
-- [ ] Anything check 5 reported for the owners (a dependency licence) is understood and acceptable.
+- [ ] Every `decide` line of the report, the points marked for the owners' decision, is decided and the decision
+      said in the pull request: a licence off the list (checks 2 and 3), a shipped package under a licence the
+      family limits (check 5).
 - [ ] The pull request changes only this one folder, and `commit` is the commit the author wants built. A pull
       request that also changes `kit/` is refused: the kit is changed in FormAnything and copied here whole.
 
@@ -21,6 +23,10 @@ rule, the file and the line.
       names, strings or formats that only make sense copied from another product.
 - [ ] Other products are named only in `alt_of`, in `PROVENANCE.md` or as a file format.
 - [ ] `origin` credits the right repository and author, especially when the submitted repository is a fork.
+- [ ] Any account may submit, organisations included. When the pull request's author, the repository's owner and
+      `origin.login` are not the same account (check 2 notes it, and whether the owner is an organisation), the
+      author shows they may speak for the owner (a member of the organisation, or a word from the owner in the
+      pull request or the repository), and `origin.login` is a person who will maintain the fork.
 
 ## 3. What it does
 
@@ -35,8 +41,10 @@ rule, the file and the line.
 
 ## 4. Licence
 
-- [ ] `licence` is on `registry/licences.json` and fits the app (POLICY.md, "Licences").
-- [ ] A licence added to the list in this pull request is open source and has a reason.
+- [ ] `licence` fits the app (POLICY.md, "Licences"). One of the eight on `registry/licences.json` is accepted; any
+      other was marked for your decision, and you decide whether the app can be approved under it.
+- [ ] The pull request does not change `registry/licences.json`: the list changes only when the owners decide it,
+      in a pull request of its own.
 - [ ] Form family code in the app keeps Apache-2.0 and its attribution to NodeAgentc, Inc.
 - [ ] For a copyleft app, the approving review says in words that it cannot share code with the Apache-2.0 apps.
 
@@ -46,11 +54,13 @@ Decline: close the pull request with the rule or standard it does not meet.
 
 Approve:
 
-- [ ] On the pull request's branch run `python3 tools/handoff.py <id>`. Paste its
+- [ ] Before merging, on the pull request's branch, run `python3 tools/handoff.py <id>`. Paste its
       `dist/handoff/<id>/registry/approved-row.json` into `registry/approved.json` in this pull request, with
       `approved_by` set to your login: `id`, `repository` (the fork, `nodemode-dev/<repo>`), `origin`, `commit`,
-      `version`, `approved_by` and `date`. `python3 tools/registry.py check` refuses the row until `approved_by` is
-      filled in.
+      `version`, `approved_by`, `date` and `handoff`, the hand-off's record. Commit it on the branch and run the
+      hand-off again: it confirms the row is its own. `python3 tools/registry.py check` refuses a row without
+      `approved_by` or without its record, or at another commit than the submission; the hand-off refuses a row
+      written by another run, and `verify` refuses a row whose submission is not in this pull request.
 - [ ] Approve and merge with a merge commit.
 - [ ] Fork the repository into nodemode-dev. In the fork's README and `NOTICE.md`, credit the original repository
       and its author by name and describe the fork as "the forked build included with the Form family".

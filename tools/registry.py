@@ -19,12 +19,27 @@ SCHEMA_MIRROR = ROOT / "schema" / "submission.schema.json"
 REPO = "nodemode-dev/formanything-registry"
 FORK_OWNER = "nodemode-dev"
 SUBMISSION_FILES = ("submission.json", "README.md", "PROVENANCE.md", "CHANGELOG.md")
+SCREENSHOT_TYPES = {"PNG": (".png",), "JPEG": (".jpg", ".jpeg"), "WebP": (".webp",)}
+SCREENSHOT_EXT = {ext for exts in SCREENSHOT_TYPES.values() for ext in exts}
+SCREENSHOT_MAX = 5 << 20
+FOLDER_RULE = f"a submission folder holds only {', '.join(SUBMISSION_FILES)} and one screenshot (PNG, JPEG or WebP, at most {SCREENSHOT_MAX >> 20} MiB)"
+
+
+def image_type(head: bytes) -> str | None:
+    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "PNG"
+    if head.startswith(b"\xff\xd8\xff"):
+        return "JPEG"
+    if len(head) >= 12 and head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return "WebP"
+    return None
 
 ID_RE = re.compile(r"^[a-z][a-z0-9-]{1,31}$")
 VERSION_RE = re.compile(r"^[0-9]\.(?:0|[1-9][0-9]?)\.[0-9]$")
 LOOSE_VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
 REPOSITORY_RE = re.compile(r"^https://github\.com/([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))/([A-Za-z0-9._-]{1,100})$")
 COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
+HANDOFF_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
 def version_ok(version: str) -> bool:
@@ -151,6 +166,8 @@ def load_approved(path: Path = APPROVED) -> tuple[list[dict], list[str]]:
         for key in ("id", "repository", "origin", "commit", "version", "approved_by", "date"):
             if key not in row:
                 errs.append(f"{where} needs {key}")
+        if not HANDOFF_RE.match(str(row.get("handoff", ""))):
+            errs.append(f"{where} ({row.get('id')}) has no hand-off record: run python3 tools/handoff.py {row.get('id')} on this pull request's branch and paste the dist/handoff/{row.get('id')}/registry/approved-row.json it writes, which carries one")
         if "commit" in row and not COMMIT_RE.match(str(row["commit"])):
             errs.append(f"{where}.commit must be 40 hex characters")
         if "version" in row and not version_ok(row["version"]):
@@ -271,9 +288,26 @@ def self_check() -> int:
     for loader in (load_licences, load_blocklist, load_approved):
         problems.extend(loader()[1])
     licences, _ = load_licences()
+    try:
+        licence_schema = jsonschema.Draft202012Validator(load_schema()["properties"]["licence"])
+    except (OSError, ValueError, KeyError, TypeError):
+        licence_schema = None
+        problems.append("kit/schema/submission.schema.json: properties.licence is missing, so the licence list cannot be held to it")
+    for row in licences if licence_schema else []:
+        if not licence_schema.is_valid(row.get("id")):
+            problems.append(f"registry/licences.json: {row.get('id')!r} is not a licence id submission.json can declare under the kit's schema")
     for row in load_approved()[0]:
-        if not SUBMISSIONS.joinpath(str(row.get("id")), "submission.json").is_file():
+        path = SUBMISSIONS.joinpath(str(row.get("id")), "submission.json")
+        if path.is_symlink() or not path.is_file():
             problems.append(f"registry/approved.json: {row.get('id')} has no submissions/{row.get('id')}/submission.json")
+            continue
+        try:
+            sub = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            sub = {}
+        sub = sub if isinstance(sub, dict) else {}
+        if (sub.get("commit"), sub.get("version")) != (row.get("commit"), row.get("version")):
+            problems.append(f"registry/approved.json approves {row.get('id')} {row.get('version')} at {str(row.get('commit'))[:12]}, but submissions/{row.get('id')}/submission.json is {sub.get('version')} at {str(sub.get('commit'))[:12]}: the approved row and the submission change together in one pull request, so run the hand-off on that branch and paste the row it writes")
     for folder in submission_dirs():
         if not ID_RE.match(folder.name):
             problems.append(f"submissions/{folder.name}: a folder name must be a catalogue id, {ID_RE.pattern}")

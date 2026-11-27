@@ -176,6 +176,15 @@ The dock is the family's shared module (Terminal, Claude Code, the other agent p
 - **6.15** SHOULD, tool. The module is at version 2.2.1 or later, and the app reaches it through `frontend/src/dock-adapter.ts`.
 - **6.16** MUST, review. The engine meets the dock module's sixteen engine clauses, or says in its port notes which it leaves out and the adapter leaves the matching member out.
 
+### The four agent programs
+
+A Form app carries the dock for four agent programs: Claude Code (program `claude`), Codex (`codex`), Cursor (`cursor-agent`) and Antigravity (`agy`). Each reaches the app three ways: the files it reads when it opens the repository, a launcher arm that starts it in any folder with the app attached, and a tab of its own in the dock.
+
+- **6.17** SHOULD, tool. Besides the files of 6.1 and 6.2, `.agents/mcp_config.json` has `mcpServers` with the server `<id>` for Antigravity; `AGENTS.md` names `CLAUDE.md` and `./<app> mcp`; and `.cursor/rules/` holds an `.mdc` rule whose front matter has `alwaysApply: true` and whose text sends Cursor to `AGENTS.md`.
+- **6.18** SHOULD, tool. The launcher has the arms `claude`, `codex`, `cursor` and `antigravity` (and its batch twin dispatches them), each starting that program in the folder it was called from with the app's server attached for that run, and the agents script has a `status` command that says per program whether it is found and where the server and packs are set up for it.
+- **6.19** SHOULD, tool. When the manifest says `dock.present`, its `dock.tabs` names `codex`, `cursor`, `antigravity` and `claude` or `claude-code`, and `frontend/src/dock-adapter.ts` offers each of `claude`, `codex`, `cursor` and `antigravity`.
+- **6.20** SHOULD, review. A program's dock tab gets the engine's MCP address and a token of its own through its environment, or through a file only the person can read in a folder of the tab's own under the data folder, never as a program argument; a tab leaves the repository's own agent files as they were (a Cursor or an Antigravity tab starts in a folder of its own, or, when it must work in the repository, lends its entry and gives the file back byte for byte when it closes); the token reaches only the MCP address, is refused wherever the person's key is required and is revoked when the tab closes; and a question waiting for the person is withdrawn when its caller hangs up.
+
 ## 7. Versions
 
 A version is three numbers joined by dots, written `x.yy.z`. The first and the last are single digits, the middle one lies between 0 and 99, and no number begins with a 0 unless it is 0 itself. The numbers carry over the way a counter does: the version after 2.40.9 is 2.41.0, because 2.40.10 cannot be written, and the version after 3.99.9 is 4.0.0. The three numbers may be followed by `-beta.N` or `-rc.N` for a prerelease. formcompiler builds no version written any other way.
@@ -209,10 +218,10 @@ The family's licence law, for everything a distributed build carries:
 - Every dependency gets a row in `NOTICE.md` (the work, its licence, where it is used) before it is used, and the row is removed when it goes.
 - Where a capability exists only under a licence that is not allowed, it is written clean room from a functional spec (section 10).
 
-An app is open source under one licence, in `LICENSE` at its root. Apache-2.0 is the family's default for apps; any other open-source licence on the registry's list may be chosen, and the owners weigh it at review. An app under a copyleft licence cannot take code from the family's Apache-2.0 apps into an Apache-2.0 app, nor give code to one.
+An app is open source under one licence, in `LICENSE` at its root. Apache-2.0 is the family's default for apps; any other open-source licence on the registry's list (Apache-2.0, MIT, BSD-2-Clause, BSD-3-Clause, ISC, MPL-2.0, GPL-3.0-only, GPL-3.0-or-later) may be chosen, and the owners weigh it at review. A licence outside that list is allowed too and marked for the owners' decision; it is never refused by a tool. An app under a copyleft licence cannot take code from the family's Apache-2.0 apps into an Apache-2.0 app, nor give code to one.
 
-- **8.1** MUST, tool. `LICENSE` at the root is the text of a licence the checker recognises: Apache-2.0, MIT, BSD-2-Clause, BSD-3-Clause, ISC, MPL-2.0, GPL-3.0 or AGPL-3.0.
-- **8.2** MUST, tool. The licence is named the same everywhere it is named: `license` in `frontend/package.json`, `bundle.license` in `src-tauri/tauri.conf.json` when set, `catalog.licence` in `apps/<app>.json` and `licence` in `apps/products-row.json`.
+- **8.1** MUST, tool. `LICENSE` at the root holds the text of the app's licence. The checker recognises Apache-2.0, MIT, BSD-2-Clause, BSD-3-Clause, ISC, MPL-2.0, GPL-3.0 and AGPL-3.0. A text it does not recognise, or a licence named (8.2) that is not on the registry's list, is not refused: the report lists it under `marked`, for the owners' decision at review. Only an empty `LICENSE` fails.
+- **8.2** MUST, tool. The licence is named the same everywhere it is named: `license` in `frontend/package.json`, `bundle.license` in `src-tauri/tauri.conf.json` when set, `catalog.licence` in `apps/<app>.json` and `licence` in `apps/products-row.json`. When the checker does not recognise `LICENSE`, these names are held to each other.
 - **8.3** MUST, tool. `NOTICE.md` has at least one table whose header names a licence column.
 - **8.4** SHOULD, tool. Every direct dependency of the window (`dependencies` of `frontend/package.json`) and of the engine (`backend/requirements.txt`) is named in `NOTICE.md`.
 - **8.5** MUST, tool. No package the window ships (a package in `frontend/package-lock.json` that is not marked `dev`) is offered only under GPL or AGPL: its licence expression has at least one choice that the law above allows.

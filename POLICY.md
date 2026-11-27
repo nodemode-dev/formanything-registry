@@ -8,15 +8,20 @@ it starts only when an owner starts one. `tools/check.py` checks every rule it c
 ## The checks
 
 Each changed `submissions/<id>/` must pass all eight. The report names each check, and for a failure the rule, the
-file and the line.
+file and the line. What a check cannot settle by itself, such as a licence off the list, it marks for the owners'
+decision: that never fails the check, and the owners decide it before approving.
 
 1. **Shape.** `submission.json` follows the kit's `kit/schema/submission.schema.json` (`schema/submission.schema.json`
    is the same file). Its `version` is a release, x.yy.z with no suffix, and `origin.fork` is `nodemode-dev/<repo>`
    with the submitted repository's name. The folder name is its `id`. The four files `submission.json`,
-   `README.md`, `PROVENANCE.md` and `CHANGELOG.md` exist.
+   `README.md`, `PROVENANCE.md` and `CHANGELOG.md` exist, beside one screenshot and nothing else: any other file,
+   any folder and any link is refused by name. The screenshot is a PNG, JPEG or WebP image by its first bytes,
+   whatever its name says, named with that type's extension, at most 5 MiB, and it is the one image the README
+   shows.
 2. **Repository.** The repository is a public GitHub repository and the commit exists in it; a repository already
-   in nodemode-dev may still be private, which the report notes, until its release. A `LICENSE` is at its root and
-   matches the declared SPDX id, and that id is on `registry/licences.json`. A commit of more than 100000 files or
+   in nodemode-dev may still be private, which the report notes, until its release. A `LICENSE` is at its root,
+   and when its text reads as one of the accepted licences it is the declared SPDX id. A declared licence that is
+   not accepted is not refused: it is marked for the owners' decision (see Licences). A commit of more than 100000 files or
    1 GiB of content is not read and fails this check.
 3. **The Form App Contract.** The kit's checker, `kit/tools/formapp.py validate <folder> --json` run from this
    repository's copy of the kit, finds no broken MUST clause of `kit/CONTRACT.md` in the repository at that commit:
@@ -34,12 +39,21 @@ file and the line.
    entry also on the platforms, the project extensions and, through its version file, the version), and the row
    passes FormPortal's products schema.
 5. **Dependencies.** A lock file is present for each toolchain the entry names: `package-lock.json` for Node, a
-   pinned requirements file for Python, `Cargo.lock` for Rust. `NOTICE.md` has a row for every direct dependency.
-   Shipped (non-development) packages in `package-lock.json` whose `license` names the GPL, AGPL, LGPL or a
-   similar licence the family limits in a distributed build are reported to the owners as a note, not a failure;
-   Python and Rust lock files carry no licence, so those are for the review.
+   pinned requirements file for Python, `Cargo.lock` for Rust. `NOTICE.md` has a row for every direct dependency,
+   build tools included: the `dependencies`, `devDependencies` and `optionalDependencies` of every `package.json`
+   (the window's), every requirement of every `requirements*.txt` (the engine's), and the `dependencies`,
+   `build-dependencies` and `dev-dependencies` of every `Cargo.toml` with its `target` tables (the desktop
+   shell's). A row is a table row whose first cell names the dependency, or a list item that names it; each one
+   without a row is reported by name, section and file. The manifests are read, never installed or run, and only
+   up to 1 MiB each (64 MiB for `package-lock.json`); a larger one fails this check. Shipped (non-development)
+   packages in `package-lock.json` whose `license` names the GPL, AGPL, LGPL or a similar licence the family
+   limits in a distributed build are marked for the owners' decision, not failed; Python and Rust lock files
+   carry no licence, so those are for the review.
 6. **Refusals.** No secrets, found by pattern anywhere in the tree. No prebuilt executables or libraries in the
    tree. No source lines over 1000 characters and no long encoded blobs, so what is reviewed is what runs.
+   Symbolic links in the app are never followed, by the checks or the review, and a link whose target is outside
+   the app (an absolute path, or one that climbs above the repository's root) refuses the submission; commit the
+   file itself instead.
 7. **Names.** The `id`, the `name` and the `identifier` are not taken in formcompiler's registry, and none of them
    holds another vendor's product or company name. The one field that may name other products is `alt_of`, which
    says what the app is an alternative to, for FormPortal.
@@ -71,9 +85,10 @@ what makes them safe to run on anyone's pull request, with a read-only token and
 
 - **Apache-2.0 is the default path.** FormAnything writes a new app under the Apache License 2.0, and most of the
   family's apps are under it. An Apache-2.0 app can share code with them both ways.
-- **Any licence on `registry/licences.json` may be submitted.** The list holds open-source licences the owners have
-  accepted. Another open-source licence can be proposed by adding it to the list in the same pull request, with a
-  reason; an owner decides.
+- **The accepted licences are Apache-2.0, MIT, BSD-2-Clause, BSD-3-Clause, ISC, MPL-2.0, GPL-3.0-only and
+  GPL-3.0-or-later.** `registry/licences.json` is that list, the one the checks read; the owners change it, not a
+  submission. An app under another licence may still be submitted: the checks do not refuse it, they mark it for
+  the owners' decision, and the licence may affect whether the app is approved.
 - **The licence is weighed at review.** It is one of the standards above, not only a check: the owners ask whether
   it lets the family build, sign and redistribute the app, and what it means for the apps around it.
 - **A copyleft app can be approved, and then cannot share code with the Apache-2.0 apps.** Code from an app under
@@ -87,6 +102,11 @@ what makes them safe to run on anyone's pull request, with a read-only token and
 
 ## What the registry does in return
 
+- Hands the app off before it merges the approval. The approving owner runs `tools/handoff.py <id>` on the
+  submission's pull request branch and puts the approved row it writes, which carries its hand-off record, into
+  `registry/approved.json` in that same pull request; then merges. The tools refuse an approved row without its
+  record, a row whose commit or version is not the submission's, and a row added in a pull request that does not
+  carry its submission.
 - Forks the approved repository into nodemode-dev and credits the original repository and its author by name in
   the fork's README and `NOTICE.md`, in `registry/approved.json` and in the app's FormPortal row. The fork is
   described as the forked build included with the Form family.

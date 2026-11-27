@@ -36,7 +36,9 @@ build without an owner seeing it.
   into a temporary folder and reads its files. It never installs, builds, imports or runs anything from it: no
   launcher, no package manager, no build script. The `verify` workflow runs on `pull_request` with a read-only
   token and no secrets, so a pull request from a fork gets nothing worth taking. `pull_request_target` is never
-  used here.
+  used here. Symbolic links are never followed, in the app or in a submission folder: the checker writes none of
+  them out, reads a link's target only as text, and refuses a link that points outside the app; a submission
+  folder may hold no link, folder or file beyond its four files and one screenshot.
 - **The contract is judged by a fixed copy of the kit.** Check 3 runs the Form App Contract kit's checker from this
   repository's `kit/`, an unchanged copy of FormAnything's kit with the SHA-256 of every file in `kit/kit.sha256`,
   never a checker from the submission. `tools/check_kit.py` runs first in `verify` and `self-check` and fails when
