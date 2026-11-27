@@ -160,8 +160,9 @@ changed since the last one. Later versions add an entry above it.
   It builds the pinned commit unsigned with your app's own launcher on macOS, Windows and Linux, with no secrets
   and a read-only token, and keeps the installers for seven days. The owners install and use them; you may be
   asked to fix what they find.
-- The owner approves and merges, adding your app's line to `registry/approved.json` in the same pull request. Or
-  the owner declines and closes the pull request, saying which rule or standard it does not meet. A declined app is
+- The owner approves: before merging, the owner runs `tools/handoff.py <id>` on your pull request's branch, which
+  writes the files the family needs and your app's approved row, adds that row to `registry/approved.json` in the
+  same pull request, and merges. Or the owner declines and closes the pull request, saying which rule or standard it does not meet. A declined app is
   not resubmitted under another id; a new pull request for the same id, once the reason is fixed, is welcome.
 
 ## What happens after approval
@@ -173,8 +174,8 @@ changed since the last one. Later versions add an entry above it.
    row in FormPortal. The fork is described as "the forked build included with the Form family".
 3. **You become a maintainer of the fork.** Of that one repository only, so you keep developing your app where the
    family builds it.
-4. **Three pull requests list the app.** `tools/handoff.py <id>` writes the files and their pull request texts into
-   `dist/handoff/<id>/`, and an owner opens them: the app's entry in formcompiler's `apps/<id>.json`, with
+4. **Three pull requests list the app.** The hand-off that ran before the merge wrote the files and their pull
+   request texts into `dist/handoff/<id>/`, and an owner opens them: the app's entry in formcompiler's `apps/<id>.json`, with
    `repository` set to the fork; its row in FormPortal's `catalog/products.json`; and its row in formadaptor's
    `spec/ids.json`.
 5. **formcompiler builds the fork.** Once the entry is merged and the fork's own checks pass on `main`, an owner
