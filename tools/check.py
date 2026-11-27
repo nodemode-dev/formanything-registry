@@ -1244,8 +1244,14 @@ def print_report(report: dict) -> None:
 MD_SPECIAL = re.compile(r"([\\`*_\[\]#|~])")
 
 
+HOME = str(Path.home()).rstrip("/\\")
+
+
 def md(text) -> str:
-    text = str(text).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\r", " ").replace("\n", " ")
+    text = str(text)
+    if len(HOME) > 1:
+        text = text.replace(HOME, "~")
+    text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\r", " ").replace("\n", " ")
     return MD_SPECIAL.sub(r"\\\1", text)
 
 
