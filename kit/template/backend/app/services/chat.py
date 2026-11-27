@@ -266,8 +266,8 @@ def start(mode: str = "ask", fresh: bool = False, port: int | None = None) -> di
     CHAT.token = guard.issue_run_token(agent_programs.SCOPE, "chat")
     env = agent_lookup.child_env(found.path, base=terminal.base_env(), extra={agent_programs.TOKEN_VAR: CHAT.token, agent_programs.MCP_URL_VAR: url}, shell_timeout=agent_programs.SHELL_WAIT)
     try:
-        proc = subprocess.Popen(agent_lookup.start_argv(args), cwd=terminal.workdir(), env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1)
-    except OSError as exc:
+        proc = subprocess.Popen(agent_programs.start_words(args), cwd=terminal.workdir(), env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1)
+    except (OSError, LookupError) as exc:
         _drop_token()
         set_state("exited")
         raise RuntimeError(f"Claude Code could not start: {exc}")

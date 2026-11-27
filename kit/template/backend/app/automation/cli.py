@@ -221,7 +221,7 @@ COMMANDS = {"commands": cmd_commands, "run": cmd_run, "doc": cmd_doc, "undo": hi
 
 def main(argv: list) -> int:
     if argv and argv[0] == "cli":
-        argv = argv[1:]
+        argv = argv[1:] or ["help"]
     if not argv or argv[0] in ("--help", "-h", "help"):
         sys.stdout.write(HELP)
         return EXIT_OK if argv else EXIT_USAGE

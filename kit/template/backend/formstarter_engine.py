@@ -34,6 +34,15 @@ def selfcheck() -> int:
         info["routers"] = len(app.main.ROUTERS)
         info["commands"] = len(registry.catalogue())
         info["tools"] = len(mcp.tool_list())
+        import pkgutil
+
+        broken = []
+        for module in pkgutil.walk_packages(app.__path__, "app."):
+            try:
+                importlib.import_module(module.name)
+            except Exception as exc:
+                broken.append(f"{module.name}: {exc}")
+        info["modules"] = "missing: " + "; ".join(broken)[:800] if broken else "ok"
     except Exception as exc:
         info["app"] = f"failed: {exc!r}"
         print(json.dumps(info))
