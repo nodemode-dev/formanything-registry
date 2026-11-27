@@ -5,7 +5,11 @@ not hold the app: it points at a public GitHub repository and one commit of it, 
 behaviour came from and what changed. There are two ways to open one. Read [POLICY.md](POLICY.md) first: it says
 what an app must be to be approved.
 
-Anyone with a GitHub account may submit. One app per pull request, and only that app's folder in it.
+Any GitHub account may submit, a person's or an organisation's. The account that opens the pull request, the
+account that owns the repository and the `origin.login` to be credited may all differ, for example a member
+submitting an organisation's app; the owners then check that whoever submits may speak for the repository's owner,
+and that `origin.login` names a person who will maintain the fork, since an organisation cannot be made a
+maintainer of a repository. One app per pull request, and only that app's folder in it.
 
 ## With FormAnything
 
