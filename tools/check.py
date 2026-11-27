@@ -370,7 +370,7 @@ def export_commit(gitdir: Path, commit: str, dest: Path, links: dict[str, str] |
     return len(blobs), skipped, ""
 
 
-def repository_visibility(owner: str, repo: str) -> tuple[bool | None, str]:
+def repository_visibility(owner: str, repo: str) -> tuple[bool | None, str, str]:
     headers = {"Accept": "application/vnd.github+json", "User-Agent": "formanything-registry-check"}
     token = os.environ.get("GH_TOKEN")
     if token:
@@ -381,11 +381,15 @@ def repository_visibility(owner: str, repo: str) -> tuple[bool | None, str]:
             data = json.loads(r.read())
     except urllib.error.HTTPError as e:
         if e.code == 404:
-            return None, "GitHub answers that it does not exist (or that it is private and this token cannot see it)"
-        return None, f"GitHub answered {e.code}"
+            return None, "GitHub answers that it does not exist (or that it is private and this token cannot see it)", ""
+        return None, f"GitHub answered {e.code}", ""
     except (urllib.error.URLError, OSError, ValueError) as e:
-        return None, f"GitHub could not be asked: {e}"
-    return bool(data.get("private", True)), ""
+        return None, f"GitHub could not be asked: {e}", ""
+    if not isinstance(data, dict):
+        return None, "GitHub's answer was not an object", ""
+    account = data.get("owner") if isinstance(data.get("owner"), dict) else {}
+    kind = {"Organization": "an organisation", "User": "a person's account"}.get(str(account.get("type")), "")
+    return bool(data.get("private", True)), "", kind
 
 
 def obtain_tree(ctx: Context, out: Outcome) -> None:
@@ -418,7 +422,11 @@ def obtain_tree(ctx: Context, out: Outcome) -> None:
             tail = " | ".join(fetched.stderr.decode("utf-8", "replace").strip().splitlines()[-3:])
             out.error("repository.commit", f"commit {commit} could not be fetched from {url}: {tail}", ctx.sub_file("submission.json"), sub_line)
             return
-        private, problem = repository_visibility(owner, repo)
+        private, problem, kind = repository_visibility(owner, repo)
+        if kind:
+            out.notes.append(f"{owner} is {kind} on GitHub; any account may submit, and the review checks who speaks for it (docs/REVIEWING.md)")
+        if kind == "an organisation" and sub["origin"]["login"].lower() == owner.lower():
+            out.notes.append(f"origin.login is the organisation {owner}, which cannot be made a maintainer of the fork; the owners ask it to name the people who will be")
         if private is None:
             out.notes.append(f"whether {owner}/{repo} is public is not known: {problem}")
         elif private and owner != registry.FORK_OWNER:
@@ -443,6 +451,9 @@ def check_repository(ctx: Context, out: Outcome) -> None:
     origin = sub["origin"]["repository"]
     if origin != sub["repository"]:
         out.notes.append(f"the submitted repository is {sub['repository']}; the credit goes to {origin} and {sub['origin']['author']}")
+    origin_owner = (registry.parse_repository(origin) or ("", ""))[0]
+    if origin_owner.lower() != sub["origin"]["login"].lower():
+        out.notes.append(f"origin.login is {sub['origin']['login']} and {origin} belongs to {origin_owner}: the owners confirm that {sub['origin']['login']} speaks for {origin_owner} before the fork's maintainer access goes to {sub['origin']['login']}")
     licences, _ = registry.load_licences()
     spdx = sub["licence"]
     row = registry.licence_row(licences, spdx)
