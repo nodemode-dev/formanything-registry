@@ -21,12 +21,13 @@ is built and released. This repository records what was proposed, what was check
 4. An owner reads the app and its clean-room statement and tries it. When it is worth trying on all three systems,
    an owner starts the `candidate` workflow, which builds the pinned commit unsigned with the app's own launcher on
    macOS, Windows and Linux, with no secrets, and keeps the installers for seven days.
-5. An owner approves and merges. In the same pull request the owner adds the app to `registry/approved.json`: the
-   id, the fork in nodemode-dev, the original repository and author it credits, the commit, the version, who
-   approved it and the date.
-6. nodemode-dev forks the app's repository. `tools/handoff.py <id>` writes the three files the family needs: the
-   app's entry for formcompiler's `apps/`, its row for FormPortal's catalogue and its row for formadaptor's
-   `spec/ids.json`. An owner opens those three pull requests.
+5. An owner approves. Before merging, on the pull request's branch, the owner runs `tools/handoff.py <id>`, which
+   writes the three files the family needs (the app's entry for formcompiler's `apps/`, its row for FormPortal's
+   catalogue and its row for formadaptor's `spec/ids.json`) and the app's approved row. The owner adds that row to
+   `registry/approved.json` in the same pull request: the id, the fork in nodemode-dev, the original repository
+   and author it credits, the commit, the version, who approved it, the date and the hand-off's record. Then the
+   owner merges.
+6. nodemode-dev forks the app's repository, and an owner opens the three pull requests from the hand-off's files.
 7. formcompiler builds the fork and drafts a release on it. An owner publishes the release, and FormPortal offers
    the app from its next catalogue refresh.
 
@@ -58,7 +59,7 @@ submissions/<id>/                 one proposed app: submission.json, README.md, 
 kit/                              the Form App Contract kit, an unchanged copy of FormAnything's kit/
 kit/kit.sha256                    the SHA-256 of every file of that copy
 schema/submission.schema.json     the shape of submission.json, an exact copy of kit/schema/submission.schema.json
-registry/approved.json            every approved app: id, fork, origin, commit, version, approver, date
+registry/approved.json            every approved app: id, fork, origin, commit, version, approver, date, hand-off
 registry/licences.json            the licences a submission may declare
 registry/blocklist.json           ids and versions that are refused
 tools/check_kit.py                fails when the kit copy or the schema copy differs from kit/kit.sha256
