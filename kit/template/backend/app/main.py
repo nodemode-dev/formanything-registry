@@ -80,6 +80,7 @@ def create_app() -> FastAPI:
         redoc_url=None,
         openapi_url="/openapi.json" if open_docs else None,
     )
+    app.add_middleware(importlib.import_module("app.services.agent_feed").AgentFeed)
     app.add_middleware(CORSMiddleware, allow_origins=config.cors_origins(), allow_methods=["*"], allow_headers=["*"])
     app.add_middleware(guard.Guard, origins=config.allowed_origins())
     register(app)

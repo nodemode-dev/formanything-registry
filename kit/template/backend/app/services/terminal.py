@@ -21,7 +21,7 @@ SCROLLBACK = 256 * 1024
 MIN_COLS, MIN_ROWS = 10, 4
 MAX_SESSIONS = 16
 RESTARTABLE = ("shell", "claude", "codex", "cursor", "antigravity")
-ENGINE_SECRETS = ("FORMSTARTER_TOKEN", "FORMSTARTER_WINDOW_KEY_STDOUT")
+ENGINE_SECRETS = ("FORMSTARTER_TOKEN", "FORMSTARTER_WINDOW_KEY_STDOUT", "FORMSTARTER_TAB_TOKEN", "FORMSTARTER_MCP_URL")
 
 
 class Session:
@@ -42,9 +42,11 @@ class Session:
         self.argv = argv
         self.env = env
         self.on_close: list = []
+        self.status = ""
 
     def describe(self) -> dict:
-        return {"id": self.id, "title": self.title, "alive": self.alive, "kind": self.kind, "tip": self.cwd}
+        out = {"id": self.id, "title": self.title, "alive": self.alive, "kind": self.kind, "tip": self.cwd}
+        return out | {"status": self.status} if self.status else out
 
     def keep(self, text: str) -> None:
         with self.lock:
@@ -61,6 +63,7 @@ class Session:
 SESSIONS: dict[str, Session] = {}
 _loop: asyncio.AbstractEventLoop | None = None
 _port = {"value": config.BACKEND_PORT}
+_feed_lock = threading.Lock()
 
 
 def available() -> bool:
@@ -238,3 +241,27 @@ def listing() -> list[dict]:
 def close_all() -> None:
     for sid in list(SESSIONS):
         close(sid)
+
+
+def feed(title: str = "Outside agents") -> tuple[Session, bool]:
+    with _feed_lock:
+        session = next((s for s in SESSIONS.values() if s.kind == "agent"), None)
+        if session is not None:
+            return session, False
+        session = Session(uuid.uuid4().hex[:12], title, "", None, "agent")
+        session.alive = True
+        SESSIONS[session.id] = session
+        return session, True
+
+
+def set_status(session: Session, text: str) -> None:
+    if session.status == text:
+        return
+    session.status = text
+    _send(session, {"status": text})
+
+
+def feed_write(session: Session, text: str) -> None:
+    text = text.replace("\r\n", "\n").replace("\n", "\r\n")
+    session.keep(text)
+    _send(session, text)

@@ -21,6 +21,10 @@ TOKEN_VAR = "FORMSTARTER_TAB_TOKEN"
 MCP_URL_VAR = "FORMSTARTER_MCP_URL"
 HEADER = "X-FormStarter-Token"
 SCOPE = ("/mcp",)
+OWN_FOLDER = ("cursor", "antigravity")
+SKILL = "formstarter-driving"
+SKIP_FILES = {".DS_Store"}
+TITLES = {"claude": "Claude Code", "codex": "Codex", "cursor": "Cursor", "antigravity": "Antigravity"}
 NOTE = ("You are running in a tab of the agent dock inside FormStarter, the app open on this computer. "
         "The formstarter_tab MCP server is that window's engine: its formstarter_* tools act on the notes shown there, and the person sees every change. "
         "Use the formstarter-driving skill when it is available.")
@@ -61,6 +65,25 @@ def signed_in(path: str) -> bool | None:
     return bool(data.get("loggedIn")) if isinstance(data, dict) and "loggedIn" in data else None
 
 
+def brief(found: agent_lookup.Found) -> str:
+    if found.state == "broken":
+        return f"{found.title} is at {agent_lookup.short(found.path or '')} but does not start: {found.error}."
+    var = OVERRIDES.get(found.program, ("",))[0]
+    return (f"{found.title} was not found on this computer. FormStarter looked on its own PATH, in the usual install folders and on your shell's PATH; "
+            f"for a copy kept elsewhere, start FormStarter with {var} set to its path.")
+
+
+def codex_signed_in(path: str) -> bool | None:
+    try:
+        out = agent_lookup.run([path, "login", "status"], child_env(path), CHECK_WAIT)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    text = (out.stdout + "\n" + out.stderr).lower()
+    if out.returncode == 0 and "logged in" in text and "not logged in" not in text:
+        return True
+    return False if "not logged in" in text else None
+
+
 def report(fresh: bool = False) -> dict:
     if not fresh and _cache["value"] is not None and time.time() - _cache["at"] < CACHE_SECONDS:
         return _cache["value"]
@@ -68,17 +91,19 @@ def report(fresh: bool = False) -> dict:
     for kind in KINDS:
         found = located(kind, fresh)
         install = agent_lookup.install(kind)
-        signed = signed_in(found.path) if kind == "claude" and found.state == "runs" and found.path else None
+        ask = {"claude": signed_in, "codex": codex_signed_in}.get(kind)
+        signed = ask(found.path) if ask and found.state == "runs" and found.path else None
         out[kind] = agent_lookup.answer(found, install, "") | {"signedIn": signed, "install": install, "title": found.title}
         if found.state != "runs":
-            out[kind]["note"] = out[kind]["said"]
+            out[kind]["note"] = brief(found)
     _cache.update(at=time.time(), value=out)
     return out
 
 
 def tab_folder(kind: str) -> Path:
     folder = config.data_dir() / "agent-tabs" / kind
-    folder.mkdir(parents=True, exist_ok=True)
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    os.chmod(folder, 0o700)
     return folder
 
 
@@ -124,14 +149,46 @@ def remove_antigravity(folder: Path, token: str) -> None:
 def write_cursor(folder: Path) -> None:
     path = folder / ".cursor" / "mcp.json"
     entry = {"url": "${env:" + MCP_URL_VAR + "}", "headers": {HEADER: "${env:" + TOKEN_VAR + "}"}}
-    try:
-        data = _servers(path)
-    except (OSError, ValueError):
-        return
-    if data.get("mcpServers", {}).get(SERVER) == entry:
+    data = _servers(path)
+    if data.get("mcpServers", {}).get(SERVER) == entry and (path.stat().st_mode & 0o077) == 0:
         return
     data.setdefault("mcpServers", {})[SERVER] = entry
     _write_private(path, data)
+
+
+def _write_text(path: Path, text: str) -> None:
+    if path.is_file() and path.read_text(encoding="utf-8") == text:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    part = path.with_name(path.name + f".part-{os.getpid()}")
+    part.write_text(text, encoding="utf-8")
+    os.replace(part, path)
+
+
+def _copy_tree(source: Path, target: Path) -> None:
+    wanted = {p.relative_to(source): p for p in source.rglob("*") if p.is_file() and p.name not in SKIP_FILES}
+    if target.is_dir():
+        for p in sorted(target.rglob("*"), reverse=True):
+            if p.is_file() and p.relative_to(target) not in wanted:
+                p.unlink()
+    for rel, p in wanted.items():
+        _write_text(target / rel, p.read_text(encoding="utf-8"))
+
+
+def guide_text(kind: str) -> str:
+    skill = ".agents/skills/" + SKILL + "/SKILL.md"
+    lines = [f"# {TITLES.get(kind, kind)} in FormStarter's agent dock", "", NOTE, "",
+             f"Read `{skill}` before the first change when it is here; it routes to the right sub-skill for each task."]
+    return "\n".join(lines) + "\n"
+
+
+def write_guide(kind: str, folder: Path) -> None:
+    source = config.REPO_DIR / "skills" / SKILL
+    if source.is_dir():
+        _copy_tree(source, folder / ".agents" / "skills" / SKILL)
+    _write_text(folder / "AGENTS.md", guide_text(kind))
+    if kind == "cursor":
+        _write_text(folder / ".cursor" / "rules" / "formstarter.mdc", "---\ndescription: FormStarter's agent dock tab\nalwaysApply: true\n---\n\n" + guide_text(kind))
 
 
 def claude_args(port: int, prompt: str | None, resume: str | None) -> list[str]:
@@ -146,7 +203,8 @@ def claude_args(port: int, prompt: str | None, resume: str | None) -> list[str]:
 
 def codex_args(port: int) -> list[str]:
     return ["-c", f'mcp_servers.{SERVER}.url="{mcp_url(port)}"',
-            "-c", f'mcp_servers.{SERVER}.env_http_headers={{"{HEADER}"="{TOKEN_VAR}"}}']
+            "-c", f'mcp_servers.{SERVER}.env_http_headers={{"{HEADER}"="{TOKEN_VAR}"}}',
+            "-c", f"developer_instructions={json.dumps(NOTE)}"]
 
 
 def open_terminal(kind: str, port: int, cols: int, rows: int, prompt: str | None = None, resume: str | None = None) -> dict:
@@ -163,22 +221,27 @@ def open_terminal(kind: str, port: int, cols: int, rows: int, prompt: str | None
             raise LookupError(said(found))
         extra = claude_args(port, prompt, resume) if kind == "claude" else codex_args(port) if kind == "codex" else []
         argv = agent_lookup.start_argv([found.path, *extra])
-        own = tab_folder(kind) if kind == "antigravity" else None
+        own = tab_folder(kind) if kind in OWN_FOLDER else None
         folder = own or Path(terminal.workdir())
         token = guard.issue_run_token(SCOPE, kind)
         env = agent_lookup.child_env(found.path, base=terminal.base_env(), extra={TOKEN_VAR: token, MCP_URL_VAR: mcp_url(port)}, shell_timeout=SHELL_WAIT)
+        filed = kind == "antigravity"
         try:
-            if kind == "cursor":
-                write_cursor(folder)
             if own:
+                write_guide(kind, own)
+            if kind == "cursor":
+                write_cursor(own)
+            if filed:
                 write_antigravity(own, port, token)
             session = terminal.open_session(str(folder), cols, rows, found.title, argv, env, kind)
         except BaseException:
             guard.revoke_run_token(token)
-            if own:
+            if filed:
                 remove_antigravity(own, token)
             raise
+        if kind == "claude" and prompt:
+            session.argv = agent_lookup.start_argv([found.path, *claude_args(port, None, resume)])
         session.on_close.append(lambda: guard.revoke_run_token(token))
-        if own:
+        if filed:
             session.on_close.append(lambda: remove_antigravity(own, token))
         return session.describe()

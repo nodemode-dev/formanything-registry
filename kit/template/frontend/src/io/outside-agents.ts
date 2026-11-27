@@ -76,4 +76,13 @@ export const outsideAgents = {
   async set(value: StoredChoice): Promise<void> {
     await call('POST', '/api/agents/choice', { value });
   },
+  async remembered(): Promise<{ value: StoredChoice; agents: string[]; changedOutside: boolean }> {
+    const s = await call<AgentsState & { allowedAgents?: unknown }>('GET', '/api/agents');
+    const value: StoredChoice = s.choice === 'allowed' || s.choice === 'blocked' ? s.choice : 'ask';
+    const agents = Array.isArray(s.allowedAgents) ? s.allowedAgents.filter((a): a is string => typeof a === 'string') : [];
+    return { value, agents, changedOutside: s.sealBroken === true };
+  },
+  async forget(client: string): Promise<void> {
+    await call('POST', '/api/agents/policy', { client, policy: 'ask' });
+  },
 };
