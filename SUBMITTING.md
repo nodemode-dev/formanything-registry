@@ -102,7 +102,7 @@ the schema does not list is refused.
 | `name` | The display name, up to 40 characters. No other vendor's product or company name. |
 | `kind` | The catalogue kind FormPortal groups apps by, for example `cad` or `bricks`: lower-case letters and hyphens, 2 to 24 characters. |
 | `summary` | One sentence saying what the app does, up to 160 characters. FormPortal shows it. |
-| `licence` | The SPDX id of the app's licence, for example `Apache-2.0`. It must be on [`registry/licences.json`](registry/licences.json) and match the `LICENSE` at the repository's root (check 2). |
+| `licence` | The SPDX id of the app's licence, for example `Apache-2.0`, matching the `LICENSE` at the repository's root (check 2). The accepted licences are the eight in [`registry/licences.json`](registry/licences.json); another is not refused but marked for the owners' decision, and it may affect whether the app is approved ([POLICY.md](POLICY.md), "Licences"). |
 | `repository` | The public GitHub repository the commit is in, as `https://github.com/<owner>/<repo>`. |
 | `commit` | The full 40-character commit the submission is reviewed at. The checks, the review and the first build all use this commit and no other. |
 | `version` | The app's version at that commit, by the family rule x.yy.z (x 0 to 9, yy 0 to 99, z 0 to 9, no zero padding). It equals the version in `src-tauri/tauri.conf.json`. The kit's schema allows a `-beta.N` or `-rc.N` suffix, but the registry takes released versions only (check 1). |
