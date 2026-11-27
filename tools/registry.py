@@ -285,6 +285,14 @@ def self_check() -> int:
     for loader in (load_licences, load_blocklist, load_approved):
         problems.extend(loader()[1])
     licences, _ = load_licences()
+    try:
+        licence_schema = jsonschema.Draft202012Validator(load_schema()["properties"]["licence"])
+    except (OSError, ValueError, KeyError, TypeError):
+        licence_schema = None
+        problems.append("kit/schema/submission.schema.json: properties.licence is missing, so the licence list cannot be held to it")
+    for row in licences if licence_schema else []:
+        if not licence_schema.is_valid(row.get("id")):
+            problems.append(f"registry/licences.json: {row.get('id')!r} is not a licence id submission.json can declare under the kit's schema")
     for row in load_approved()[0]:
         if not SUBMISSIONS.joinpath(str(row.get("id")), "submission.json").is_file():
             problems.append(f"registry/approved.json: {row.get('id')} has no submissions/{row.get('id')}/submission.json")
