@@ -2,6 +2,10 @@
 
 Why the registry's tools, schemas, data files and workflows are the way they are. Newest entry first.
 
+## Points marked for the owners' decision · 0.4.0 (tools/check.py)
+
+Some findings are neither a failure nor background: the machine cannot settle them and an owner must. Until now they were notes that began "for the owners:", one line among a dozen about file counts. Each check now has a third list, `decisions`, beside its errors and notes: the text report prints each as `decide <n> <check> · for the owners' decision: ...` above the notes, the closing line counts them, and the JSON report carries them per check and as a total. A decision never fails a check. The first to move there is check 5's shipped packages under licences the family limits in a distributed build. Run here on a FormBlocks clone whose lock file gives `three` an LGPL licence: all eight checks passed, the decision was printed and counted in text and JSON. With GPL instead, the kit's clause 8.5 fails check 3 as well, which is the contract's own rule.
+
 ## A NOTICE row is a row · 0.4.0 (tools/check.py)
 
 Check 5 counted a dependency as noticed when its name appeared anywhere in `NOTICE.md` as a whole word, so a crate named `cc` passed on the strength of "CC BY 2.0" in the licence column of FormBlocks' LDraw row, and a build tool named only in a paragraph passed too. The owner's answer asks for a row. The names are now looked for only in the first cell of each table row (the column the family's notices give the work's name in, whatever its header says) and in list items; prose, headings, licence and "where" cells no longer count. Run here with a probe under `/tmp` that calls the check's own functions on working trees: FormBlocks still has a row for each of its 26 direct dependencies; the added `cc` build dependency is now named, as are the added `devDependencies` entry and requirement; FormCAD keeps the same two gaps (`tauri-build`, `windows-sys`); formvis gains five that its notice names only in prose (`@tauri-apps/cli`, `pyinstaller`, `pytest`, `vite`, `winit`); FormAnything's own notice lacks `@tauri-apps/cli`, `serde`, `typescript` and `vite` either way.

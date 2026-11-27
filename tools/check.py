@@ -53,6 +53,7 @@ class Outcome:
     name: str
     errors: list[Finding] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    decisions: list[str] = field(default_factory=list)
     not_run: str = ""
     allowed: bool = False
 
@@ -78,6 +79,7 @@ class Outcome:
             "allowed": self.allowed,
             "errors": [e.as_dict() for e in self.errors],
             "notes": self.notes,
+            "decisions": self.decisions,
         }
 
 
@@ -741,7 +743,7 @@ def npm_flagged(ctx: Context, lock: Path, out: Outcome) -> None:
         if FLAGGED_LICENCE.search(licence):
             flagged.append(f"{key.rpartition('node_modules/')[2]} ({licence})")
     if flagged:
-        out.notes.append(f"for the owners: {rel} ships packages under licences the family limits in a distributed build: {', '.join(sorted(flagged))}")
+        out.decisions.append(f"{rel} ships packages under licences the family limits in a distributed build: {', '.join(sorted(flagged))}")
 
 
 def python_dependencies(ctx: Context, path: Path, out: Outcome) -> list[tuple[str, str, int, str]]:
@@ -1097,6 +1099,7 @@ def report_dict(results: list[tuple[Context, list[Outcome]]], header: list[str],
         "format": "formanything-check-report",
         "format_version": 1,
         "passed": not registry_problems and all(s["passed"] for s in subs),
+        "decisions": sum(len(c["decisions"]) for s in subs for c in s["checks"]),
         "notes": header,
         "registry_problems": registry_problems,
         "submissions": subs,
@@ -1126,13 +1129,18 @@ def print_report(report: dict) -> None:
                 where = f"{e['file']}:{e['line']}" if e["file"] and e["line"] else e["file"]
                 print(f"  error {c['number']} {c['name']} · {e['rule']} · {where + ' · ' if where else ''}{e['message']}")
         for c in sub["checks"]:
+            for d in c["decisions"]:
+                print(f"  decide {c['number']} {c['name']} · for the owners' decision: {d}")
+        for c in sub["checks"]:
             for n in c["notes"]:
                 print(f"  note  {c['number']} {c['name']} · {n}")
     print()
     count = len(report["submissions"])
     failed = sum(not s["passed"] for s in report["submissions"])
     plural = "s" if count != 1 else ""
-    print(f"{count} submission{plural} checked; {failed} failed" if failed else f"{count} submission{plural} checked; all passed")
+    decide = sum(len(c["decisions"]) for s in report["submissions"] for c in s["checks"])
+    tail = f"; {decide} point{'s' if decide != 1 else ''} marked for the owners' decision" if decide else ""
+    print((f"{count} submission{plural} checked; {failed} failed" if failed else f"{count} submission{plural} checked; all passed") + tail)
 
 
 def git(*args: str) -> subprocess.CompletedProcess:
