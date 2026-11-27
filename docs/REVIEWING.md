@@ -56,14 +56,17 @@ Approve:
 
 - [ ] Before merging, on the pull request's branch, run `python3 tools/handoff.py <id>`. Paste its
       `dist/handoff/<id>/registry/approved-row.json` into `registry/approved.json` in this pull request, with
-      `approved_by` set to your login: `id`, `repository` (the fork, `nodemode-dev/<repo>`), `origin`, `commit`,
+      `approved_by` set to your login: `id`, `repository` (the fork, `nodemode-dev/<repo>`), `forked` (false when the
+      repository was already in nodemode-dev and nothing is forked), `origin`, `commit`,
       `version`, `approved_by`, `date` and `handoff`, the hand-off's record. Commit it on the branch and run the
       hand-off again: it confirms the row is its own. `python3 tools/registry.py check` refuses a row without
-      `approved_by` or without its record, or at another commit than the submission; the hand-off refuses a row
+      `approved_by` or without its record, or at another commit, repository or `forked` than the submission; the hand-off refuses a row
       written by another run, and `verify` refuses a row whose submission is not in this pull request.
 - [ ] Approve and merge with a merge commit.
 - [ ] Fork the repository into nodemode-dev. In the fork's README and `NOTICE.md`, credit the original repository
-      and its author by name and describe the fork as "the forked build included with the Form family".
+      and its author by name and describe the fork as "the forked build included with the Form family". When the
+      repository is already in nodemode-dev (check 2 notes it), fork nothing: confirm its README and `NOTICE.md`
+      credit the author named in `origin`; the hand-off's texts say the app is already in the organisation.
 - [ ] Add the author as a maintainer of that one repository.
 - [ ] Open the three pull requests from `dist/handoff/<id>/`, each with its `PR_BODY_<repo>.md`: formcompiler
       `apps/<app>.json` (the file name is the entry's `app`), FormPortal's row for `catalog/products.json`,
