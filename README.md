@@ -91,7 +91,7 @@ python3 tools/check.py $F submissions/<id>    # one submission
 python3 tools/check.py $F --changed           # what this branch changes against origin/main (--base to change)
 python3 tools/check.py $F --all               # every submission
 python3 tools/handoff.py <id>                 # dist/handoff/<id>/: the three files, the approved row, three pull request texts
-python3 tools/handoff.py <id> --preview <dir> # only the three files, read only, into a new or empty <dir>; nothing else
+python3 tools/handoff.py <id> --preview <dir> # only the three files, into a new or empty <dir>; nothing else
 ```
 
 `--markdown <file>` writes the report as markdown as well, which `verify` puts in its job summary and an owner can

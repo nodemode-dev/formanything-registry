@@ -257,7 +257,7 @@ def main() -> int:
     ap.add_argument("--source", type=Path, help="read the app from this local checkout instead of fetching it")
     ap.add_argument("--out", type=Path, default=registry.ROOT / "dist" / "handoff", help="where to write (default dist/handoff)")
     ap.add_argument("--formcompiler", type=Path, help="a formcompiler checkout: its registry check is run on the written entry in a temporary copy")
-    ap.add_argument("--preview", type=Path, metavar="DIR", help="write only the three family files, read only, into DIR (new or empty), and nothing else: no approved row, no record, no pull request text, nothing under dist/")
+    ap.add_argument("--preview", type=Path, metavar="DIR", help="write only the three family files into DIR (new or empty), and nothing else: no approved row, no record, no pull request text, nothing under dist/")
     args = ap.parse_args()
     if args.preview and args.out != ap.get_default("out"):
         ap.error("--preview writes into its own folder, so give it without --out")
@@ -292,8 +292,7 @@ def main() -> int:
         dest = args.preview.resolve()
         for rel, text in family.items():
             write(dest / rel, text)
-            (dest / rel).chmod(0o444)
-        print(f"preview of the hand-off for {sub['id']} {sub['version']} written to {dest}, read only; nothing else was written or changed")
+        print(f"preview of the hand-off for {sub['id']} {sub['version']} written to {dest}; nothing else was written or changed")
         for rel in family:
             print(f"  {rel}")
         if args.formcompiler:

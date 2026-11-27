@@ -2,6 +2,10 @@
 
 Why the registry's tools, schemas, data files and workflows are the way they are. Newest entry first.
 
+## The preview's files are left writable · 0.6.0 (tools/handoff.py)
+
+The preview first made its three files read only. FormAnything's Submit writes the preview into a temporary folder and removes it afterwards, and on Windows a read-only file stops a plain recursive delete, so the mode would have pushed work onto every caller for nothing: "read only" is how Submit shows the files, not a property they need on disk. The files are now written with the default mode; nothing else about the preview changes. Run here: the preview of the scratch FormBlocks submission into a new folder, the three files read back.
+
 ## The pull request texts, read as an owner reads them · 0.6.0 (tools/handoff.py)
 
 Read on the rehearsal of FormBlocks' submission, three things were wrong or unclear. The credit linked the author's name to the login's page, which reads as if NodeAgentc, Inc. were the account `nodemode-ai`; it now gives the author by name and the login as its own link, "NodeAgentc, Inc. ([nodemode-ai](https://github.com/nodemode-ai))", and the forked case names the login, not the author, as the maintainer, since an organisation cannot be one. For an app that is its own origin, formcompiler's text asked that the repository's README credit the repository itself; it now asks that the README and `NOTICE.md` name the author. FormPortal's text now says what the row holds (kind, identifier, oldest systems, group and status, which the owners change at release) so the owner opening it can compare without opening the file, and "FormBlocks's row" became "the row for FormBlocks". formadaptor's text gains the check formadaptor itself offers, `scripts/registry.py ids --compiler <formcompiler> --check`, and says it is in step only once formcompiler's entry is merged, so that pull request follows formcompiler's. The `alt_of` line is still written only into FormPortal's row, never into a text. Run here: the hand-off on the scratch FormBlocks submission, the three texts read whole.
