@@ -8,7 +8,8 @@ it starts only when an owner starts one. `tools/check.py` checks every rule it c
 ## The checks
 
 Each changed `submissions/<id>/` must pass all eight. The report names each check, and for a failure the rule, the
-file and the line.
+file and the line. What a check cannot settle by itself, such as a licence off the list, it marks for the owners'
+decision: that never fails the check, and the owners decide it before approving.
 
 1. **Shape.** `submission.json` follows the kit's `kit/schema/submission.schema.json` (`schema/submission.schema.json`
    is the same file). Its `version` is a release, x.yy.z with no suffix, and `origin.fork` is `nodemode-dev/<repo>`
