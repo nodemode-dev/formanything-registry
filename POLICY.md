@@ -102,6 +102,11 @@ what makes them safe to run on anyone's pull request, with a read-only token and
 
 ## What the registry does in return
 
+- Hands the app off before it merges the approval. The approving owner runs `tools/handoff.py <id>` on the
+  submission's pull request branch and puts the approved row it writes, which carries its hand-off record, into
+  `registry/approved.json` in that same pull request; then merges. The tools refuse an approved row without its
+  record, a row whose commit or version is not the submission's, and a row added in a pull request that does not
+  carry its submission.
 - Forks the approved repository into nodemode-dev and credits the original repository and its author by name in
   the fork's README and `NOTICE.md`, in `registry/approved.json` and in the app's FormPortal row. The fork is
   described as the forked build included with the Form family.
