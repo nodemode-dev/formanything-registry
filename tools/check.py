@@ -199,6 +199,7 @@ def check_shape(ctx: Context, out: Outcome) -> None:
         out.error("shape.files", f"the screenshot is missing; add the one README.md shows: {registry.FOLDER_RULE}", ctx.sub_file("screenshot.png"))
     else:
         ctx.screenshot = shots[0].name
+        check_screenshot(ctx, out, shots[0])
     if not path.is_file():
         return
     try:
@@ -227,12 +228,24 @@ def check_shape(ctx: Context, out: Outcome) -> None:
     fork = registry.fork_repository(sub["repository"])
     if sub["origin"]["fork"] != fork:
         out.error("shape.origin", f"origin.fork is {sub['origin']['fork']} but the fork of {sub['repository']} is {fork}, kept under the original repository's name", ctx.sub_file("submission.json"), json_line(ctx.text, "origin", "fork"))
-    ctx.valid = not out.errors or all(f.rule == "shape.files" for f in out.errors)
+    ctx.valid = not out.errors or all(f.rule in ("shape.files", "shape.screenshot") for f in out.errors)
     check_readme(ctx, out)
     check_changelog(ctx, out)
     provenance = read_text(folder / "PROVENANCE.md") if (folder / "PROVENANCE.md").is_file() else None
     if provenance is not None and len(re.sub(r"^#.*$", "", provenance, flags=re.M).strip()) < 100:
         out.error("shape.provenance", "PROVENANCE.md must state which public sources the behaviour was specified from and that no other product's code, binary, text, artwork or data was used", ctx.sub_file("PROVENANCE.md"), 1)
+
+
+def check_screenshot(ctx: Context, out: Outcome, path: Path) -> None:
+    name = path.name
+    size = path.lstat().st_size
+    if size > registry.SCREENSHOT_MAX:
+        out.error("shape.screenshot", f"{name} is {size / (1 << 20):.1f} MiB; the screenshot is at most {registry.SCREENSHOT_MAX >> 20} MiB, so save it smaller or as JPEG or WebP", ctx.sub_file(name))
+    kind = registry.image_type(file_head(path))
+    if kind is None:
+        out.error("shape.screenshot", f"{name} is not a PNG, JPEG or WebP image by its first bytes, whatever its name says; save the screenshot as one of those", ctx.sub_file(name))
+    elif path.suffix.lower() not in registry.SCREENSHOT_TYPES[kind]:
+        out.error("shape.screenshot", f"{name} holds a {kind} image by its first bytes, so its name must end in {' or '.join(registry.SCREENSHOT_TYPES[kind])}; rename it to {path.stem}{registry.SCREENSHOT_TYPES[kind][0]}", ctx.sub_file(name))
 
 
 def check_readme(ctx: Context, out: Outcome) -> None:

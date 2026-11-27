@@ -2,6 +2,10 @@
 
 Why the registry's tools, schemas, data files and workflows are the way they are. Newest entry first.
 
+## The screenshot is judged by its first bytes · 0.4.0 (tools/check.py, tools/registry.py)
+
+A name says nothing about what a file holds, and the folder is merged into this repository, so the screenshot is read, not trusted: its first sixteen bytes must be a PNG, JPEG or WebP signature, its name must end in an extension of that same type so GitHub shows it as what it is, and it is at most 5 MiB by its size on disk, which leaves room for a sharp full-window PNG and keeps the repository small. GIF is not taken: a screenshot is a still picture. Only the head and the size are read, so a large or hostile file costs nothing. These findings are `shape.screenshot` and, like `shape.files`, do not stop checks 2 to 8. Run here: a PNG name over `MZ` bytes, a JPEG named `.png`, a 6 MiB PNG, a GIF and a PNG named `shot` were each refused with the fix in the sentence; the honest folder passed.
+
 ## A submission folder holds four files and one screenshot · 0.4.0 (tools/check.py, tools/registry.py)
 
 The owner's answer of 27 November 2026: anything in `submissions/<id>/` beyond the four files and one screenshot is refused. Shape used to walk the folder with `rglob` and let through any number of images in any subfolder, judged by their names. It now lists the folder's own entries only, without walking into anything: a link, a folder or a file that is neither one of the four nor an image is refused by name, and the sentence carries the allowed list (`registry.FOLDER_RULE`, kept beside `SUBMISSION_FILES` so every message says the same). A file counts as the screenshot when its name ends in an image extension or its first bytes are an image; more than one is refused with all their names, none is refused, and the README may show only that one file. Run here on a throwaway FormBlocks submission under `/tmp`: an `app.py` and a `.DS_Store`, a `src/` folder, a second PNG, no screenshot, and a README that shows `../other.png` were each refused with one sentence naming the file; the honest folder passed all eight checks.
