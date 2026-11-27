@@ -665,6 +665,8 @@ CARGO_SECTIONS = ("dependencies", "build-dependencies", "dev-dependencies")
 PY_LOCKS = ("uv.lock", "poetry.lock", "pdm.lock", "Pipfile.lock")
 REQUIREMENT = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*(\[[^\]]*\])?\s*(.*)$")
 FLAGGED_LICENCE = re.compile(r"\b(AGPL|GPL|LGPL|SSPL|EUPL|CC-BY-NC)", re.I)
+MANIFEST_MAX = 1 << 20
+LOCK_MAX = 64 << 20
 
 
 def walk(root: Path, skip: set[str] = SKIP_DIRS):
@@ -685,8 +687,19 @@ def named_in_notice(name: str, names: set[str], body: str) -> bool:
     return bool(variants & names) or any(re.search(r"(?<![\w@/.-])%s(?![\w/-])" % re.escape(v), body) for v in variants)
 
 
-def npm_dependencies(ctx: Context, path: Path, out: Outcome) -> list[tuple[str, str, int]]:
-    text = read_text(path) or ""
+def read_manifest(ctx: Context, path: Path, out: Outcome, limit: int = MANIFEST_MAX) -> str | None:
+    assert ctx.tree is not None
+    size = path.lstat().st_size
+    if size > limit:
+        out.error("deps.manifest", f"{size} bytes, more than the {limit >> 20} MiB the checks read of this file, so its dependencies cannot be judged; keep it to what the app needs", ctx.tree_file(path.relative_to(ctx.tree).as_posix()))
+        return None
+    return read_text(path)
+
+
+def npm_dependencies(ctx: Context, path: Path, out: Outcome) -> list[tuple[str, str, int, str]]:
+    text = read_manifest(ctx, path, out)
+    if text is None:
+        return []
     try:
         doc = json.loads(text)
     except ValueError as e:
@@ -695,15 +708,18 @@ def npm_dependencies(ctx: Context, path: Path, out: Outcome) -> list[tuple[str, 
     found = []
     for section in NPM_SECTIONS:
         deps = doc.get(section) if isinstance(doc, dict) else None
-        for name in deps or {}:
-            found.append((name, path.relative_to(ctx.tree).as_posix(), json_line(text, section, name)))
+        for name in deps if isinstance(deps, dict) else {}:
+            found.append((name, path.relative_to(ctx.tree).as_posix(), json_line(text, section, name), section))
     return found
 
 
 def npm_flagged(ctx: Context, lock: Path, out: Outcome) -> None:
+    text = read_manifest(ctx, lock, out, LOCK_MAX)
     try:
-        doc = json.loads(lock.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        doc = json.loads(text or "")
+    except ValueError:
+        return
+    if not isinstance(doc, dict):
         return
     rel = lock.relative_to(ctx.tree).as_posix()
     flagged = []
@@ -717,10 +733,10 @@ def npm_flagged(ctx: Context, lock: Path, out: Outcome) -> None:
         out.notes.append(f"for the owners: {rel} ships packages under licences the family limits in a distributed build: {', '.join(sorted(flagged))}")
 
 
-def python_dependencies(ctx: Context, path: Path, out: Outcome) -> list[tuple[str, str, int]]:
+def python_dependencies(ctx: Context, path: Path, out: Outcome) -> list[tuple[str, str, int, str]]:
     rel = path.relative_to(ctx.tree).as_posix()
     found = []
-    for n, raw in enumerate((read_text(path) or "").splitlines(), 1):
+    for n, raw in enumerate((read_manifest(ctx, path, out) or "").splitlines(), 1):
         line = raw.split(" #", 1)[0].split("\t#", 1)[0].strip()
         if not line or line.startswith("#") or line.startswith(("-r ", "-c ", "--requirement", "--constraint")):
             continue
@@ -733,27 +749,31 @@ def python_dependencies(ctx: Context, path: Path, out: Outcome) -> list[tuple[st
         spec = m.group(3).split(";", 1)[0].strip()
         if not re.match(r"^===?\s*[A-Za-z0-9.+!-]+$", spec):
             out.error("deps.pinned", f"{m.group(1)} is not pinned to one version with ==", ctx.tree_file(rel), n)
-        found.append((m.group(1), rel, n))
+        found.append((m.group(1), rel, n, "requirements"))
     return found
 
 
-def cargo_dependencies(ctx: Context, path: Path, out: Outcome) -> tuple[list[tuple[str, str, int]], bool]:
+def cargo_dependencies(ctx: Context, path: Path, out: Outcome) -> tuple[list[tuple[str, str, int, str]], bool]:
     import tomllib
 
     rel = path.relative_to(ctx.tree).as_posix()
-    text = read_text(path) or ""
+    text = read_manifest(ctx, path, out)
+    if text is None:
+        return [], False
     try:
         doc = tomllib.loads(text)
     except tomllib.TOMLDecodeError as e:
         out.error("deps.manifest", f"not TOML: {e}", ctx.tree_file(rel))
         return [], False
-    tables = [doc] + [t for t in (doc.get("target") or {}).values() if isinstance(t, dict)]
+    targets = doc.get("target") if isinstance(doc.get("target"), dict) else {}
+    tables = [doc] + [t for t in targets.values() if isinstance(t, dict)]
     found = []
     for table in tables:
         for section in CARGO_SECTIONS:
-            for name in table.get(section) or {}:
+            deps = table.get(section)
+            for name in deps if isinstance(deps, dict) else {}:
                 m = re.search(r"^\s*(?:\[[^\]]*dependencies\.)?%s\b" % re.escape(name), text, flags=re.M)
-                found.append((name, rel, line_of(text, m.start()) if m else 1))
+                found.append((name, rel, line_of(text, m.start()) if m else 1, section))
     return found, "workspace" in doc
 
 
@@ -764,7 +784,7 @@ def check_dependencies(ctx: Context, out: Outcome) -> None:
     locate_entry(ctx)
     toolchain = (ctx.entry or {}).get("toolchain") if isinstance((ctx.entry or {}).get("toolchain"), dict) else {}
     files = list(walk(tree))
-    deps: list[tuple[str, str, int]] = []
+    deps: list[tuple[str, str, int, str]] = []
     package_jsons = [p for p in files if p.name == "package.json"]
     for p in package_jsons:
         lock = next((p.parent / n for n in ("package-lock.json", "npm-shrinkwrap.json") if (p.parent / n).is_file()), None)
@@ -792,15 +812,18 @@ def check_dependencies(ctx: Context, out: Outcome) -> None:
     if not notice.is_file():
         out.error("deps.notice", "NOTICE.md is missing; it has a row for every direct dependency", ctx.tree_file("NOTICE.md"))
         return
-    body = (read_text(notice) or "").lower()
+    notice_text = read_manifest(ctx, notice, out)
+    if notice_text is None:
+        return
+    body = notice_text.lower()
     names = notice_names(body)
     seen: set[str] = set()
-    for name, rel, line in deps:
+    for name, rel, line, section in deps:
         if name.lower() in seen:
             continue
         seen.add(name.lower())
         if not named_in_notice(name, names, body):
-            out.error("deps.notice", f"{name} has no row in NOTICE.md", ctx.tree_file(rel), line)
+            out.error("deps.notice", f"{name}, in {section} of {rel}, has no row in NOTICE.md; add one with its licence and where it is used, since every direct dependency needs one, build tools included", ctx.tree_file(rel), line)
     out.notes.append(f"{len(seen)} direct dependencies in {len(package_jsons)} package.json, {len(requirements)} requirements and {len(cargo_tomls)} Cargo.toml files")
 
 
