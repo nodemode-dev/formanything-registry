@@ -99,6 +99,7 @@ class Context:
     entry_text: str = ""
     screenshot: str = ""
     links: dict[str, str] = field(default_factory=dict)
+    licence_to_decide: bool = False
 
     def sub_file(self, name: str) -> str:
         return f"{self.label}/{name}"
@@ -446,7 +447,8 @@ def check_repository(ctx: Context, out: Outcome) -> None:
     spdx = sub["licence"]
     row = registry.licence_row(licences, spdx)
     if row is None:
-        out.error("repository.licence-list", f"{spdx} is not on registry/licences.json; an owner may add another open-source licence there in the same pull request", ctx.sub_file("submission.json"), json_line(ctx.text, "licence"))
+        accepted = ", ".join(str(r.get("id")) for r in licences)
+        out.decisions.append(f"{spdx} is not one of the accepted licences in registry/licences.json ({accepted}); the checks do not refuse it, and it may affect whether the app is approved")
     elif row.get("copyleft"):
         out.notes.append(f"{spdx} is copyleft: if approved, the app cannot share code with the Apache-2.0 apps, and the review says so")
     obtain_tree(ctx, out)
@@ -458,10 +460,13 @@ def check_repository(ctx: Context, out: Outcome) -> None:
         return
     text = read_text(ctx.tree / found[0]) or ""
     matched = registry.identify_licences(text, licences)
-    if not matched:
-        out.error("repository.licence-file", "the text does not read as any licence on registry/licences.json", ctx.tree_file(found[0]), 1)
-    elif row is not None and spdx not in matched:
-        out.error("repository.licence-match", f"the text reads as {' or '.join(matched)} but submission.json declares {spdx}", ctx.tree_file(found[0]), 1)
+    if not matched and row is None:
+        ctx.licence_to_decide = True
+        out.notes.append(f"{found[0]} was not compared with {spdx}, which the checks do not know; the owners read it")
+    elif not matched:
+        out.error("repository.licence-file", f"the text does not read as {spdx}, which submission.json declares; put the licence's own text in {found[0]}", ctx.tree_file(found[0]), 1)
+    elif spdx not in matched:
+        out.error("repository.licence-match", f"the text reads as {' or '.join(matched)} but submission.json declares {spdx}; declare the licence the text is, or put {spdx}'s own text in {found[0]}", ctx.tree_file(found[0]), 1)
 
 
 def check_agent_manifest(ctx: Context, out: Outcome) -> None:
@@ -524,6 +529,9 @@ def check_contract(ctx: Context, out: Outcome) -> None:
         return
     musts = [p for p in data["problems"] if p["level"] == "MUST"]
     for p in musts:
+        if p["clause"] == "8.1" and ctx.licence_to_decide:
+            out.decisions.append(f"the kit's clause 8.1 does not recognise LICENSE ({p['message']}); that is the same decision as check 2's about {ctx.submission['licence']}, so it is not a failure here")
+            continue
         out.error(f"contract.{p['clause']}", f"{p['rule']}: {p['message']}", ctx.tree_file(p["file"]) if p["file"] else ctx.tree_label, p["line"] or 0)
     if bool(musts) == data["ok"] or (done.returncode == 0) != data["ok"]:
         out.error("contract.kit", f"the kit's report is not consistent: ok is {data['ok']}, {len(musts)} MUST problems, exit {done.returncode}", "kit/tools/formapp.py")
