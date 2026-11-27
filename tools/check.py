@@ -1048,8 +1048,18 @@ def check_refusals(ctx: Context, out: Outcome) -> None:
             out.notes.append(f"{rule}: {count - SHOWN_PER_RULE} more not shown")
 
 
-def taken_names(ctx: Context, approved: bool) -> list[dict]:
+def taken_names(ctx: Context, approved: bool, selves: list[str]) -> list[dict]:
     sub_id = ctx.submission["id"]
+    own = registry.fork_repository(ctx.submission["repository"]).lower() if registry.in_organisation(ctx.submission["repository"]) else ""
+
+    def mine(where: str, app_id, repository) -> bool:
+        if approved and app_id == sub_id:
+            return True
+        if own and app_id == sub_id and str(repository or "").lower().removeprefix("https://github.com/") == own:
+            selves.append(where)
+            return True
+        return False
+
     taken: list[dict] = []
     fc = ctx.args.formcompiler.resolve()
     for p in sorted((fc / "apps").glob("*.json")):
@@ -1060,7 +1070,7 @@ def taken_names(ctx: Context, approved: bool) -> list[dict]:
         if not isinstance(e, dict):
             continue
         cat = e.get("catalog") if isinstance(e.get("catalog"), dict) else {}
-        if approved and cat.get("id") == sub_id:
+        if mine(f"formcompiler apps/{p.name}", cat.get("id"), e.get("repository")):
             continue
         taken.append({"where": f"formcompiler apps/{p.name}", "ids": [e.get("app"), cat.get("id")], "names": [e.get("title"), cat.get("name")], "identifier": cat.get("identifier"), "repository": e.get("repository")})
     if ctx.args.formadaptor:
@@ -1069,10 +1079,10 @@ def taken_names(ctx: Context, approved: bool) -> list[dict]:
         except (OSError, ValueError, AttributeError):
             rows = []
         for r in rows:
-            if isinstance(r, dict) and not (approved and r.get("catalog") == sub_id):
+            if isinstance(r, dict) and not mine(f"formadaptor spec/ids.json ({r.get('app')})", r.get("catalog"), f"{registry.FORK_OWNER}/{r.get('repo')}"):
                 taken.append({"where": f"formadaptor spec/ids.json ({r.get('app')})", "ids": [r.get("app"), r.get("catalog"), r.get("site")], "names": [], "identifier": None, "repository": f"{registry.FORK_OWNER}/{r.get('repo')}"})
     for r in portal_products(ctx):
-        if not (approved and r.get("id") == sub_id):
+        if not mine(f"formportal catalog/products.json ({r.get('id')})", r.get("id"), r.get("repository")):
             taken.append({"where": f"formportal catalog/products.json ({r.get('id')})", "ids": [r.get("id")], "names": [r.get("name")], "identifier": r.get("identifier"), "repository": None})
     return taken
 
@@ -1113,7 +1123,11 @@ def check_names(ctx: Context, out: Outcome) -> None:
     fork = registry.fork_repository(sub["repository"]) or ""
     sub_file = ctx.sub_file("submission.json")
     sub_id, sub_name = registry.normalise_name(sub["id"]), registry.normalise_name(sub["name"])
-    for t in taken_names(ctx, approved):
+    selves: list[str] = []
+    taken = taken_names(ctx, approved, selves)
+    if selves:
+        out.notes.append(f"{', '.join(selves)} already list {sub['id']} as {fork}, the submitted repository, so they are this app's own entries and not names taken by another")
+    for t in taken:
         if sub_id in {registry.normalise_name(i) for i in t["ids"] if i}:
             out.error("names.taken", f"the id {sub['id']} is taken by {t['where']}", sub_file, json_line(ctx.text, "id"))
         if sub_name in {registry.normalise_name(n) for n in t["names"] if n}:
