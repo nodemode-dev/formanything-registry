@@ -2,6 +2,10 @@
 
 Why the registry's tools, schemas, data files and workflows are the way they are. Newest entry first.
 
+## The clause 8.1 bridge is gone · 0.5.0 (tools/check.py)
+
+0.4.0 moved a clause 8.1 failure of check 3 into the owners' decisions when check 2 had already marked the licence, because the kit then refused a `LICENSE` it did not recognise. The kit copied in 0.4.0 no longer fails 8.1 for an unlisted licence (only an empty `LICENSE` fails it); it lists the licence under its report's `marked` instead, so the bridge could never fire and is taken out with the flag that fed it. The licence point in the report's decisions comes from check 2, which reads `registry/licences.json`. Run here before the change on a FormBlocks clone under the scratch folder, relicensed throughout under the Unlicense: the kit's report had no MUST problem and two `marked` items, check 3 passed with no decision, and the one decision was check 2's; after the change the same run printed the same report.
+
 ## A row arrives with its submission · 0.4.0 (tools/check.py)
 
 The self-check sees the tree as it is and cannot tell which pull request brought a row. `--changed` can: when `registry/approved.json` is among the changed files, each row that is new or different from the base's (`git show <base>:registry/approved.json`, read as data) must belong to a submission folder the same change touches, or the run fails with a registry problem that says the row goes into the submission's own pull request, after the hand-off. A removed row is not this rule's business. Run here in a git copy of the registry under `/tmp` with `origin/main` set by hand: a branch adding `submissions/formblocks/` and its row raised no registry problem (its check 2 failed only because the private repository cannot be fetched from here); a branch adding the row alone, the submission already on the base, was refused with that sentence.

@@ -99,7 +99,6 @@ class Context:
     entry_text: str = ""
     screenshot: str = ""
     links: dict[str, str] = field(default_factory=dict)
-    licence_to_decide: bool = False
 
     def sub_file(self, name: str) -> str:
         return f"{self.label}/{name}"
@@ -472,7 +471,6 @@ def check_repository(ctx: Context, out: Outcome) -> None:
     text = read_text(ctx.tree / found[0]) or ""
     matched = registry.identify_licences(text, licences)
     if not matched and row is None:
-        ctx.licence_to_decide = True
         out.notes.append(f"{found[0]} was not compared with {spdx}, which the checks do not know; the owners read it")
     elif not matched:
         out.error("repository.licence-file", f"the text does not read as {spdx}, which submission.json declares; put the licence's own text in {found[0]}", ctx.tree_file(found[0]), 1)
@@ -540,9 +538,6 @@ def check_contract(ctx: Context, out: Outcome) -> None:
         return
     musts = [p for p in data["problems"] if p["level"] == "MUST"]
     for p in musts:
-        if p["clause"] == "8.1" and ctx.licence_to_decide:
-            out.decisions.append(f"the kit's clause 8.1 does not recognise LICENSE ({p['message']}); that is the same decision as check 2's about {ctx.submission['licence']}, so it is not a failure here")
-            continue
         out.error(f"contract.{p['clause']}", f"{p['rule']}: {p['message']}", ctx.tree_file(p["file"]) if p["file"] else ctx.tree_label, p["line"] or 0)
     if bool(musts) == data["ok"] or (done.returncode == 0) != data["ok"]:
         out.error("contract.kit", f"the kit's report is not consistent: ok is {data['ok']}, {len(musts)} MUST problems, exit {done.returncode}", "kit/tools/formapp.py")
