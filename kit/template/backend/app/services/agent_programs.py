@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 
 from app.core import config, guard
-from app.services import agent_lookup, terminal
+from app.services import agent_lookup, batch_words, terminal
 
 CONTRACT = "2.2.1"
 KINDS = ("claude", "codex", "cursor", "antigravity")
@@ -207,6 +207,15 @@ def codex_args(port: int) -> list[str]:
             "-c", f"developer_instructions={json.dumps(NOTE)}"]
 
 
+def start_words(words: list[str]) -> list[str]:
+    if os.name == "nt":
+        try:
+            words = batch_words.windows_words(words)
+        except batch_words.Unsafe as err:
+            raise LookupError(str(err)) from None
+    return agent_lookup.start_argv(words)
+
+
 def open_terminal(kind: str, port: int, cols: int, rows: int, prompt: str | None = None, resume: str | None = None) -> dict:
     if kind not in KINDS:
         raise ValueError(f"No agent program called {kind}")
@@ -220,7 +229,7 @@ def open_terminal(kind: str, port: int, cols: int, rows: int, prompt: str | None
         if found.state != "runs" or not found.path:
             raise LookupError(said(found))
         extra = claude_args(port, prompt, resume) if kind == "claude" else codex_args(port) if kind == "codex" else []
-        argv = agent_lookup.start_argv([found.path, *extra])
+        argv = start_words([found.path, *extra])
         own = tab_folder(kind) if kind in OWN_FOLDER else None
         folder = own or Path(terminal.workdir())
         token = guard.issue_run_token(SCOPE, kind)
@@ -240,7 +249,7 @@ def open_terminal(kind: str, port: int, cols: int, rows: int, prompt: str | None
                 remove_antigravity(own, token)
             raise
         if kind == "claude" and prompt:
-            session.argv = agent_lookup.start_argv([found.path, *claude_args(port, None, resume)])
+            session.argv = start_words([found.path, *claude_args(port, None, resume)])
         session.on_close.append(lambda: guard.revoke_run_token(token))
         if filed:
             session.on_close.append(lambda: remove_antigravity(own, token))

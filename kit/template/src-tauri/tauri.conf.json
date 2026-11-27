@@ -24,16 +24,22 @@
     ],
     "macOSPrivateApi": true,
     "security": {
-      "csp": null
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; form-action 'none'"
     }
   },
   "bundle": {
     "active": true,
     "targets": "all",
     "category": "Productivity",
-    "shortDescription": "The smallest real Form app",
+    "shortDescription": "The smallest real Form app: an engine, a window and a list of notes, ready to become a new app.",
     "longDescription": "The smallest real Form app: an engine, a window and a list of notes, ready to become a new app.",
     "copyright": "Copyright 2026 NodeAgentc, Inc.",
+    "licenseFile": "../LICENSE",
+    "linux": {
+      "deb": { "files": { "/usr/share/doc/formstarter/LICENSE": "../LICENSE", "/usr/share/doc/formstarter/NOTICE.md": "../NOTICE.md" } },
+      "rpm": { "files": { "/usr/share/licenses/formstarter/LICENSE": "../LICENSE", "/usr/share/doc/formstarter/NOTICE.md": "../NOTICE.md" } },
+      "appimage": { "files": { "/usr/share/doc/formstarter/LICENSE": "../LICENSE", "/usr/share/doc/formstarter/NOTICE.md": "../NOTICE.md" } }
+    },
     "resources": { "engine": "engine" },
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"],
     "macOS": {

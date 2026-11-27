@@ -99,7 +99,6 @@ class Context:
     entry_text: str = ""
     screenshot: str = ""
     links: dict[str, str] = field(default_factory=dict)
-    licence_to_decide: bool = False
 
     def sub_file(self, name: str) -> str:
         return f"{self.label}/{name}"
@@ -229,9 +228,8 @@ def check_shape(ctx: Context, out: Outcome) -> None:
         out.error("shape.folder", f"the folder is named {folder.name} but the id is {sub['id']}; they must be the same", ctx.sub_file("submission.json"), json_line(ctx.text, "id"))
     if not registry.version_ok(sub["version"]):
         out.error("shape.version", f"version {sub['version']!r} is a pre-release; the registry takes a released version, x.yy.z with no suffix", ctx.sub_file("submission.json"), json_line(ctx.text, "version"))
-    fork = registry.fork_repository(sub["repository"])
-    if sub["origin"]["fork"] != fork:
-        out.error("shape.origin", f"origin.fork is {sub['origin']['fork']} but the fork of {sub['repository']} is {fork}, kept under the original repository's name", ctx.sub_file("submission.json"), json_line(ctx.text, "origin", "fork"))
+    for key, message in registry.origin_problems(sub):
+        out.error("shape.origin", message, ctx.sub_file("submission.json"), json_line(ctx.text, "origin", key))
     ctx.valid = not out.errors or all(f.rule in ("shape.files", "shape.screenshot") for f in out.errors)
     check_readme(ctx, out)
     check_changelog(ctx, out)
@@ -426,7 +424,7 @@ def obtain_tree(ctx: Context, out: Outcome) -> None:
         if kind:
             out.notes.append(f"{owner} is {kind} on GitHub; any account may submit, and the review checks who speaks for it (docs/REVIEWING.md)")
         if kind == "an organisation" and sub["origin"]["login"].lower() == owner.lower():
-            out.notes.append(f"origin.login is the organisation {owner}, which cannot be made a maintainer of the fork; the owners ask it to name the people who will be")
+            out.notes.append(f"origin.login is the organisation {owner}, which cannot be made a maintainer of {sub['origin']['fork']}; the owners ask it to name the people who will be")
         if private is None:
             out.notes.append(f"whether {owner}/{repo} is public is not known: {problem}")
         elif private and owner != registry.FORK_OWNER:
@@ -449,11 +447,15 @@ def obtain_tree(ctx: Context, out: Outcome) -> None:
 def check_repository(ctx: Context, out: Outcome) -> None:
     sub = ctx.submission
     origin = sub["origin"]["repository"]
+    kept = sub["origin"]["fork"]
+    if registry.in_organisation(sub["repository"]):
+        own = ", the repository is its own origin" if origin.lower() == sub["repository"].lower() else ""
+        out.notes.append(f"{kept} is already in {registry.FORK_OWNER}: no fork is made{own}, it is what formcompiler builds, and the credit still names {sub['origin']['author']} ({sub['origin']['login']})")
     if origin != sub["repository"]:
         out.notes.append(f"the submitted repository is {sub['repository']}; the credit goes to {origin} and {sub['origin']['author']}")
     origin_owner = (registry.parse_repository(origin) or ("", ""))[0]
     if origin_owner.lower() != sub["origin"]["login"].lower():
-        out.notes.append(f"origin.login is {sub['origin']['login']} and {origin} belongs to {origin_owner}: the owners confirm that {sub['origin']['login']} speaks for {origin_owner} before the fork's maintainer access goes to {sub['origin']['login']}")
+        out.notes.append(f"origin.login is {sub['origin']['login']} and {origin} belongs to {origin_owner}: the owners confirm that {sub['origin']['login']} speaks for {origin_owner} before maintainer access to {kept} goes to {sub['origin']['login']}")
     licences, _ = registry.load_licences()
     spdx = sub["licence"]
     row = registry.licence_row(licences, spdx)
@@ -472,7 +474,6 @@ def check_repository(ctx: Context, out: Outcome) -> None:
     text = read_text(ctx.tree / found[0]) or ""
     matched = registry.identify_licences(text, licences)
     if not matched and row is None:
-        ctx.licence_to_decide = True
         out.notes.append(f"{found[0]} was not compared with {spdx}, which the checks do not know; the owners read it")
     elif not matched:
         out.error("repository.licence-file", f"the text does not read as {spdx}, which submission.json declares; put the licence's own text in {found[0]}", ctx.tree_file(found[0]), 1)
@@ -540,12 +541,12 @@ def check_contract(ctx: Context, out: Outcome) -> None:
         return
     musts = [p for p in data["problems"] if p["level"] == "MUST"]
     for p in musts:
-        if p["clause"] == "8.1" and ctx.licence_to_decide:
-            out.decisions.append(f"the kit's clause 8.1 does not recognise LICENSE ({p['message']}); that is the same decision as check 2's about {ctx.submission['licence']}, so it is not a failure here")
-            continue
         out.error(f"contract.{p['clause']}", f"{p['rule']}: {p['message']}", ctx.tree_file(p["file"]) if p["file"] else ctx.tree_label, p["line"] or 0)
     if bool(musts) == data["ok"] or (done.returncode == 0) != data["ok"]:
         out.error("contract.kit", f"the kit's report is not consistent: ok is {data['ok']}, {len(musts)} MUST problems, exit {done.returncode}", "kit/tools/formapp.py")
+    for m in data.get("marked") or []:
+        where = f" ({ctx.tree_file(m['file'])}:{m['line']})" if m["file"] and m["line"] else f" ({ctx.tree_file(m['file'])})" if m["file"] else ""
+        out.decisions.append(f"the kit marks clause {m['clause']}: {m['message']}{where}")
     c = data["counts"]
     out.notes.append(f"Form App Contract {data['contract']} on {data['app'] or '(no app found)'} {data['version'] or ''}: {c['checked']} clauses checked, {c['must_failed']} MUST failed, {c['should_failed']} SHOULD not held, {c['review']} left to the owners' review".replace("  ", " "))
     for p in data["problems"]:
@@ -1058,7 +1059,8 @@ def check_names(ctx: Context, out: Outcome) -> None:
         if t["identifier"] and t["identifier"] == sub["identifier"]:
             out.error("names.taken", f"the identifier {sub['identifier']} is taken by {t['where']}", sub_file, json_line(ctx.text, "identifier"))
         if t["repository"] and str(t["repository"]).lower() == fork.lower():
-            out.error("names.taken", f"the fork would be {fork}, which {t['where']} already uses; the original repository needs another name", sub_file, json_line(ctx.text, "repository"))
+            said = f"{fork} is already in {registry.FORK_OWNER}, and {t['where']} already uses it; the repository" if registry.in_organisation(sub["repository"]) else f"the fork would be {fork}, which {t['where']} already uses; the original repository"
+            out.error("names.taken", f"{said} needs another name", sub_file, json_line(ctx.text, "repository"))
     vendors = vendor_names(ctx)
     fields = {"id": sub["id"], "name": sub["name"], "identifier": sub["identifier"], "repository": fork.partition("/")[2]}
     for key, value in fields.items():

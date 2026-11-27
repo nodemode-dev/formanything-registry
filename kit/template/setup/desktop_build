@@ -9,4 +9,4 @@ command -v cargo >/dev/null 2>&1 || app_die "Rust not found; run ./formstarter i
 cd "$FORMSTARTER_ROOT"
 [ -n "$(ls src-tauri/icons 2>/dev/null)" ] || app_say "src-tauri/icons is empty: the bundle needs the app's icons, see src-tauri/HASHOUT_LOG.md"
 frontend/node_modules/.bin/tauri build "$@"
-app_say "bundles are in src-tauri/target/release/bundle"
+app_say "bundles are in ${CARGO_TARGET_DIR:-$FORMSTARTER_ROOT/src-tauri/target}/release/bundle"

@@ -113,7 +113,7 @@ the schema does not list is refused.
 | `minimum_os` | The oldest system the app runs on, with all three of `macos`, `windows` and `linux`, for example `{"macos": "macOS 13", "windows": "", "linux": ""}`. Leave a value empty when there is nothing to say. |
 | `author` | The person or organisation who made the app, as they want to be credited, up to 100 characters. |
 | `contact` | An email address or a URL where the owners reach you during the review, 3 to 200 characters. |
-| `origin` | The original repository and its author, who are credited by name when the app is forked into nodemode-dev: `repository` (as above), `author`, `login` (the GitHub login of the person added as a maintainer of the fork; for an organisation's app, a person who speaks for it, since an organisation cannot be a maintainer) and `fork` (`nodemode-dev/<repo>`, with the submitted repository's name). Usually `repository` is the same as above; it differs when the submitted repository is itself a fork of someone else's work. |
+| `origin` | The original repository and its author, who are credited by name when the app is forked into nodemode-dev: `repository` (as above), `author`, `login` (the GitHub login of the person added as a maintainer of the fork; for an organisation's app, a person who speaks for it, since an organisation cannot be a maintainer) and `fork` (`nodemode-dev/<repo>`, with the submitted repository's name). Usually `repository` is the same as above; it differs when the submitted repository is itself a fork of someone else's work. For an app whose repository is already in nodemode-dev, `fork` is that repository, nothing is forked, and an `origin.repository` in nodemode-dev must be the submitted repository. |
 
 The fields are the ones FormPortal's catalogue row and formcompiler's entry need, so `tools/handoff.py` can write
 both from this file and the app's own `apps/<id>.json` after approval.
@@ -182,6 +182,12 @@ changed since the last one. Later versions add an entry above it.
    starts the first build. formcompiler builds, signs and drafts the release `v<version>` on the fork for macOS,
    Windows and Linux, and an owner publishes it. FormPortal offers the app from its next catalogue refresh, and
    formadaptor proposes the app's skills and agent description to the family's agent repositories.
+
+When the submitted repository already lives in nodemode-dev, as FormBlocks does at `nodemode-dev/formblocks`, it
+names that repository as both `repository` and `origin.fork`, and nothing is forked: the repository is its own
+origin and is what formcompiler builds, later updates are pull requests to it, the author in `origin` is still
+credited by name and `origin.login` is a maintainer of it, the approved row says `forked: false`, and the
+hand-off's pull requests say the app is already in the organisation instead of describing a fork.
 
 ## Updating an app
 

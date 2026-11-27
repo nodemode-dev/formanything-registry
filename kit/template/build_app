@@ -51,8 +51,8 @@ py="$(app_python)" || app_die "Python 3.12 or newer is required"
 app_node_ok || app_die "Node 22.12 or newer is required"
 app_rust_env
 command -v rustc >/dev/null 2>&1 && command -v cargo >/dev/null 2>&1 || app_die "Rust is missing; install it from https://rustup.rs, then run ./build_app again"
-if [ "$os" = linux ] && ! pkg-config --exists webkit2gtk-4.1 2>/dev/null; then
-  app_die "the desktop shell needs system libraries; on Debian or Ubuntu: sudo apt install libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf"
+if [ "$os" = linux ] && ! pkg-config --exists webkit2gtk-4.1 dbus-1 2>/dev/null; then
+  app_die "the desktop shell needs system libraries; on Debian or Ubuntu: sudo apt install build-essential pkg-config libwebkit2gtk-4.1-dev libdbus-1-dev"
 fi
 version="$("$py" -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' src-tauri/tauri.conf.json)"
 app_say "building FormStarter $version from $(pwd)"

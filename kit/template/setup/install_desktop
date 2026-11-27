@@ -9,9 +9,9 @@ if ! command -v cargo >/dev/null 2>&1; then
   app_say "Rust is not installed. Install it from https://rustup.rs then rerun ./formstarter install-desktop"
   exit 1
 fi
-if [ "$(app_os)" = linux ] && ! pkg-config --exists webkit2gtk-4.1 2>/dev/null; then
+if [ "$(app_os)" = linux ] && ! pkg-config --exists webkit2gtk-4.1 dbus-1 2>/dev/null; then
   app_say "the desktop shell needs system libraries. On Debian or Ubuntu run:"
-  app_say "sudo apt install libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf"
+  app_say "sudo apt install build-essential pkg-config libwebkit2gtk-4.1-dev libdbus-1-dev"
   exit 1
 fi
 [ -x "$FORMSTARTER_ROOT/frontend/node_modules/.bin/tauri" ] || ( cd "$FORMSTARTER_ROOT/frontend" && npm install )

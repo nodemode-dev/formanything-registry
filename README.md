@@ -28,6 +28,9 @@ is built and released. This repository records what was proposed, what was check
    and author it credits, the commit, the version, who approved it, the date and the hand-off's record. Then the
    owner merges.
 6. nodemode-dev forks the app's repository, and an owner opens the three pull requests from the hand-off's files.
+   An app whose repository already lives in nodemode-dev, as FormBlocks does, is not forked: that repository is
+   its own origin and is what formcompiler builds, its author is still credited, its approved row says
+   `forked: false`, and the pull requests say it is already in the organisation.
 7. formcompiler builds the fork and drafts a release on it. An owner publishes the release, and FormPortal offers
    the app from its next catalogue refresh.
 
@@ -40,7 +43,7 @@ An app is approved when, and only when, a code owner merged its submission and i
 
 - the repository at the recorded commit passed every check in [POLICY.md](POLICY.md);
 - an owner read it against the standards in the same file and found it fit to be built with the Form family;
-- that commit, forked into nodemode-dev, is what formcompiler builds first, signed in formcompiler's one place.
+- that commit, forked into nodemode-dev or already there, is what formcompiler builds first, signed in formcompiler's one place.
 
 It does not say:
 
@@ -59,7 +62,7 @@ submissions/<id>/                 one proposed app: submission.json, README.md, 
 kit/                              the Form App Contract kit, an unchanged copy of FormAnything's kit/
 kit/kit.sha256                    the SHA-256 of every file of that copy
 schema/submission.schema.json     the shape of submission.json, an exact copy of kit/schema/submission.schema.json
-registry/approved.json            every approved app: id, fork, origin, commit, version, approver, date, hand-off
+registry/approved.json            every approved app: id, fork, forked, origin, commit, version, approver, date, hand-off
 registry/licences.json            the eight accepted licences; another is marked for the owners' decision
 registry/blocklist.json           ids and versions that are refused
 tools/check_kit.py                fails when the kit copy or the schema copy differs from kit/kit.sha256

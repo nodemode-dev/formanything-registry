@@ -26,6 +26,7 @@ FormStarter is a Form family desktop app: a Python and FastAPI engine in `backen
 - `skills/` holds the packs (`formstarter-harness` for changing this code, `formstarter-driving` for using the running app); `./formstarter agents sync` mirrors them into `.claude/skills` and `.agents/skills` and writes `agents/manifest.json`. Never edit the mirrors or the manifest by hand.
 - `frontend/src/dock/` is the family's shared agent dock, copied unchanged and checked against its `MANIFEST.json`; reach it through `frontend/src/dock-adapter.ts`.
 - `apps/formstarter.json` and `apps/products-row.json` are the proposed registry entry and portal row.
+- Licence: Apache-2.0 (`LICENSE`), Copyright 2026 NodeAgentc, Inc. Code is taken only from Apache-2.0 or more permissive sources, never from a GPL repository, keeps its own notice and gets its `NOTICE.md` row.
 - `README.md` follows the Form family layout; keep it honest about what the current version does.
 
 ## Commits

@@ -67,14 +67,7 @@ fn stays_home(target: &tauri::Url, home: &str) -> bool {
     }
 }
 
-fn close_splash(handle: &tauri::AppHandle) {
-    if let Some(splash) = handle.get_webview_window("splash") {
-        let _ = splash.close();
-    }
-}
-
 fn fail(handle: &tauri::AppHandle, message: &str) {
-    close_splash(handle);
     handle.dialog().message(message).title("FormStarter").blocking_show();
     kill_backend(handle);
     handle.exit(1);
