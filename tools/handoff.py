@@ -169,6 +169,12 @@ def pr_texts(sub: dict, app: str, entry_rel: str, who: dict, row: dict) -> dict[
     source = f"submissions/{sub['id']}/ in nodemode-dev/formanything-registry, reviewed at {sub['repository']} commit `{sub['commit']}`"
     credit_text = "\n".join(credit_lines(sub, who))
     forked_word = "the forked build included with the Form family" if who["forked"] else "already in the organisation"
+    if who["forked"]:
+        exists = f", forked from `{who['origin']}`, with its README and `NOTICE.md` crediting {who['author']}."
+    elif who["credited"]:
+        exists = f" already, so no fork is made; its README and `NOTICE.md` credit `{who['origin']}` and {who['author']} by name."
+    else:
+        exists = f" already, so no fork is made; its README and `NOTICE.md` name {who['author']} as its author."
     texts = {
         "formcompiler": [
             f"# feat(apps): add {app} {sub['version']}, {forked_word}",
@@ -188,7 +194,7 @@ def pr_texts(sub: dict, app: str, entry_rel: str, who: dict, row: dict) -> dict[
             "",
             "## Before the first build",
             "",
-            f"- `{who['fork']}` exists in nodemode-dev" + (f", forked from `{who['origin']}`, with its README and `NOTICE.md` crediting {who['author']}." if who["forked"] else f" already, so no fork is made; its README and `NOTICE.md` credit `{who['origin']}` and {who['author']} by name." if who["credited"] else f" already, so no fork is made; its README and `NOTICE.md` name {who['author']} as its author."),
+            f"- `{who['fork']}` exists in nodemode-dev" + exists,
             f"- formcompiler's release credential reaches `{who['fork']}`.",
         ],
         "formportal": [

@@ -423,7 +423,8 @@ def fetch_failure(owner: str, repo: str, commit: str, stderr: str) -> tuple[str,
         return "repository.commit", f"GitHub gave this run {name}, but commit {commit} is not in it: push that commit to {name} (a commit that is only on your machine or on another fork cannot be fetched), or name a commit that is there (git said: {said})", "commit"
     if any(s in text for s in NO_ACCESS_SAID):
         if owner.lower() == registry.FORK_OWNER:
-            return "repository.access", f"GitHub did not let this run read {name}: it does not exist, or it is private and this run's read-only token cannot see it. A repository already in {registry.FORK_OWNER} may stay private until its release: an owner runs the checks from a local checkout instead and puts the report in the pull request (docs/REVIEWING.md, \"A private app\"), or this check is run again once {name} is public (git said: {said})", "repository"
+            later = f"an owner runs the checks from a local checkout instead and puts the report in the pull request (docs/REVIEWING.md, \"A private app\"), or this check is run again once {name} is public"
+            return "repository.access", f"GitHub did not let this run read {name}: it does not exist, or it is private and this run's read-only token cannot see it. A repository already in {registry.FORK_OWNER} may stay private until its release: {later} (git said: {said})", "repository"
         return "repository.access", f"GitHub did not let this run read {name}: it does not exist, or it is private. A submission points at a public repository: make {name} public, or correct repository in submission.json (git said: {said})", "repository"
     if any(s in text for s in NO_NETWORK_SAID):
         return "repository.fetch", f"GitHub could not be reached to fetch {commit} from {name}, so nothing about the repository is known yet; run the check again (git said: {said})", "commit"
