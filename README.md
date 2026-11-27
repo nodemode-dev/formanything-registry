@@ -55,12 +55,12 @@ It does not say:
 ## Layout
 
 ```
-submissions/<id>/                 one proposed app: submission.json, README.md, PROVENANCE.md, CHANGELOG.md
+submissions/<id>/                 one proposed app: submission.json, README.md, PROVENANCE.md, CHANGELOG.md, one screenshot
 kit/                              the Form App Contract kit, an unchanged copy of FormAnything's kit/
 kit/kit.sha256                    the SHA-256 of every file of that copy
 schema/submission.schema.json     the shape of submission.json, an exact copy of kit/schema/submission.schema.json
 registry/approved.json            every approved app: id, fork, origin, commit, version, approver, date, hand-off
-registry/licences.json            the licences a submission may declare
+registry/licences.json            the eight accepted licences; another is marked for the owners' decision
 registry/blocklist.json           ids and versions that are refused
 tools/check_kit.py                fails when the kit copy or the schema copy differs from kit/kit.sha256
 tools/check.py                    the eight checks of POLICY.md, one report
