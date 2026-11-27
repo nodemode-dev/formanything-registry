@@ -23,6 +23,10 @@ rule, the file and the line.
       names, strings or formats that only make sense copied from another product.
 - [ ] Other products are named only in `alt_of`, in `PROVENANCE.md` or as a file format.
 - [ ] `origin` credits the right repository and author, especially when the submitted repository is a fork.
+- [ ] Any account may submit, organisations included. When the pull request's author, the repository's owner and
+      `origin.login` are not the same account (check 2 notes it, and whether the owner is an organisation), the
+      author shows they may speak for the owner (a member of the organisation, or a word from the owner in the
+      pull request or the repository), and `origin.login` is a person who will maintain the fork.
 
 ## 3. What it does
 
