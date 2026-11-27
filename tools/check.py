@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import hashlib
 import json
 import os
 import re
@@ -1249,6 +1250,30 @@ def changed_folders(base: str, header: list[str], problems: list[str]) -> list[P
     return folders
 
 
+def judged_by(args: argparse.Namespace) -> list[str]:
+    lines = []
+    head = git("rev-parse", "--verify", "--quiet", "HEAD").stdout.strip()
+    changed = git("status", "--porcelain=v1", "--untracked-files=normal", "--", "tools", "kit", "schema", "registry").stdout.splitlines()
+    if not head:
+        lines.append("judged by a copy of the registry's tools that is not a git checkout, so which rules judged it is not known")
+    elif changed:
+        shown = ", ".join(line[3:] for line in changed[:5]) + (f" and {len(changed) - 5} more" if len(changed) > 5 else "")
+        lines.append(f"judged by the registry at {head[:12]} with local changes to {shown}: these are not the registry's own rules at that commit")
+    else:
+        lines.append(f"judged by the registry at {head[:12]}, with no local change to tools/, kit/, schema/ or registry/")
+    hashes = registry.KIT / "kit.sha256"
+    if hashes.is_file():
+        lines.append(f"the kit copy is the one whose kit/kit.sha256 has a SHA-256 beginning {hashlib.sha256(hashes.read_bytes()).hexdigest()[:12]}")
+    for name in ("formcompiler", "formadaptor", "formportal"):
+        path = getattr(args, name)
+        if not path:
+            lines.append(f"{name}: no checkout given")
+            continue
+        rev = subprocess.run(["git", "-C", str(path), "rev-parse", "--verify", "--quiet", "HEAD"], capture_output=True, text=True).stdout.strip()
+        lines.append(f"{name} at {rev[:12] or 'a commit git could not name'} ({path})")
+    return lines
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(prog="check", description="The FormAnything Registry's eight checks for a submission folder. Reads files; runs nothing from a submission.")
     mode = ap.add_mutually_exclusive_group()
@@ -1264,8 +1289,8 @@ def main() -> int:
     ap.add_argument("--json", action="store_true", help="print the report as JSON")
     args = ap.parse_args()
 
-    header: list[str] = []
-    registry_problems = registry.load_licences()[1] + registry.load_blocklist()[1] + registry.load_approved()[1]
+    header: list[str] = judged_by(args)
+    registry_problems =registry.load_licences()[1] + registry.load_blocklist()[1] + registry.load_approved()[1]
     if args.changed:
         if git("rev-parse", "--verify", "--quiet", args.base).returncode != 0:
             raise SystemExit(f"--changed needs {args.base}; fetch it first (git fetch origin main)")
