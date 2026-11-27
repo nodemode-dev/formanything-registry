@@ -1192,7 +1192,7 @@ TEMPLATE_ID = "formstarter"
 
 def check_template_names(app: App, r: Report) -> None:
     r.check("1.5")
-    if (app.name or "").lower() == TEMPLATE_ID:
+    if (app.name or "").lower() == TEMPLATE_ID or app.path("kit/template/TEMPLATE.json").is_file():
         return
     pattern = re.compile(re.escape(TEMPLATE_ID), re.IGNORECASE)
     for rel in app.files():

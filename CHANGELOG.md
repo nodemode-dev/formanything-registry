@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.3.0 · 2026-11-26
+
+The Form App Contract kit is copied again from FormAnything's 0.3.0 kit, final at commit 149c4c1. The repository is still private until 13 December 2026 and holds no submission yet.
+
+- `kit/`: 246 files and `kit.sha256` taken whole from the committed bytes of FormAnything 149c4c1; the ones that changed are `CONTRACT.md`, the kit's `HASHOUT_LOG.md`, `tools/formapp.py` and `kit.sha256`. Clause 1.5 (a SHOULD that looks for the template's names in an app made from it) now exempts a repository that carries `kit/template/`, as FormStarter already was; before, FormAnything itself reported 43 files under that clause. The template's batch files were copied again too, but git stores the same content for them here, so only the four files above are in the commits. `schema/submission.schema.json` is still the kit's copy, unchanged. `NOTICE.md` names 149c4c1.
+- Run for this version: `tools/check_kit.py` and `tools/registry.py check` here, `tools/check.py --changed --base main` (no submission changed, all passed), `check_kit.py` and the kit's `kit_hashes.py --check` in a fresh clone under `/tmp` (all exit 0), and the eight checks on a throwaway FormBlocks submission read with `--source` and formcompiler, formadaptor and formportal checkouts: checks 1, 2, 3, 5, 6, 7 and 8 pass; check 4 fails because FormBlocks' `src-tauri/tauri.conf.json` still says 0.2.0 at the commit read while the submission says 0.3.0.
+- Not run for this version: the three workflows on GitHub, and a fetch of FormBlocks from GitHub, which is private until 13 December.
+
 ## v0.2.0 · 2026-11-26
 
 The Form App Contract kit is in, so all eight checks run. The repository is still private until 13 December 2026 and holds no submission yet.
