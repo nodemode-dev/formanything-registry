@@ -29,6 +29,8 @@ def load_submission(folder: Path) -> dict:
         raise SystemExit(f"{path} does not follow the schema: {errors[0].message}; run tools/check.py first")
     if sub["id"] != folder.name:
         raise SystemExit(f"{path}: the id {sub['id']} is not the folder name {folder.name}")
+    for _, message in registry.origin_problems(sub):
+        raise SystemExit(f"{path}: {message}; run tools/check.py first")
     return sub
 
 
@@ -56,15 +58,15 @@ def read_tree(sub: dict, source: Path | None, work: Path) -> Path:
 def credit(sub: dict) -> dict:
     origin = sub["origin"]
     owner, repo = registry.parse_repository(origin["repository"]) or ("", "")
-    forked = owner.lower() != registry.FORK_OWNER.lower()
     return {
-        "forked": forked,
+        "forked": not registry.in_organisation(sub["repository"]),
+        "credited": f"{owner}/{repo}".lower() != origin["fork"].lower(),
         "origin": f"{owner}/{repo}",
         "origin_url": origin["repository"],
         "author": origin["author"],
         "login": origin["login"],
         "author_url": f"https://github.com/{origin['login']}",
-        "fork": origin["fork"] if forked else f"{owner}/{repo}",
+        "fork": origin["fork"],
     }
 
 
@@ -85,7 +87,7 @@ def products_row(sub: dict, tree: Path, who: dict) -> dict:
     if os_rows:
         row.setdefault("minimum_os", os_rows)
     row["repository"] = f"https://github.com/{who['fork']}"
-    if who["forked"]:
+    if who["credited"]:
         note = f"Forked build of {who['origin']} by {who['author']}"
         row["note"] = note if len(note) <= NOTE_MAX else f"Forked build of {who['origin']}"[:NOTE_MAX]
     if not row.get("alt_of"):
@@ -111,6 +113,7 @@ def approved_row(sub: dict, who: dict, record: str) -> dict:
     return {
         "id": sub["id"],
         "repository": who["fork"],
+        "forked": who["forked"],
         "origin": origin,
         "commit": sub["commit"],
         "version": sub["version"],
@@ -137,9 +140,13 @@ def row_in_tree(sub: dict, folder: Path, record: str) -> tuple[bool, str]:
 
 
 def credit_lines(sub: dict, who: dict) -> list[str]:
-    if not who["forked"]:
-        return [f"{sub['name']} is made in {who['origin']} by {who['author']}."]
     author = f"[{who['author']}]({who['author_url']})" if who["author_url"] else who["author"]
+    if not who["forked"]:
+        return [
+            f"{sub['name']} was written by {author} in [{who['origin']}]({who['origin_url']}). "
+            f"`{who['fork']}` is already in the organisation, so no fork is made: formcompiler builds that repository, every later update is made there by pull request, "
+            f"and `{who['login']}` is a maintainer of that one repository.",
+        ]
     return [
         f"{sub['name']} was written by {author} in [{who['origin']}]({who['origin_url']}). "
         f"`{who['fork']}` is the forked build included with the Form family: formcompiler builds the fork, every later update is made on the fork by pull request, "
@@ -151,7 +158,7 @@ def pr_texts(sub: dict, app: str, entry_rel: str, who: dict) -> dict[str, str]:
     short = sub["commit"][:12]
     source = f"submissions/{sub['id']}/ in nodemode-dev/formanything-registry, reviewed at {sub['repository']} commit `{sub['commit']}`"
     credit_text = "\n".join(credit_lines(sub, who))
-    forked_word = "the forked build included with the Form family" if who["forked"] else "a new app in the Form family"
+    forked_word = "the forked build included with the Form family" if who["forked"] else "already in the organisation"
     texts = {
         "formcompiler": [
             f"# feat(apps): add {app} {sub['version']}, {forked_word}",
@@ -171,7 +178,7 @@ def pr_texts(sub: dict, app: str, entry_rel: str, who: dict) -> dict[str, str]:
             "",
             "## Before the first build",
             "",
-            f"- `{who['fork']}` exists in nodemode-dev" + (f", forked from `{who['origin']}`, with its README and `NOTICE.md` crediting {who['author']}." if who["forked"] else "."),
+            f"- `{who['fork']}` exists in nodemode-dev" + (f", forked from `{who['origin']}`, with its README and `NOTICE.md` crediting {who['author']}." if who["forked"] else f" already, so no fork is made; its README and `NOTICE.md` credit `{who['origin']}` and {who['author']} by name."),
             f"- formcompiler's release credential reaches `{who['fork']}`.",
         ],
         "formportal": [
@@ -183,7 +190,7 @@ def pr_texts(sub: dict, app: str, entry_rel: str, who: dict) -> dict[str, str]:
             "",
             "## What changes",
             "",
-            f"- `catalog/products.json`: one row for `{sub['id']}`, with `repository` `https://github.com/{who['fork']}`" + (" and a `note` that credits the original repository and author." if who["forked"] else "."),
+            f"- `catalog/products.json`: one row for `{sub['id']}`, with `repository` `https://github.com/{who['fork']}`" + (" and a `note` that credits the original repository and author." if who["credited"] else ", the repository itself: it is already in the organisation, so the row carries no forked build's `note`."),
             "",
             "## Checks",
             "",

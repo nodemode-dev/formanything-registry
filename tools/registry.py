@@ -197,6 +197,8 @@ def load_approved(path: Path = APPROVED) -> tuple[list[dict], list[str]]:
             errs.append(f"{where}.date must be YYYY-MM-DD")
         if "repository" in row and not re.fullmatch(rf"{FORK_OWNER}/[A-Za-z0-9._-]+", str(row["repository"])):
             errs.append(f"{where}.repository must be {FORK_OWNER}/<repo>")
+        if not isinstance(row.get("forked"), bool):
+            errs.append(f"{where}.forked must be true when {FORK_OWNER} forked the repository and false when it was already in {FORK_OWNER}; paste the row the hand-off writes")
     return rows, errs
 
 
@@ -327,6 +329,8 @@ def self_check() -> int:
         sub = sub if isinstance(sub, dict) else {}
         if (sub.get("commit"), sub.get("version")) != (row.get("commit"), row.get("version")):
             problems.append(f"registry/approved.json approves {row.get('id')} {row.get('version')} at {str(row.get('commit'))[:12]}, but submissions/{row.get('id')}/submission.json is {sub.get('version')} at {str(sub.get('commit'))[:12]}: the approved row and the submission change together in one pull request, so run the hand-off on that branch and paste the row it writes")
+        elif (row.get("repository"), row.get("forked")) != (fork_repository(str(sub.get("repository"))), not in_organisation(str(sub.get("repository")))):
+            problems.append(f"registry/approved.json gives {row.get('id')} the repository {row.get('repository')} with forked {json.dumps(row.get('forked'))}, but submissions/{row.get('id')}/submission.json submits {sub.get('repository')}: run the hand-off on that branch and paste the row it writes")
     for folder in submission_dirs():
         if not ID_RE.match(folder.name):
             problems.append(f"submissions/{folder.name}: a folder name must be a catalogue id, {ID_RE.pattern}")
