@@ -13,7 +13,10 @@ file and the line.
 1. **Shape.** `submission.json` follows the kit's `kit/schema/submission.schema.json` (`schema/submission.schema.json`
    is the same file). Its `version` is a release, x.yy.z with no suffix, and `origin.fork` is `nodemode-dev/<repo>`
    with the submitted repository's name. The folder name is its `id`. The four files `submission.json`,
-   `README.md`, `PROVENANCE.md` and `CHANGELOG.md` exist.
+   `README.md`, `PROVENANCE.md` and `CHANGELOG.md` exist, beside one screenshot and nothing else: any other file,
+   any folder and any link is refused by name. The screenshot is a PNG, JPEG or WebP image by its first bytes,
+   whatever its name says, named with that type's extension, at most 5 MiB, and it is the one image the README
+   shows.
 2. **Repository.** The repository is a public GitHub repository and the commit exists in it; a repository already
    in nodemode-dev may still be private, which the report notes, until its release. A `LICENSE` is at its root and
    matches the declared SPDX id, and that id is on `registry/licences.json`. A commit of more than 100000 files or
