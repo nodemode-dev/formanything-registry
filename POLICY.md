@@ -13,7 +13,9 @@ decision: that never fails the check, and the owners decide it before approving.
 
 1. **Shape.** `submission.json` follows the kit's `kit/schema/submission.schema.json` (`schema/submission.schema.json`
    is the same file). Its `version` is a release, x.yy.z with no suffix, and `origin.fork` is `nodemode-dev/<repo>`
-   with the submitted repository's name. The folder name is its `id`. The four files `submission.json`,
+   with the submitted repository's name: for an app whose repository is already in nodemode-dev, that is the
+   repository itself. An `origin.repository` in nodemode-dev must be the submitted repository. The folder name is
+   its `id`. The four files `submission.json`,
    `README.md`, `PROVENANCE.md` and `CHANGELOG.md` exist, beside one screenshot and nothing else: any other file,
    any folder and any link is refused by name. The screenshot is a PNG, JPEG or WebP image by its first bytes,
    whatever its name says, named with that type's extension, at most 5 MiB, and it is the one image the README
@@ -110,6 +112,10 @@ what makes them safe to run on anyone's pull request, with a read-only token and
 - Forks the approved repository into nodemode-dev and credits the original repository and its author by name in
   the fork's README and `NOTICE.md`, in `registry/approved.json` and in the app's FormPortal row. The fork is
   described as the forked build included with the Form family.
+- Forks nothing when the submitted repository already lives in nodemode-dev, as FormBlocks does: the repository is
+  its own origin, formcompiler builds it, later updates are pull requests to it, and the author named in `origin`
+  is still credited in its README and `NOTICE.md`, in `registry/approved.json` (whose row says `forked: false`) and
+  in the hand-off's pull requests, which say the app is already in the organisation.
 - Makes the author a maintainer of that one repository, so the app keeps being theirs to develop.
 - Hands the app to the family's pipeline: its entry in formcompiler, which builds, signs and releases it on macOS,
   Windows and Linux; its row in FormPortal's catalogue, so people can install and update it; its row in
