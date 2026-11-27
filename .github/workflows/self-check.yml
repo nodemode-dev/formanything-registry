@@ -49,14 +49,19 @@ jobs:
           python tools/check.py --all \
             --formcompiler "$RUNNER_TEMP/formcompiler" \
             --formadaptor "$RUNNER_TEMP/formadaptor" \
-            --formportal "$RUNNER_TEMP/formportal" | tee "$RUNNER_TEMP/check-report.txt"
+            --formportal "$RUNNER_TEMP/formportal" \
+            --markdown "$RUNNER_TEMP/check-report.md" | tee "$RUNNER_TEMP/check-report.txt"
       - name: Report
         if: always()
         run: |
-          {
-            echo "## Every submission"
-            echo
-            echo '```'
-            cat "$RUNNER_TEMP/check-report.txt" 2>/dev/null || echo "the check did not run"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          if [ -s "$RUNNER_TEMP/check-report.md" ]; then
+            cat "$RUNNER_TEMP/check-report.md" >> "$GITHUB_STEP_SUMMARY"
+          else
+            {
+              echo "## Every submission"
+              echo
+              echo '```'
+              cat "$RUNNER_TEMP/check-report.txt" 2>/dev/null || echo "the check did not run"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
