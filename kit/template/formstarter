@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -e
+export FORMSTARTER_CALLER_DIR="${FORMSTARTER_CALLER_DIR:-$PWD}"
 cd "$(dirname "$0")"
 version() { sed -n "s/^export const VERSION = '\(.*\)';$/\1/p" frontend/src/version.ts 2>/dev/null; }
 usage() {
@@ -20,9 +21,12 @@ usage: ./formstarter [command] [options]
   doctor                check the toolchain, installs and ports
   mcp                   the engine's MCP server over stdio
   cli [command] [args]  run a catalogue command from the command line
-  agents sync|check|install [--dry-run]
+  agents sync|check|status|install [--dry-run]
                         mirror skills into .claude/skills and .agents/skills and write agents/manifest.json;
-                        check the kit; register FormStarter with Claude Code, Codex, Cursor and Antigravity
+                        check the kit; say per program what FormStarter has given it (status [--json]);
+                        register FormStarter with Claude Code, Codex, Cursor and Antigravity
+  claude|codex|cursor|antigravity [--print-config] [args]
+                        start that agent program in this folder with FormStarter's MCP server attached
   clean [--all]         remove build output (--all also the engine venv and node_modules)
   version               the version and build (also --version)
   help                  this text
@@ -51,6 +55,7 @@ case "$cmd" in
   mcp) exec setup/mcp "$@" ;;
   cli) exec setup/cli "$@" ;;
   agents) exec setup/agents "$@" ;;
+  claude|codex|cursor|antigravity) exec "setup/$cmd" "$@" ;;
   clean) exec setup/clean "$@" ;;
   version|--version|-V)
     printf 'FormStarter %s' "$(version)"

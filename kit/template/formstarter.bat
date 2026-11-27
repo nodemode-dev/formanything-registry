@@ -1,5 +1,6 @@
 @echo off
 setlocal
+if not defined FORMSTARTER_CALLER_DIR set "FORMSTARTER_CALLER_DIR=%CD%"
 cd /d "%~dp0"
 set "CMD=%~1"
 set "ARG=%~2"
@@ -21,6 +22,10 @@ if /i "%CMD%"=="doctor" ( call setup\doctor.bat & goto :done )
 if /i "%CMD%"=="mcp" ( call setup\mcp.bat %2 %3 %4 %5 %6 %7 %8 %9 & goto :done )
 if /i "%CMD%"=="cli" ( call setup\cli.bat %2 %3 %4 %5 %6 %7 %8 %9 & goto :done )
 if /i "%CMD%"=="agents" ( call setup\agents.bat %2 %3 %4 %5 %6 %7 %8 %9 & goto :done )
+if /i "%CMD%"=="claude" ( call setup\claude.bat %2 %3 %4 %5 %6 %7 %8 %9 & goto :done )
+if /i "%CMD%"=="codex" ( call setup\codex.bat %2 %3 %4 %5 %6 %7 %8 %9 & goto :done )
+if /i "%CMD%"=="cursor" ( call setup\cursor.bat %2 %3 %4 %5 %6 %7 %8 %9 & goto :done )
+if /i "%CMD%"=="antigravity" ( call setup\antigravity.bat %2 %3 %4 %5 %6 %7 %8 %9 & goto :done )
 if /i "%CMD%"=="clean" ( call setup\clean.bat %ARG% & goto :done )
 if /i "%CMD%"=="version" ( call :version & goto :done )
 if /i "%CMD%"=="--version" ( call :version & goto :done )
@@ -36,5 +41,5 @@ exit /b 0
 :usage
 echo formstarter.bat [command]
 echo   boot ^| install [--lite] ^| install-desktop ^| backend ^| frontend ^| build ^| serve ^| freeze
-echo   desktop dev ^| desktop build [--config file] ^| doctor ^| mcp ^| cli [command] ^| agents sync^|check^|install [--dry-run] ^| clean [--all] ^| version ^| help
+echo   desktop dev ^| desktop build [--config file] ^| doctor ^| mcp ^| cli [command] ^| agents sync^|check^|status^|install [--dry-run] ^| claude^|codex^|cursor^|antigravity [--print-config] ^| clean [--all] ^| version ^| help
 exit /b 0

@@ -33,7 +33,7 @@ REFERENCE = os.path.join(ROOT, *REFERENCE_REL.split("/"))
 DOCK_DIR = os.path.join(ROOT, "frontend", "src", "dock")
 DOCK_DIR_REL = "frontend/src/dock"
 DOCK_MANIFEST = os.path.join(DOCK_DIR, "MANIFEST.json")
-DOCK = {"positions": ["bottom", "right"], "tabs": ["terminal", "claude-code", "codex", "cursor", "antigravity"]}
+DOCK = {"positions": ["bottom", "right"], "tabs": ["terminal", "chat", "claude-code", "codex", "cursor", "antigravity", "outside-agents"]}
 EXTENSIONS = None
 LAUNCH = os.path.join(ROOT, LAUNCHER + (".bat" if os.name == "nt" else ""))
 ARGS = ["mcp"]
@@ -90,7 +90,7 @@ def mcp_tools():
     ]
     feed = "".join(json.dumps(r) + "\n" for r in requests)
     env = dict(os.environ, PYTHONIOENCODING="utf-8")
-    done = subprocess.run([sys.executable, ENGINE, "mcp"], cwd=BACKEND, input=feed, capture_output=True, text=True, encoding="utf-8", timeout=120, env=env)
+    done = subprocess.run([sys.executable, ENGINE, "mcp", "--headless"], cwd=BACKEND, input=feed, capture_output=True, text=True, encoding="utf-8", timeout=120, env=env)
     for line in done.stdout.splitlines():
         try:
             message = json.loads(line)
@@ -178,6 +178,11 @@ def reference_text(tools, commands):
         f"# {DISPLAY} command catalogue",
         "",
         f"Written by `./{LAUNCHER} agents sync` from the engine's command catalogue; never edit it by hand. `./{LAUNCHER} agents check` fails when it differs from the catalogue.",
+        "",
+        "## Contents",
+        "",
+        f"- MCP tools: the {len(tools)} tools an agent sees, each with whether it only reads.",
+        f"- Commands: the {len(commands)} catalogue commands with their titles, parameters and summaries, in name order.",
         "",
         "## MCP tools",
         "",
@@ -401,6 +406,68 @@ def check_server(rel, server, problems):
         problems.append(f"{rel} must name the {LAUNCHER} launcher with the argument mcp")
 
 
+def read_text(rel):
+    try:
+        return read_bytes(os.path.join(ROOT, *rel.split("/"))).decode("utf-8", "replace")
+    except OSError:
+        return None
+
+
+def check_instructions(problems):
+    for rel, needs in (("CLAUDE.md", ()), ("AGENTS.md", ("CLAUDE.md", f"./{LAUNCHER} mcp", USE_SKILLS[0]))):
+        text = read_text(rel)
+        if text is None:
+            problems.append(f"{rel} is missing")
+            continue
+        for word in needs:
+            if word not in text:
+                problems.append(f"{rel} does not mention {word}")
+    rules = sorted(files_under(os.path.join(ROOT, ".cursor", "rules")))
+    if not rules:
+        problems.append(".cursor/rules holds no rule; Cursor gets no standing instructions")
+    for rel in rules:
+        text = read_text(f".cursor/rules/{rel}") or ""
+        meta = frontmatter(text) or {}
+        if not rel.endswith(".mdc") or meta.get("alwaysApply") != "true" or "AGENTS.md" not in text:
+            problems.append(f".cursor/rules/{rel} must be an .mdc rule that always applies and sends Cursor to AGENTS.md")
+    for mirror in MIRRORS:
+        for name in USE_SKILLS:
+            if not os.path.isfile(os.path.join(ROOT, *mirror.split("/"), name, "SKILL.md")):
+                problems.append(f"{mirror}/{name}/SKILL.md is missing; run ./{LAUNCHER} agents sync")
+
+
+def check_tab_files(problems):
+    import tempfile
+
+    if BACKEND not in sys.path:
+        sys.path.insert(0, BACKEND)
+    try:
+        from app.services import agent_programs as tabs
+    except ImportError as exc:
+        problems.append(f"the dock's agent tabs cannot be checked: {exc}")
+        return
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        path = tabs.antigravity_file(root)
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps({"mcpServers": {"other": {"command": "x"}}}), encoding="utf-8")
+        tabs.write_antigravity(root, 8280, "check-token")
+        data = json.loads(path.read_text(encoding="utf-8"))
+        entry = data["mcpServers"].get(tabs.SERVER) or {}
+        if os.name != "nt" and (path.stat().st_mode & 0o777) != 0o600:
+            problems.append("an Antigravity tab's .agents/mcp_config.json is not mode 0600")
+        if entry.get("serverUrl") != tabs.mcp_url(8280) or (entry.get("headers") or {}).get(tabs.HEADER) != "check-token" or "other" not in data["mcpServers"]:
+            problems.append("an Antigravity tab's entry does not carry the address and its token beside the entries already there")
+        tabs.remove_antigravity(root, "check-token")
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if tabs.SERVER in data["mcpServers"] or "other" not in data["mcpServers"]:
+            problems.append("closing an Antigravity tab does not take out only its own entry")
+        tabs.write_cursor(root)
+        text = (root / ".cursor" / "mcp.json").read_text(encoding="utf-8")
+        if "check-token" in text or tabs.TOKEN_VAR not in text:
+            problems.append("a Cursor tab's .cursor/mcp.json must name the token's variable and hold no token")
+
+
 def check_agent_files(problems):
     import tomllib
 
@@ -416,6 +483,11 @@ def check_agent_files(problems):
         problems.append(".codex/config.toml is missing")
     except tomllib.TOMLDecodeError as exc:
         problems.append(f".codex/config.toml is not valid TOML: {exc}")
+    config = load_json(".agents/mcp_config.json", problems)
+    if config is not None:
+        check_server(".agents/mcp_config.json", (config.get("mcpServers") or {}).get(SERVER), problems)
+    check_instructions(problems)
+    check_tab_files(problems)
     settings = load_json(".claude/settings.json", problems)
     if settings is not None:
         mark = settings.get("attribution") or {}
@@ -472,10 +544,13 @@ def ours(entry):
 
 def install_claude(home, dry, said):
     said.append("Claude Code:")
-    claude = os.environ.get(CLAUDE_BIN) or shutil.which("claude")
+    lookup = finder()
+    found = lookup.find("claude", override_vars=(CLAUDE_BIN,))
+    claude = found.path
+    env = lookup.child_env(claude) if claude else None
     line = subprocess.list2cmdline([LAUNCH, *ARGS])
     if claude:
-        have = subprocess.run([claude, "mcp", "get", SERVER], capture_output=True, text=True, timeout=60)
+        have = subprocess.run([claude, "mcp", "get", SERVER], capture_output=True, text=True, timeout=60, env=env)
         user = have.returncode == 0 and re.search(r"(?mi)^\s*Scope:\s*User", have.stdout) is not None
         if user and LAUNCH in have.stdout:
             said.append(f"  MCP server {SERVER} already set (user scope)")
@@ -484,7 +559,7 @@ def install_claude(home, dry, said):
         else:
             said.append(f"  claude mcp add --scope user {SERVER} -- {line}")
             if not dry:
-                subprocess.run([claude, "mcp", "add", "--scope", "user", SERVER, "--", LAUNCH, *ARGS], capture_output=True, text=True, timeout=60).check_returncode()
+                subprocess.run([claude, "mcp", "add", "--scope", "user", SERVER, "--", LAUNCH, *ARGS], capture_output=True, text=True, timeout=60, env=env).check_returncode()
     else:
         said.append(f"  the claude program was not found (set {CLAUDE_BIN} to its path). Once it runs: claude mcp add --scope user {SERVER} -- {line}")
     copy_skills(home / ".claude" / "skills", dry, said)
@@ -552,6 +627,7 @@ def install_cursor(home, dry, said):
 
 def install_antigravity(home, dry, said):
     install_json("Antigravity", home / ".gemini" / "config" / "mcp_config.json", home, dry, said, skills=False)
+    copy_skills(user_skills("antigravity", home), dry, said)
 
 
 def install(clients, dry):
@@ -565,6 +641,104 @@ def install(clients, dry):
     return 0
 
 
+PROGRAM_TITLES = {"claude": "Claude Code", "codex": "Codex", "cursor": "Cursor", "antigravity": "Antigravity"}
+
+
+def finder():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("formstarter_agent_lookup", os.path.join(BACKEND, "app", "services", "agent_lookup.py"))
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def json_server(path):
+    try:
+        data = json.loads(path.read_text(encoding="utf-8") or "{}")
+    except (OSError, ValueError):
+        return None
+    servers = data.get("mcpServers") if isinstance(data, dict) else None
+    return servers.get(SERVER) if isinstance(servers, dict) else None
+
+
+def toml_server(path):
+    import tomllib
+
+    try:
+        with open(path, "rb") as f:
+            return (tomllib.load(f).get("mcp_servers") or {}).get(SERVER)
+    except (OSError, tomllib.TOMLDecodeError):
+        return None
+
+
+def where_registered(kind, home):
+    codex_home = Path(os.environ.get("CODEX_HOME", home / ".codex"))
+    user = {"claude": (json_server, home / ".claude.json"), "codex": (toml_server, codex_home / "config.toml"),
+            "cursor": (json_server, home / ".cursor" / "mcp.json"), "antigravity": (json_server, home / ".gemini" / "config" / "mcp_config.json")}[kind]
+    repo = {"claude": (json_server, ".mcp.json"), "codex": (toml_server, ".codex/config.toml"), "cursor": (json_server, ".cursor/mcp.json"),
+            "antigravity": (json_server, ".agents/mcp_config.json")}[kind]
+    out = []
+    if repo[0](Path(ROOT, *repo[1].split("/"))) is not None:
+        out.append({"scope": "repository", "file": repo[1]})
+    entry = user[0](user[1])
+    if entry is not None:
+        out.append({"scope": "user", "file": str(user[1]), "ours": ours(entry)})
+    return out
+
+
+def where_skills(kind, home):
+    folder = ".claude/skills" if kind == "claude" else ".agents/skills"
+    out = []
+    for scope, base in (("repository", Path(ROOT) / folder), ("user", user_skills(kind, home))):
+        for name in USE_SKILLS:
+            if (base / name / "SKILL.md").is_file():
+                out.append({"scope": scope, "path": str(base / name) if scope == "user" else f"{folder}/{name}"})
+    return out
+
+
+def user_skills(kind, home):
+    return {"claude": home / ".claude" / "skills", "antigravity": home / ".gemini" / "config" / "skills"}.get(kind, home / ".agents" / "skills")
+
+
+def instructions_of(kind):
+    files = {"claude": ["CLAUDE.md"], "codex": ["AGENTS.md"], "cursor": [".cursor/rules/formstarter.mdc", "AGENTS.md"], "antigravity": ["AGENTS.md"]}[kind]
+    return [f for f in files if os.path.isfile(os.path.join(ROOT, *f.split("/")))]
+
+
+def program_status(kind, lookup, home):
+    found = lookup.check(lookup.find(kind, override_vars=(f"FORMSTARTER_{kind.upper()}_BIN",)))
+    return {"program": kind, "title": PROGRAM_TITLES[kind], "found": found.state, "path": found.path, "how": found.how, "version": found.version,
+            "error": found.error, "install": lookup.install(kind), "server": where_registered(kind, home), "skills": where_skills(kind, home),
+            "instructions": instructions_of(kind), "outside": f"./{LAUNCHER} {kind}"}
+
+
+def status(as_json):
+    home = Path(os.environ.get("HOME", str(Path.home())))
+    lookup = finder()
+    report = [program_status(kind, lookup, home) for kind in PROGRAM_TITLES]
+    if as_json:
+        print(json.dumps({"programs": report}, indent=2))
+        return 0
+    for r in report:
+        if r["found"] == "runs":
+            head = f"found at {lookup.short(r['path'])}, version {r['version'] or 'unknown'}"
+        elif r["found"] == "broken":
+            head = f"found at {lookup.short(r['path'])} but it does not start: {r['error']}"
+        else:
+            head = f"not found; install it with: {r['install']}"
+        servers = "; ".join(f"{s['scope']} ({s['file']})" + ("" if s.get("ours", True) else f", an entry {DISPLAY} did not write") for s in r["server"])
+        skills = "; ".join(f"{s['scope']} ({s['path']})" for s in r["skills"])
+        user_server = any(s["scope"] == "user" for s in r["server"])
+        print(f"{r['title']}: {head}")
+        print(f"  {SERVER} server: {servers or 'not registered'}" + ("" if user_server else f"; for this user everywhere: ./{LAUNCHER} agents install {r['program']}"))
+        print(f"  skills: {skills or 'not installed'}")
+        print(f"  instructions: {', '.join(r['instructions']) or 'none'}")
+        print(f"  in the dock: each {r['title']} tab gets the window's address and a token of its own; outside it: {r['outside']}")
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(prog=f"{LAUNCHER} agents", description="the agents kit")
     sub = parser.add_subparsers(dest="action", required=True)
@@ -574,7 +748,11 @@ def main():
     inst = sub.add_parser("install", help=f"register {DISPLAY}'s MCP server with Claude Code, Codex, Cursor and Antigravity for this user")
     inst.add_argument("clients", nargs="*", choices=["claude", "codex", "cursor", "antigravity"], help="which clients (default all four)")
     inst.add_argument("--dry-run", action="store_true", help="say what would change and change nothing")
+    stat = sub.add_parser("status", help=f"for each agent program: found or not, its version, and where {DISPLAY}'s server, skills and instructions are for it")
+    stat.add_argument("--json", action="store_true", help="print one JSON object")
     args = parser.parse_args()
+    if args.action == "status":
+        return status(args.json)
     if args.action == "install":
         return install(args.clients, args.dry_run)
     if args.action == "sync" and not args.check:
