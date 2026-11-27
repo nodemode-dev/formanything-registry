@@ -630,6 +630,11 @@ def compare_entry(ctx: Context, out: Outcome) -> None:
             out.error("entry.matches", f"catalog.{key} is {catalog.get(key)!r} but submission.json says {sub[field_name]!r}", where, json_line(text, "catalog", key))
     if "project_extensions" in catalog and sorted(catalog.get("project_extensions") or []) != sorted(sub["project_extensions"]):
         out.error("entry.matches", f"catalog.project_extensions is {catalog.get('project_extensions')} but submission.json says {sub['project_extensions']}", where, json_line(text, "catalog", "project_extensions"))
+    systems = catalog.get("minimum_os")
+    if isinstance(systems, dict):
+        for key, want in sub["minimum_os"].items():
+            if systems.get(key, "") != want:
+                out.error("entry.matches", f"catalog.minimum_os.{key} is {systems.get(key, '')!r} but submission.json says {want!r}; they name the same oldest system", where, json_line(text, "catalog", "minimum_os", key))
     if isinstance(entry.get("platforms"), list) and bare_platforms(entry["platforms"]) != set(sub["platforms"]):
         out.error("entry.matches", f"platforms is {entry['platforms']} but submission.json says {sub['platforms']}", where, json_line(text, "platforms"))
     if catalog.get("name") != sub["name"]:
@@ -664,6 +669,13 @@ def check_products_row(ctx: Context, out: Outcome) -> None:
     for key in ("id", "kind", "identifier", "licence"):
         if row.get(key) != ctx.submission[key]:
             out.error("entry.products-row", f"{key} is {row.get(key)!r} but submission.json says {ctx.submission[key]!r}", ctx.tree_file(rel), json_line(text, key))
+    systems = row.get("minimum_os") if isinstance(row.get("minimum_os"), dict) else {}
+    for key, want in ctx.submission["minimum_os"].items():
+        have = systems.get(key, "")
+        if have and have != want:
+            out.error("entry.products-row", f"minimum_os.{key} is {have!r} but submission.json says {want!r}; they name the same oldest system", ctx.tree_file(rel), json_line(text, "minimum_os", key))
+        elif want and not have:
+            out.notes.append(f"apps/products-row.json gives no minimum_os.{key}; the hand-off writes submission.json's {want!r} into FormPortal's row")
     if not ctx.args.formportal:
         out.notes.append("apps/products-row.json was not checked against FormPortal's products schema: no --formportal checkout")
         return

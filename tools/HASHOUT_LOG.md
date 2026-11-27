@@ -2,6 +2,10 @@
 
 Why the registry's tools, schemas, data files and workflows are the way they are. Newest entry first.
 
+## Check 4 holds the minimum systems to the submission · 0.6.0 (tools/check.py)
+
+`minimum_os` reaches people in two places, formcompiler's entry (`catalog.minimum_os`) and FormPortal's row, and the checks compared neither with `submission.json`. The rehearsal of FormBlocks' submission showed why it matters: its entry and submission say macOS 14 and glibc 2.35, while its `apps/products-row.json` gives macOS 14 only, so the hand-off wrote a FormPortal row without the Linux minimum. Check 4 now fails `entry.matches` when the entry's `catalog.minimum_os` gives a different value for any of the three systems (an empty value in the submission must be empty there too), and `entry.products-row` when the row gives a value that differs; a value the row leaves out is a note, since FormPortal's schema lets a row omit a system and the hand-off fills it from the submission (entry below). Run here: the scratch FormBlocks submission still passes all eight, with the note for `minimum_os.linux`; a scratch commit with glibc 2.31 in the entry and macOS 13 in the row failed both at their lines.
+
 ## self-check shows the markdown report too, and goes red for a merged private app · 0.6.0 (.github/workflows/self-check.yml)
 
 The same change as `verify`'s, so the two summaries read alike. One consequence for 8 December: `self-check` runs `--all` on every push, so if FormBlocks' submission is merged while `nodemode-dev/formblocks` is still private, every push to this repository fails `self-check` at check 2 for FormBlocks until 13 December. That is the check telling the truth and is not weakened; `docs/REVIEWING.md` says so, so nobody reads the red run as a broken registry. Run here: the workflow parses, no `${{ }}` in a `run:` script; not run on GitHub.
