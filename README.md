@@ -124,9 +124,11 @@ hash, since the owner's signed push changes every hash.
 ## Status
 
 > [!IMPORTANT]
-> **0.2.0.** The rules, the submission schema, the checker, the hand-off tool, the workflows and the Form App Contract
-> kit are in place, so all eight checks run. Until 13 December 2026 this repository is private, and so are
-> FormAnything and FormBlocks; on that day the three go public together, and FormBlocks is the first submission.
+> The rules, the submission schema, the checker with its text, JSON and markdown reports, the hand-off tool with its
+> preview, the workflows and a copy of the Form App Contract kit are in place, so all eight checks run, on GitHub or
+> on an owner's machine from a local clone. No app has been submitted yet, and `registry/approved.json` is empty.
+> Until 13 December 2026 this repository is private, and so are FormAnything and FormBlocks; FormBlocks will be the
+> first submission.
 
 ## Contributing
 
