@@ -113,7 +113,7 @@ the schema does not list is refused.
 | `minimum_os` | The oldest system the app runs on, with all three of `macos`, `windows` and `linux`, for example `{"macos": "macOS 13", "windows": "", "linux": ""}`. Leave a value empty when there is nothing to say. |
 | `author` | The person or organisation who made the app, as they want to be credited, up to 100 characters. |
 | `contact` | An email address or a URL where the owners reach you during the review, 3 to 200 characters. |
-| `origin` | The original repository and its author, who are credited by name when the app is forked into nodemode-dev: `repository` (as above), `author`, `login` (the author's GitHub login, added as a maintainer of the fork) and `fork` (`nodemode-dev/<repo>`, with the submitted repository's name). Usually `repository` is the same as above; it differs when the submitted repository is itself a fork of someone else's work. |
+| `origin` | The original repository and its author, who are credited by name when the app is forked into nodemode-dev: `repository` (as above), `author`, `login` (the GitHub login of the person added as a maintainer of the fork; for an organisation's app, a person who speaks for it, since an organisation cannot be a maintainer) and `fork` (`nodemode-dev/<repo>`, with the submitted repository's name). Usually `repository` is the same as above; it differs when the submitted repository is itself a fork of someone else's work. |
 
 The fields are the ones FormPortal's catalogue row and formcompiler's entry need, so `tools/handoff.py` can write
 both from this file and the app's own `apps/<id>.json` after approval.
