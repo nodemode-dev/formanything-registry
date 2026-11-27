@@ -541,6 +541,9 @@ def check_contract(ctx: Context, out: Outcome) -> None:
         out.error(f"contract.{p['clause']}", f"{p['rule']}: {p['message']}", ctx.tree_file(p["file"]) if p["file"] else ctx.tree_label, p["line"] or 0)
     if bool(musts) == data["ok"] or (done.returncode == 0) != data["ok"]:
         out.error("contract.kit", f"the kit's report is not consistent: ok is {data['ok']}, {len(musts)} MUST problems, exit {done.returncode}", "kit/tools/formapp.py")
+    for m in data.get("marked") or []:
+        where = f" ({ctx.tree_file(m['file'])}:{m['line']})" if m["file"] and m["line"] else f" ({ctx.tree_file(m['file'])})" if m["file"] else ""
+        out.decisions.append(f"the kit marks clause {m['clause']}: {m['message']}{where}")
     c = data["counts"]
     out.notes.append(f"Form App Contract {data['contract']} on {data['app'] or '(no app found)'} {data['version'] or ''}: {c['checked']} clauses checked, {c['must_failed']} MUST failed, {c['should_failed']} SHOULD not held, {c['review']} left to the owners' review".replace("  ", " "))
     for p in data["problems"]:

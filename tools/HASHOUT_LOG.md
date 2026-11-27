@@ -2,6 +2,10 @@
 
 Why the registry's tools, schemas, data files and workflows are the way they are. Newest entry first.
 
+## What the kit marks is a decision · 0.5.0 (tools/check.py)
+
+The kit's report carries a `marked` list (`kit/schema/contract-report.schema.json`): what its checker does not refuse but leaves to the owners, today an unrecognised `LICENSE` text and a licence named in the app's files that is not on the registry's list (clause 8.1). Check 3 read the report's problems and review list but dropped `marked`, so with the bridge gone the kit's own word on a licence reached nobody. Each marked item is now a decision of check 3, with the clause, the kit's sentence and the file and line in the app; it never fails the check. Check 2's decision from `registry/licences.json` stays: the two lists are not the same (the kit recognises the AGPL text, the registry does not accept it), so both are shown. Run here on the Unlicense clone: three decisions, check 2's and the kit's two, in the text and JSON reports, all eight checks passing; the honest FormBlocks submission still passes with none.
+
 ## The clause 8.1 bridge is gone · 0.5.0 (tools/check.py)
 
 0.4.0 moved a clause 8.1 failure of check 3 into the owners' decisions when check 2 had already marked the licence, because the kit then refused a `LICENSE` it did not recognise. The kit copied in 0.4.0 no longer fails 8.1 for an unlisted licence (only an empty `LICENSE` fails it); it lists the licence under its report's `marked` instead, so the bridge could never fire and is taken out with the flag that fed it. The licence point in the report's decisions comes from check 2, which reads `registry/licences.json`. Run here before the change on a FormBlocks clone under the scratch folder, relicensed throughout under the Unlicense: the kit's report had no MUST problem and two `marked` items, check 3 passed with no decision, and the one decision was check 2's; after the change the same run printed the same report.
