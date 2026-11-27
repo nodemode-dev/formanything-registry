@@ -42,13 +42,17 @@ def read_tree(sub: dict, source: Path | None, work: Path) -> Path:
         gitdir = source.resolve()
         if check.git_at(gitdir, "cat-file", "-e", f"{commit}^{{commit}}").returncode != 0:
             raise SystemExit(f"commit {commit} is not in {gitdir}")
+        problem, _ = check.local_checkout_state(gitdir, commit)
+        if problem:
+            raise SystemExit(problem)
+        print(f"reading {sub['id']} from a local checkout, {gitdir}, at commit {commit}: its HEAD is the submitted commit and none of its files differs from it")
     else:
         owner, repo = registry.parse_repository(sub["repository"]) or ("", "")
         gitdir = work / "git"
         check.git_at(work, "init", "-q", "--bare", str(gitdir))
         fetched = check.git_at(gitdir, "fetch", "-q", "--depth", "1", "--no-tags", "--no-recurse-submodules", f"https://github.com/{owner}/{repo}.git", commit)
         if fetched.returncode != 0:
-            raise SystemExit(f"commit {commit} could not be fetched: {fetched.stderr.decode('utf-8', 'replace').strip()}")
+            raise SystemExit(check.fetch_failure(owner, repo, commit, fetched.stderr.decode("utf-8", "replace"))[1] + "; the hand-off reads the same commit from a clean local checkout with --source <checkout>")
     _, _, problem = check.export_commit(gitdir, commit, tree)
     if problem:
         raise SystemExit(f"the tree at {commit} could not be read: {problem}")

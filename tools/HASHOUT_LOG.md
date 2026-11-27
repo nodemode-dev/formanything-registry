@@ -2,6 +2,10 @@
 
 Why the registry's tools, schemas, data files and workflows are the way they are. Newest entry first.
 
+## The hand-off reads a local checkout by the checker's rule · 0.6.0 (tools/handoff.py)
+
+On 8 December the approving owner may run the hand-off with `--source` because FormBlocks cannot be fetched. It now holds the checkout to the same rule as check 2 (`check.local_checkout_state`): its `HEAD` must be the submitted commit and no tracked file may differ, otherwise it stops before writing anything, with the same sentence; when it reads, it says so on its first line. A failed fetch gives check 2's sentence for what happened, followed by how to use `--source`. Run here: a clean scratch clone of FormBlocks (exit 0, the line printed), a dirty one and one at the commit before (each refused, nothing written), and a fetch without a token (the access sentence, exit 1).
+
 ## FormPortal's row gets the submission's minimum systems · 0.6.0 (tools/handoff.py)
 
 The hand-off kept the app's own `minimum_os` in FormPortal's row whenever the app gave one, and used the submission's only when the row had none at all, so FormBlocks' row went out with macOS 14 and without glibc 2.35. It now builds the row's `minimum_os` per system: the app's value where it gives one (check 4 has already held it to the submission's), otherwise the submission's, and a system left empty in both is left out, as FormPortal's rows do (Windows for FormBlocks). The record changes with the row, so a row pasted from the 0.5.0 hand-off is refused by the next run, as it should be. Run here: the hand-off on the scratch FormBlocks submission wrote `{"macos": "macOS 14", "linux": "glibc 2.35"}`.
