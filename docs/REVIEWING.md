@@ -10,7 +10,9 @@ rule, the file and the line.
       summary shows all eight checks PASS.
 - [ ] Check 3's notes are read: each SHOULD clause that does not hold is understood, and every clause listed "for
       the owners' review" is judged against `kit/CONTRACT.md` at the pinned commit. Ask for the ones that fail.
-- [ ] Anything check 5 reported for the owners (a dependency licence) is understood and acceptable.
+- [ ] Every `decide` line of the report, the points marked for the owners' decision, is decided and the decision
+      said in the pull request: a licence off the list (checks 2 and 3), a shipped package under a licence the
+      family limits (check 5).
 - [ ] The pull request changes only this one folder, and `commit` is the commit the author wants built. A pull
       request that also changes `kit/` is refused: the kit is changed in FormAnything and copied here whole.
 
