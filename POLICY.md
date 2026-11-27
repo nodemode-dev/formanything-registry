@@ -38,10 +38,16 @@ file and the line.
    entry also on the platforms, the project extensions and, through its version file, the version), and the row
    passes FormPortal's products schema.
 5. **Dependencies.** A lock file is present for each toolchain the entry names: `package-lock.json` for Node, a
-   pinned requirements file for Python, `Cargo.lock` for Rust. `NOTICE.md` has a row for every direct dependency.
-   Shipped (non-development) packages in `package-lock.json` whose `license` names the GPL, AGPL, LGPL or a
-   similar licence the family limits in a distributed build are reported to the owners as a note, not a failure;
-   Python and Rust lock files carry no licence, so those are for the review.
+   pinned requirements file for Python, `Cargo.lock` for Rust. `NOTICE.md` has a row for every direct dependency,
+   build tools included: the `dependencies`, `devDependencies` and `optionalDependencies` of every `package.json`
+   (the window's), every requirement of every `requirements*.txt` (the engine's), and the `dependencies`,
+   `build-dependencies` and `dev-dependencies` of every `Cargo.toml` with its `target` tables (the desktop
+   shell's). A row is a table row whose first cell names the dependency, or a list item that names it; each one
+   without a row is reported by name, section and file. The manifests are read, never installed or run, and only
+   up to 1 MiB each (64 MiB for `package-lock.json`); a larger one fails this check. Shipped (non-development)
+   packages in `package-lock.json` whose `license` names the GPL, AGPL, LGPL or a similar licence the family
+   limits in a distributed build are marked for the owners' decision, not failed; Python and Rust lock files
+   carry no licence, so those are for the review.
 6. **Refusals.** No secrets, found by pattern anywhere in the tree. No prebuilt executables or libraries in the
    tree. No source lines over 1000 characters and no long encoded blobs, so what is reviewed is what runs.
 7. **Names.** The `id`, the `name` and the `identifier` are not taken in formcompiler's registry, and none of them
