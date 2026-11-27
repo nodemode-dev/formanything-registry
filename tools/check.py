@@ -96,6 +96,7 @@ class Context:
     entry_rel: str = ""
     entry_text: str = ""
     screenshot: str = ""
+    links: dict[str, str] = field(default_factory=dict)
 
     def sub_file(self, name: str) -> str:
         return f"{self.label}/{name}"
@@ -286,6 +287,7 @@ def check_changelog(ctx: Context, out: Outcome) -> None:
 LICENCE_FILES = ("LICENSE", "LICENSE.md", "LICENSE.txt", "LICENCE", "LICENCE.md", "LICENCE.txt", "COPYING")
 MAX_TREE_FILES = 100_000
 MAX_TREE_BYTES = 1 << 30
+LINK_TARGET_MAX = 4096
 FETCH_SECONDS = 900
 
 
@@ -304,11 +306,12 @@ def git_at(gitdir: Path, *args: str, **kw) -> subprocess.CompletedProcess:
     return subprocess.run(["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-C", str(gitdir), *args], capture_output=True, env=git_env(), **kw)
 
 
-def export_commit(gitdir: Path, commit: str, dest: Path) -> tuple[int, list[str], str]:
+def export_commit(gitdir: Path, commit: str, dest: Path, links: dict[str, str] | None = None) -> tuple[int, list[str], str]:
     listed = git_at(gitdir, "ls-tree", "-r", "-l", "-z", "--full-tree", commit)
     if listed.returncode != 0:
         return 0, [], listed.stderr.decode("utf-8", "replace").strip()
     blobs: list[tuple[str, str]] = []
+    link_blobs: list[tuple[str, str]] = []
     skipped: list[str] = []
     executable: set[str] = set()
     total = 0
@@ -323,6 +326,8 @@ def export_commit(gitdir: Path, commit: str, dest: Path) -> tuple[int, list[str]
             skipped.append(f"{rel} (an unsafe path)")
         elif mode == "120000":
             skipped.append(f"{rel} (a symbolic link)")
+            link_blobs.append((sha, rel))
+            total += int(size)
         elif kind != "blob":
             skipped.append(f"{rel} (a submodule)")
         else:
@@ -330,20 +335,26 @@ def export_commit(gitdir: Path, commit: str, dest: Path) -> tuple[int, list[str]
             total += int(size)
             if mode == "100755":
                 executable.add(rel)
-    if len(blobs) > MAX_TREE_FILES or total > MAX_TREE_BYTES:
-        return 0, skipped, f"{len(blobs)} files and {total} bytes at the commit, more than the checks read ({MAX_TREE_FILES} files, {MAX_TREE_BYTES} bytes)"
+    if len(blobs) + len(link_blobs) > MAX_TREE_FILES or total > MAX_TREE_BYTES:
+        return 0, skipped, f"{len(blobs) + len(link_blobs)} files and {total} bytes at the commit, more than the checks read ({MAX_TREE_FILES} files, {MAX_TREE_BYTES} bytes)"
+    if links is None:
+        link_blobs = []
     shas = dest.parent / f"{dest.name}.shas"
-    shas.write_text("".join(f"{sha}\n" for sha, _ in blobs), encoding="ascii")
+    shas.write_text("".join(f"{sha}\n" for sha, _ in blobs + link_blobs), encoding="ascii")
     with shas.open("rb") as feed:
         proc = subprocess.Popen(["git", "-c", "core.hooksPath=/dev/null", "-C", str(gitdir), "cat-file", "--batch"], stdin=feed, stdout=subprocess.PIPE, env=git_env())
         assert proc.stdout is not None
-        for sha, rel in blobs:
+        for n, (sha, rel) in enumerate(blobs + link_blobs):
             head = proc.stdout.readline().split()
             if len(head) != 3 or head[1] != b"blob":
                 proc.kill()
                 return 0, skipped, f"git cat-file gave no blob for {rel}"
             data = proc.stdout.read(int(head[2]))
             proc.stdout.read(1)
+            if n >= len(blobs):
+                assert links is not None
+                links[rel] = data[:LINK_TARGET_MAX].decode("utf-8", "replace")
+                continue
             target = dest / rel
             try:
                 target.parent.mkdir(parents=True, exist_ok=True)
@@ -411,7 +422,7 @@ def obtain_tree(ctx: Context, out: Outcome) -> None:
             out.error("repository.public", f"{owner}/{repo} is private; a submission points at a public repository", ctx.sub_file("submission.json"), json_line(ctx.text, "repository"))
         elif private:
             out.notes.append(f"{owner}/{repo} is private in {registry.FORK_OWNER}; it must be public before the release")
-    count, skipped, problem = export_commit(gitdir, commit, dest)
+    count, skipped, problem = export_commit(gitdir, commit, dest, ctx.links)
     if problem:
         out.error("repository.commit", f"the tree at {commit} could not be read: {problem}", ctx.sub_file("submission.json"), sub_line)
         return
@@ -848,10 +859,35 @@ def is_source(path: Path, text: str) -> bool:
     return path.suffix.lower() in SOURCE_EXT or (not path.suffix and text.startswith("#!"))
 
 
+def link_leaves_app(rel: str, target: str) -> bool:
+    target = target.replace("\\", "/")
+    if not target or target.startswith("/") or re.match(r"^[A-Za-z]:", target) or len(target.encode()) >= LINK_TARGET_MAX:
+        return True
+    parts: list[str] = []
+    for part in [*Path(rel).parent.parts, *target.split("/")]:
+        if part in ("", "."):
+            continue
+        if part == "..":
+            if not parts:
+                return True
+            parts.pop()
+        else:
+            parts.append(part)
+    return False
+
+
 @check(6, needs_tree=True)
 def check_refusals(ctx: Context, out: Outcome) -> None:
     assert ctx.tree is not None
     found: list[Finding] = []
+    inside = 0
+    for rel, target in sorted(ctx.links.items()):
+        if link_leaves_app(rel, target):
+            found.append(Finding("refusals.link", f"a symbolic link to {target[:200]!r}, which is outside the app; links are never followed, and one that leaves the app refuses the submission: commit the file itself or remove the link", ctx.tree_file(rel)))
+        else:
+            inside += 1
+    if inside:
+        out.notes.append(f"{inside} symbolic link{'s' if inside != 1 else ''} inside the app {'were' if inside != 1 else 'was'} not followed; what {'they point' if inside != 1 else 'it points'} at is read as its own file")
     for path in walk(ctx.tree, set()):
         rel = path.relative_to(ctx.tree).as_posix()
         where = ctx.tree_file(rel)
