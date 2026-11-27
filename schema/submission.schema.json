@@ -17,7 +17,7 @@
     "name": {"type": "string", "minLength": 1, "maxLength": 40, "description": "The display name."},
     "kind": {"type": "string", "pattern": "^[a-z][a-z-]{1,23}$", "description": "The catalogue kind, one word for the kind of work."},
     "summary": {"type": "string", "minLength": 1, "maxLength": 160, "description": "One sentence: what the app does."},
-    "licence": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9.+-]{1,40}$", "description": "The SPDX id of the licence in LICENSE at the repository's root. It must be on the registry's licence list."},
+    "licence": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9.+-]{1,40}$", "description": "The SPDX id of the licence in LICENSE at the repository's root. One on the registry's licence list is accepted; any other is not refused but marked for the owners' decision at review."},
     "repository": {"$ref": "#/$defs/github_repository", "description": "The public repository the app is submitted from."},
     "commit": {"type": "string", "pattern": "^[0-9a-f]{40}$", "description": "The full commit every check and the review read."},
     "version": {"type": "string", "pattern": "^[0-9]\\.(?:0|[1-9][0-9]?)\\.[0-9](?:-(?:beta|rc)\\.[0-9]+)?$", "description": "The version at that commit, as src-tauri/tauri.conf.json gives it, x.yy.z."},
