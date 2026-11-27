@@ -32,7 +32,8 @@ decision: that never fails the check, and the owners decide it before approving.
    `.mcp.json`, `NOTICE.md`, `.github/workflows/ci.yml`, `CLAUDE.md`, `apps/<id>.json` and
    `apps/products-row.json`. Each broken MUST clause is a line of the report with the clause, its rule, the file and
    the line. SHOULD clauses that do not hold are notes, and the clauses the kit leaves to people are listed for the
-   owners' review. `agents/manifest.json` must also be valid against formadaptor's agent manifest schema. The
+   owners' review. What the kit's report marks for the owners' decision, such as a licence it does not recognise
+   or one off the registry's list (clause 8.1), is marked for their decision here too. `agents/manifest.json` must also be valid against formadaptor's agent manifest schema. The
    contract changes only in FormAnything; its kit then reaches this repository as a whole new copy with its hash
    list, never by an edit here (see the [README](README.md)).
 4. **The proposed registry entry.** `apps/<id>.json` from the repository, with `repository` set to
