@@ -10,6 +10,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check  # noqa: E402
 import registry  # noqa: E402
@@ -242,7 +243,12 @@ def main() -> int:
     ap.add_argument("--source", type=Path, help="read the app from this local checkout instead of fetching it")
     ap.add_argument("--out", type=Path, default=registry.ROOT / "dist" / "handoff", help="where to write (default dist/handoff)")
     ap.add_argument("--formcompiler", type=Path, help="a formcompiler checkout: its registry check is run on the written entry in a temporary copy")
+    ap.add_argument("--preview", type=Path, metavar="DIR", help="write only the three family files, read only, into DIR (new or empty), and nothing else: no approved row, no record, no pull request text, nothing under dist/")
     args = ap.parse_args()
+    if args.preview and args.out != ap.get_default("out"):
+        ap.error("--preview writes into its own folder, so give it without --out")
+    if args.preview and args.preview.exists() and (not args.preview.is_dir() or any(args.preview.iterdir())):
+        raise SystemExit(f"{args.preview} is not an empty folder; --preview writes into a new or empty folder and never replaces anything")
 
     folder = (args.folder or registry.SUBMISSIONS / args.id).resolve()
     sub = load_submission(folder)
@@ -268,6 +274,19 @@ def main() -> int:
         "formadaptor/spec/ids-row.json": json.dumps(ids_row(sub, app, who), ensure_ascii=False) + "\n",
     }
     record = handoff_record(sub, family)
+    if args.preview:
+        dest = args.preview.resolve()
+        for rel, text in family.items():
+            write(dest / rel, text)
+            (dest / rel).chmod(0o444)
+        print(f"preview of the hand-off for {sub['id']} {sub['version']} written to {dest}, read only; nothing else was written or changed")
+        for rel in family:
+            print(f"  {rel}")
+        if args.formcompiler:
+            ok, said = formcompiler_accepts(args.formcompiler.resolve(), app, proposed)
+            print(f"formcompiler's scripts/registry.py check: {'accepts' if ok else 'refuses'} apps/{app}.json ({said})")
+            return 0 if ok else 1
+        return 0
     out = args.out.resolve() / sub["id"]
     if out.exists():
         shutil.rmtree(out)
