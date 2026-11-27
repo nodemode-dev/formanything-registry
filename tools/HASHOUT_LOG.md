@@ -2,6 +2,10 @@
 
 Why the registry's tools, schemas, data files and workflows are the way they are. Newest entry first.
 
+## FormPortal's row gets the submission's minimum systems · 0.6.0 (tools/handoff.py)
+
+The hand-off kept the app's own `minimum_os` in FormPortal's row whenever the app gave one, and used the submission's only when the row had none at all, so FormBlocks' row went out with macOS 14 and without glibc 2.35. It now builds the row's `minimum_os` per system: the app's value where it gives one (check 4 has already held it to the submission's), otherwise the submission's, and a system left empty in both is left out, as FormPortal's rows do (Windows for FormBlocks). The record changes with the row, so a row pasted from the 0.5.0 hand-off is refused by the next run, as it should be. Run here: the hand-off on the scratch FormBlocks submission wrote `{"macos": "macOS 14", "linux": "glibc 2.35"}`.
+
 ## Check 4 holds the minimum systems to the submission · 0.6.0 (tools/check.py)
 
 `minimum_os` reaches people in two places, formcompiler's entry (`catalog.minimum_os`) and FormPortal's row, and the checks compared neither with `submission.json`. The rehearsal of FormBlocks' submission showed why it matters: its entry and submission say macOS 14 and glibc 2.35, while its `apps/products-row.json` gives macOS 14 only, so the hand-off wrote a FormPortal row without the Linux minimum. Check 4 now fails `entry.matches` when the entry's `catalog.minimum_os` gives a different value for any of the three systems (an empty value in the submission must be empty there too), and `entry.products-row` when the row gives a value that differs; a value the row leaves out is a note, since FormPortal's schema lets a row omit a system and the hand-off fills it from the submission (entry below). Run here: the scratch FormBlocks submission still passes all eight, with the note for `minimum_os.linux`; a scratch commit with glibc 2.31 in the entry and macOS 13 in the row failed both at their lines.

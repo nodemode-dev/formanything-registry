@@ -83,9 +83,11 @@ def products_row(sub: dict, tree: Path, who: dict) -> dict:
     row.setdefault("status", "in-development")
     if sub["project_extensions"]:
         row.setdefault("project_extensions", sub["project_extensions"])
-    os_rows = {k: v for k, v in sub["minimum_os"].items() if v}
-    if os_rows:
-        row.setdefault("minimum_os", os_rows)
+    given = row.get("minimum_os") if isinstance(row.get("minimum_os"), dict) else {}
+    systems = {k: given.get(k) or v for k, v in sub["minimum_os"].items() if given.get(k) or v}
+    systems |= {k: v for k, v in given.items() if k not in systems}
+    if systems:
+        row["minimum_os"] = systems
     row["repository"] = f"https://github.com/{who['fork']}"
     if who["credited"]:
         note = f"Forked build of {who['origin']} by {who['author']}"
