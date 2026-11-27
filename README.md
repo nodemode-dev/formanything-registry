@@ -91,7 +91,13 @@ python3 tools/check.py $F submissions/<id>    # one submission
 python3 tools/check.py $F --changed           # what this branch changes against origin/main (--base to change)
 python3 tools/check.py $F --all               # every submission
 python3 tools/handoff.py <id>                 # dist/handoff/<id>/: the three files, the approved row, three pull request texts
+python3 tools/handoff.py <id> --preview <dir> # only the three files, read only, into a new or empty <dir>; nothing else
 ```
+
+`--markdown <file>` writes the report as markdown as well, which `verify` puts in its job summary and an owner can
+post in a pull request. `--source <checkout>` reads the app from a local clone instead of GitHub, for a repository
+that is still private: the clone must be at the submitted commit with no uncommitted change, and the report says
+it was read that way ([docs/REVIEWING.md](docs/REVIEWING.md#a-private-app)).
 
 The report names each of the eight checks, and for a failure the rule, the file and the line; it exits 0 only when
 every check passed. `check.py` fetches the repository at the pinned commit into a temporary folder and removes it
@@ -111,8 +117,9 @@ a fixed copy that a pull request cannot quietly change. The kit's submission sch
 `submission.json`; `schema/submission.schema.json` is the same file, kept so its path still answers. To update the
 kit, change it in FormAnything first, where its `kit.sha256` is written in the same commit; then copy every file
 FormAnything's git lists under `kit/` at that commit, the hash list with them, over this repository's `kit/`, copy
-`kit/schema/submission.schema.json` to `schema/`, run `tools/check_kit.py` and the checks, and name the FormAnything
-commit in the pull request.
+`kit/schema/submission.schema.json` to `schema/`, run `tools/check_kit.py` and the checks, and name FormAnything's
+version and the first twelve characters of the SHA-256 of `kit/kit.sha256` in the pull request, never a commit
+hash, since the owner's signed push changes every hash.
 
 ## Status
 
