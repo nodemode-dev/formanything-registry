@@ -81,6 +81,25 @@ def fork_repository(url: str) -> str | None:
     return f"{FORK_OWNER}/{parsed[1]}" if parsed else None
 
 
+def in_organisation(url: str) -> bool:
+    parsed = parse_repository(url)
+    return bool(parsed) and parsed[0].lower() == FORK_OWNER.lower()
+
+
+def origin_problems(sub: dict) -> list[tuple[str, str]]:
+    problems: list[tuple[str, str]] = []
+    origin = sub["origin"]
+    fork = fork_repository(sub["repository"])
+    if origin["fork"] != fork:
+        if in_organisation(sub["repository"]):
+            problems.append(("fork", f"origin.fork is {origin['fork']} but {sub['repository']} is already in {FORK_OWNER}, so no fork is made and origin.fork names the repository itself, {fork}"))
+        else:
+            problems.append(("fork", f"origin.fork is {origin['fork']} but the fork of {sub['repository']} is {fork}, kept under the original repository's name"))
+    if in_organisation(origin["repository"]) and origin["repository"].lower() != sub["repository"].lower():
+        problems.append(("repository", f"origin.repository is {origin['repository']}, in {FORK_OWNER}, but the submitted repository is {sub['repository']}; an app already in {FORK_OWNER} is submitted from that repository and names it in both fields, and an app from elsewhere credits the repository it was written in"))
+    return problems
+
+
 def normalise_name(text: str) -> str:
     return re.sub(r"[^a-z0-9]", "", str(text).lower())
 
