@@ -1,7 +1,6 @@
 @echo off
-setlocal
+setlocal EnableExtensions DisableDelayedExpansion
 cd /d "%~dp0.."
-if not exist backend\venv\Scripts\activate.bat ( echo [formstarter] error: engine venv missing, run formstarter.bat install 1>&2 & exit /b 1 )
-call backend\venv\Scripts\activate.bat
-python setup\agents.py %*
+if not exist backend\venv\Scripts\python.exe ( echo [formstarter] error: engine venv missing, run formstarter.bat install 1>&2 & exit /b 1 )
+"backend\venv\Scripts\python.exe" setup\agents.py %*
 exit /b %ERRORLEVEL%

@@ -13,8 +13,28 @@ if [ -d "$FORMSTARTER_ROOT/frontend/node_modules" ]; then ok "frontend node_modu
 app_rust_env
 if command -v cargo >/dev/null 2>&1; then ok "rust $(rustc --version | awk '{print $2}') for desktop builds"; else warn "rust" "desktop builds need https://rustup.rs"; fi
 if [ "$(app_os)" = linux ]; then
-  if pkg-config --exists webkit2gtk-4.1 2>/dev/null; then ok "webkit2gtk-4.1"; else warn "webkit2gtk-4.1" "desktop builds need libwebkit2gtk-4.1-dev"; fi
+  if command -v cc >/dev/null 2>&1; then ok "c compiler for desktop builds"; else warn "c compiler" "desktop builds need one: sudo apt install build-essential"; fi
+  if ! command -v pkg-config >/dev/null; then
+    warn "pkg-config" "the desktop shell locates WebKitGTK and D-Bus through it: sudo apt install pkg-config"
+  else
+    while read -r module package; do
+      if found="$(pkg-config --modversion "$module" 2>/dev/null)"; then ok "$module $found"; else warn "$module" "the desktop shell links against it: sudo apt install $package"; fi
+    done <<'NEEDS'
+webkit2gtk-4.1 libwebkit2gtk-4.1-dev
+javascriptcoregtk-4.1 libwebkit2gtk-4.1-dev
+libsoup-3.0 libwebkit2gtk-4.1-dev
+gtk+-3.0 libwebkit2gtk-4.1-dev
+dbus-1 libdbus-1-dev
+NEEDS
+  fi
+  for tool in patchelf file; do
+    if command -v "$tool" >/dev/null 2>&1; then ok "$tool"; else warn "$tool" "only an AppImage bundle needs it: sudo apt install $tool"; fi
+  done
 fi
+if [ -x "$FORMSTARTER_ROOT/frontend/node_modules/.bin/tauri" ]; then ok "tauri command line"; else warn "tauri command line" "desktop builds need ./formstarter install-desktop"; fi
+venv_py="$FORMSTARTER_ROOT/backend/venv/bin/python"
+[ -x "$venv_py" ] || venv_py="$FORMSTARTER_ROOT/backend/venv/Scripts/python.exe"
+if [ -x "$venv_py" ] && "$venv_py" -c "import PyInstaller" 2>/dev/null; then ok "pyinstaller in the engine venv"; else warn "pyinstaller" "freezing the engine for a desktop build needs ./formstarter install-desktop"; fi
 if [ -n "$(ls "$FORMSTARTER_ROOT/src-tauri/icons" 2>/dev/null)" ]; then ok "desktop icons"; else warn "desktop icons" "src-tauri/icons is empty; the desktop bundle needs the app's icons"; fi
 for port in "$FORMSTARTER_WINDOW_PORT" "$FORMSTARTER_PREVIEW_PORT" "$FORMSTARTER_PORT"; do
   if ! app_port_busy "$port"; then ok "port $port free"; else warn "port $port" "already in use"; fi

@@ -1,8 +1,15 @@
 @echo off
-setlocal
+setlocal EnableExtensions DisableDelayedExpansion
 if not defined FORMSTARTER_CALLER_DIR set "FORMSTARTER_CALLER_DIR=%CD%"
 cd /d "%~dp0"
 set "CMD=%~1"
+if /i "%CMD%"=="claude" goto :arm
+if /i "%CMD%"=="codex" goto :arm
+if /i "%CMD%"=="cursor" goto :arm
+if /i "%CMD%"=="antigravity" goto :arm
+if /i "%CMD%"=="cli" goto :to_engine
+if /i "%CMD%"=="mcp" goto :to_engine
+if /i "%CMD%"=="agents" goto :to_agents
 set "ARG=%~2"
 if "%CMD%"=="" set "CMD=boot"
 if /i "%CMD%"=="boot" ( call setup\boot_all.bat & goto :done )
@@ -19,13 +26,6 @@ if /i "%CMD%"=="desktop" (
   goto :done
 )
 if /i "%CMD%"=="doctor" ( call setup\doctor.bat & goto :done )
-if /i "%CMD%"=="mcp" ( call setup\mcp.bat %2 %3 %4 %5 %6 %7 %8 %9 & goto :done )
-if /i "%CMD%"=="cli" ( call setup\cli.bat %2 %3 %4 %5 %6 %7 %8 %9 & goto :done )
-if /i "%CMD%"=="agents" ( call setup\agents.bat %2 %3 %4 %5 %6 %7 %8 %9 & goto :done )
-if /i "%CMD%"=="claude" ( call setup\claude.bat %2 %3 %4 %5 %6 %7 %8 %9 & goto :done )
-if /i "%CMD%"=="codex" ( call setup\codex.bat %2 %3 %4 %5 %6 %7 %8 %9 & goto :done )
-if /i "%CMD%"=="cursor" ( call setup\cursor.bat %2 %3 %4 %5 %6 %7 %8 %9 & goto :done )
-if /i "%CMD%"=="antigravity" ( call setup\antigravity.bat %2 %3 %4 %5 %6 %7 %8 %9 & goto :done )
 if /i "%CMD%"=="clean" ( call setup\clean.bat %ARG% & goto :done )
 if /i "%CMD%"=="version" ( call :version & goto :done )
 if /i "%CMD%"=="--version" ( call :version & goto :done )
@@ -34,6 +34,18 @@ echo [formstarter] unknown command: %CMD%
 call :usage
 exit /b 2
 :done
+exit /b %ERRORLEVEL%
+:arm
+if not exist "backend\venv\Scripts\python.exe" ( echo [formstarter] error: engine venv missing, run formstarter.bat install 1>&2 & exit /b 1 )
+"backend\venv\Scripts\python.exe" setup\agent_launch.py %*
+exit /b %ERRORLEVEL%
+:to_engine
+if not exist "backend\venv\Scripts\python.exe" ( echo [formstarter] error: engine venv missing, run formstarter.bat install 1>&2 & exit /b 1 )
+"backend\venv\Scripts\python.exe" backend\formstarter_engine.py %*
+exit /b %ERRORLEVEL%
+:to_agents
+if not exist "backend\venv\Scripts\python.exe" ( echo [formstarter] error: engine venv missing, run formstarter.bat install 1>&2 & exit /b 1 )
+"backend\venv\Scripts\python.exe" setup\agents.py %*
 exit /b %ERRORLEVEL%
 :version
 for /f "tokens=2 delims='" %%v in ('findstr /b /c:"export const VERSION" frontend\src\version.ts') do echo FormStarter %%v

@@ -35,8 +35,16 @@ DOCK_DIR_REL = "frontend/src/dock"
 DOCK_MANIFEST = os.path.join(DOCK_DIR, "MANIFEST.json")
 DOCK = {"positions": ["bottom", "right"], "tabs": ["terminal", "chat", "claude-code", "codex", "cursor", "antigravity", "outside-agents"]}
 EXTENSIONS = None
-LAUNCH = os.path.join(ROOT, LAUNCHER + (".bat" if os.name == "nt" else ""))
-ARGS = ["mcp"]
+VENV_PYTHON_NT = os.path.join(BACKEND, "venv", "Scripts", "python.exe")
+
+
+def server_command():
+    if os.name == "nt":
+        return VENV_PYTHON_NT, [ENGINE, "mcp"]
+    return os.path.join(ROOT, LAUNCHER), ["mcp"]
+
+
+LAUNCH, ARGS = server_command()
 CLAUDE_BIN = "FORMSTARTER_CLAUDE_BIN"
 
 
@@ -495,6 +503,23 @@ def check_agent_files(problems):
             problems.append(".claude/settings.json must keep attribution off (commit and pr empty, sessionUrl false)")
 
 
+WORD_CARRIERS = (f"{LAUNCHER}.bat", "setup/claude.bat", "setup/codex.bat", "setup/cursor.bat", "setup/antigravity.bat", "setup/cli.bat", "setup/mcp.bat", "setup/agents.bat")
+REREAD = re.compile(r"^\s*@?\s*(?:call|set|for|if|shift|echo)\b.*%\*", re.IGNORECASE)
+
+
+def check_batch_words(problems):
+    for rel in WORD_CARRIERS:
+        text = read_text(rel)
+        if text is None:
+            problems.append(f"{rel} is missing")
+            continue
+        if "DisableDelayedExpansion" not in text:
+            problems.append(f"{rel} must turn delayed expansion off, or a ! in a person's words is read as a variable")
+        for number, line in enumerate(text.splitlines(), 1):
+            if REREAD.search(line):
+                problems.append(f"{rel}:{number} hands a person's words to a command that reads them again; give %* once to Python on a plain line")
+
+
 def check():
     problems = []
     check_drift(problems)
@@ -502,6 +527,7 @@ def check():
     check_agent_files(problems)
     check_generated(problems)
     check_dock(problems)
+    check_batch_words(problems)
     if problems:
         for line in problems:
             print(f"[agents] {line}", file=sys.stderr)
@@ -539,7 +565,13 @@ def copy_skills(root, dry, said):
 
 
 def ours(entry):
-    return isinstance(entry, dict) and entry.get("args") == ARGS and Path(str(entry.get("command", ""))).name == Path(LAUNCH).name
+    if not isinstance(entry, dict):
+        return False
+    program = re.split(r"[\\/]", str(entry.get("command", "")))[-1].lower()
+    args = entry.get("args")
+    if args == ["mcp"]:
+        return program in (LAUNCHER, LAUNCHER + ".bat")
+    return program == "python.exe" and isinstance(args, list) and len(args) == 2 and args[1] == "mcp" and re.split(r"[\\/]", str(args[0]))[-1] == os.path.basename(ENGINE)
 
 
 def install_claude(home, dry, said):
@@ -750,7 +782,8 @@ def main():
     inst.add_argument("--dry-run", action="store_true", help="say what would change and change nothing")
     stat = sub.add_parser("status", help=f"for each agent program: found or not, its version, and where {DISPLAY}'s server, skills and instructions are for it")
     stat.add_argument("--json", action="store_true", help="print one JSON object")
-    args = parser.parse_args()
+    words = sys.argv[1:]
+    args = parser.parse_args(words[1:] if words[:1] == ["agents"] else words)
     if args.action == "status":
         return status(args.json)
     if args.action == "install":
