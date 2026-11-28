@@ -277,14 +277,45 @@ def check_readme(ctx: Context, out: Outcome) -> None:
         out.error("shape.readme", "README.md needs a section whose heading names the network, saying what the app sends over it, or that it sends nothing", ctx.sub_file("README.md"), 1)
 
 
+def markdown_headings(text: str) -> list[tuple[int, str]]:
+    lines = text.removeprefix("﻿").splitlines()
+    found: list[tuple[int, str]] = []
+    fence = ""
+    for n, line in enumerate(lines):
+        mark = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
+        if fence:
+            if mark and mark.group(1)[0] == fence[0] and len(mark.group(1)) >= len(fence) and not line.strip(" `~"):
+                fence = ""
+            continue
+        if mark:
+            fence = mark.group(1)
+            continue
+        atx = re.match(r"^ {0,3}#{1,6}(?:[ \t](.*))?$", line)
+        if atx:
+            found.append((n + 1, (atx.group(1) or "").rstrip(" \t#")))
+        elif line.strip() and n + 1 < len(lines) and re.match(r"^ {0,3}(?:=+|-+)[ \t]*$", lines[n + 1]) and not re.match(r"^ {0,3}(?:[-*+]|\d+[.)])(?:\s|$)", line):
+            found.append((n + 1, line.strip()))
+    return found
+
+
+VERSION_IN_TEXT = r"(?<![\w.])v?%s(?!\d|\.\d|-[0-9A-Za-z])"
+
+
 def check_changelog(ctx: Context, out: Outcome) -> None:
     path = ctx.folder / "CHANGELOG.md"
     text = read_text(path) if path.is_file() else None
     if text is None:
         return
     version = str(ctx.submission.get("version", ""))
-    if not re.search(r"^#{1,4}\s.*(?<![\d.])%s(?![\d.])" % re.escape(version), text, flags=re.M):
-        out.error("shape.changelog", f"CHANGELOG.md has no heading for the submitted version {version}", ctx.sub_file("CHANGELOG.md"), 1)
+    headings = markdown_headings(text)
+    if any(re.search(VERSION_IN_TEXT % re.escape(version), h) for _, h in headings):
+        return
+    named = [m.group(1) for _, h in headings for m in [re.search(r"(?<![\w.])v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)", h)] if m]
+    seen = f"; its headings name {', '.join(dict.fromkeys(named[:3]))}" if named else "; it has no heading that names a version"
+    loose = re.search(VERSION_IN_TEXT % re.escape(version), text)
+    where = line_of(text, loose.start()) if loose else 1
+    also = f", and the first mention of {version}, on line {where}, is not in a heading" if loose else ""
+    out.error("shape.changelog", f"CHANGELOG.md needs a heading for the submitted version {version}, a line such as `## {version}` or `## v{version}` and its date, above that version's entry{seen}{also}", ctx.sub_file("CHANGELOG.md"), where)
 
 
 LICENCE_FILES = ("LICENSE", "LICENSE.md", "LICENSE.txt", "LICENCE", "LICENCE.md", "LICENCE.txt", "COPYING")
