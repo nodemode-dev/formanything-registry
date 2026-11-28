@@ -56,7 +56,10 @@ decision: that never fails the check, and the owners decide it before approving.
    limits in a distributed build are marked for the owners' decision, not failed; Python and Rust lock files
    carry no licence, so those are for the review.
 6. **Refusals.** No secrets, found by pattern anywhere in the tree. No prebuilt executables or libraries in the
-   tree. No source lines over 1000 characters and no long encoded blobs, so what is reviewed is what runs.
+   tree, and no archives (a file named as a zip, tar, gzip, 7z or similar archive, or a package such as a wheel),
+   since neither the checks nor the review read what one holds; an app's own file format that happens to be a zip
+   inside, under its own extension, is not an archive here. No source lines over 1000 characters and no long encoded
+   blobs, so what is reviewed is what runs.
    Symbolic links in the app are never followed, by the checks or the review, and a link whose target is outside
    the app (an absolute path, or one that climbs above the repository's root) refuses the submission; commit the
    file itself instead.

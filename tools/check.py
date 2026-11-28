@@ -984,6 +984,10 @@ BINARY_EXT = {
     ".exe", ".dll", ".so", ".dylib", ".a", ".lib", ".o", ".obj", ".node", ".wasm", ".jar", ".class", ".pyd", ".pyc",
     ".msi", ".dmg", ".pkg", ".deb", ".rpm", ".appimage", ".apk", ".ipa", ".bin", ".elf",
 }
+ARCHIVE_EXT = {
+    ".zip", ".tar", ".tgz", ".tbz", ".tbz2", ".txz", ".gz", ".bz2", ".xz", ".zst", ".lz", ".lzma", ".7z", ".rar", ".cab",
+    ".whl", ".egg", ".nupkg", ".vsix", ".crx", ".xpi",
+}
 MAGIC = [
     (b"\x7fELF", "an ELF executable or library"),
     (b"\xfe\xed\xfa\xce", "a Mach-O binary"),
@@ -1066,6 +1070,9 @@ def check_refusals(ctx: Context, out: Outcome) -> None:
             with path.open("rb") as f:
                 head = f.read(4096)
         except OSError:
+            continue
+        if path.suffix.lower() in ARCHIVE_EXT:
+            found.append(Finding("refusals.archive", f"an archive ({path.suffix.lower()}); neither the checks nor the review read what an archive holds, so none is kept in the tree: commit the files it holds instead, or remove it", where))
             continue
         kind = binary_kind(path, head)
         if kind:
