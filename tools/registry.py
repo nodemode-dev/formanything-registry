@@ -278,7 +278,7 @@ def read_version(tree: Path, spec: dict) -> tuple[str | None, str]:
     pattern = str(spec.get("pattern") or "")
     path = (tree / rel).resolve()
     if not rel or not path.is_relative_to(tree.resolve()) or not path.is_file():
-        return None, f"the version file {rel or '(none)'} is not in the repository"
+        return None, f"the version file {rel or '(none)'} is not in the repository: name a file of the repository by its path from the root, src-tauri/tauri.conf.json for a Form app"
     text = path.read_text(encoding="utf-8", errors="replace")
     found: str | None = None
     if pattern:

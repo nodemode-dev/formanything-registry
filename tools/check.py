@@ -262,7 +262,7 @@ def check_screenshot(ctx: Context, out: Outcome, path: Path) -> None:
     name = path.name
     size = path.lstat().st_size
     if size > registry.SCREENSHOT_MAX:
-        out.error("shape.screenshot", f"{name} is {size / (1 << 20):.1f} MiB; the screenshot is at most {registry.SCREENSHOT_MAX >> 20} MiB, so save it smaller or as JPEG or WebP", ctx.sub_file(name))
+        out.error("shape.screenshot", f"{name} is {size} bytes, over the {registry.SCREENSHOT_MAX >> 20} MiB ({registry.SCREENSHOT_MAX} bytes) a screenshot may be; save it smaller or as JPEG or WebP", ctx.sub_file(name))
     kind = registry.image_type(file_head(path))
     if kind is None:
         out.error("shape.screenshot", f"{name} is not a PNG, JPEG or WebP image by its first bytes, whatever its name says; save the screenshot as one of those", ctx.sub_file(name))
@@ -572,7 +572,7 @@ def check_repository(ctx: Context, out: Outcome) -> None:
         return
     found = [n for n in LICENCE_FILES if (ctx.tree / n).is_file()]
     if not found:
-        out.error("repository.licence-file", f"no LICENSE at the root of the repository ({', '.join(LICENCE_FILES)})", ctx.tree_file("LICENSE"))
+        out.error("repository.licence-file", f"no LICENSE at the root of the repository ({', '.join(LICENCE_FILES)}): add the declared licence's own text as LICENSE", ctx.tree_file("LICENSE"))
         return
     text = read_text(ctx.tree / found[0]) or ""
     matched = registry.identify_licences(text, licences)
@@ -756,7 +756,7 @@ def run_formcompiler_check(ctx: Context, out: Outcome) -> None:
         return
     app = ctx.entry.get("app")
     if not isinstance(app, str) or not registry.APP_FILE_RE.match(app):
-        out.error("entry.formcompiler", f"app {app!r} must be a plain repository name", ctx.tree_file(ctx.entry_rel), json_line(ctx.entry_text, "app"))
+        out.error("entry.formcompiler", f"app {app!r} must be a plain repository name: write the repository's own name, with no slash, as {registry.fork_repository(ctx.submission['repository']).partition('/')[2]}", ctx.tree_file(ctx.entry_rel), json_line(ctx.entry_text, "app"))
         return
     if ctx.entry_rel != f"apps/{app}.json":
         out.error("entry.formcompiler", f"app is {app!r}, so the file must be apps/{app}.json", ctx.tree_file(ctx.entry_rel), json_line(ctx.entry_text, "app"))
@@ -889,14 +889,14 @@ def python_dependencies(ctx: Context, path: Path, out: Outcome) -> list[tuple[st
         if not line or line.startswith("#") or line.startswith(("-r ", "-c ", "--requirement", "--constraint")):
             continue
         if line.startswith("-"):
-            out.error("deps.pinned", f"the option {line.split()[0]} is not allowed in a requirements file", ctx.tree_file(rel), n)
+            out.error("deps.pinned", f"the option {line.split()[0]} is not allowed in a requirements file: list each package as name==version", ctx.tree_file(rel), n)
             continue
         m = REQUIREMENT.match(line)
         if not m:
             continue
         spec = m.group(3).split(";", 1)[0].strip()
         if not re.match(r"^===?\s*[A-Za-z0-9.+!-]+$", spec):
-            out.error("deps.pinned", f"{m.group(1)} is not pinned to one version with ==", ctx.tree_file(rel), n)
+            out.error("deps.pinned", f"{m.group(1)} is not pinned to one version with ==: write {m.group(1)}==<the version you use>", ctx.tree_file(rel), n)
         found.append((m.group(1), rel, n, "requirements"))
     return found
 
@@ -937,7 +937,7 @@ def check_dependencies(ctx: Context, out: Outcome) -> None:
     for p in package_jsons:
         lock = next((p.parent / n for n in ("package-lock.json", "npm-shrinkwrap.json") if (p.parent / n).is_file()), None)
         if lock is None:
-            out.error("deps.lockfile", "package.json has no package-lock.json beside it", ctx.tree_file(p.relative_to(tree).as_posix()))
+            out.error("deps.lockfile", "package.json has no package-lock.json beside it: commit the lock file npm install writes", ctx.tree_file(p.relative_to(tree).as_posix()))
         else:
             npm_flagged(ctx, lock, out)
         deps += npm_dependencies(ctx, p, out)
@@ -953,7 +953,7 @@ def check_dependencies(ctx: Context, out: Outcome) -> None:
         found, _ = cargo_dependencies(ctx, p, out)
         deps += found
         if not any((d / "Cargo.lock").is_file() for d in [p.parent, *p.parent.parents] if d.is_relative_to(tree)):
-            out.error("deps.lockfile", "Cargo.toml has no Cargo.lock beside it or above it", ctx.tree_file(p.relative_to(tree).as_posix()))
+            out.error("deps.lockfile", "Cargo.toml has no Cargo.lock beside it or above it: commit the lock file cargo writes", ctx.tree_file(p.relative_to(tree).as_posix()))
     if toolchain.get("rust") and not cargo_tomls:
         out.notes.append("the entry asks for Rust but the repository has no Cargo.toml")
     notice = tree / "NOTICE.md"
@@ -1069,7 +1069,7 @@ def check_refusals(ctx: Context, out: Outcome) -> None:
             continue
         kind = binary_kind(path, head)
         if kind:
-            found.append(Finding("refusals.binary", f"{kind}; prebuilt executables and libraries are not kept in the tree", where))
+            found.append(Finding("refusals.binary", f"{kind}; prebuilt executables and libraries are not kept in the tree: remove it, and let the app's build make it from source", where))
             continue
         if b"\0" in head:
             continue
@@ -1078,19 +1078,19 @@ def check_refusals(ctx: Context, out: Outcome) -> None:
             continue
         for pattern, what in SECRETS:
             for m in pattern.finditer(text):
-                found.append(Finding("refusals.secret", f"looks like {what}", where, line_of(text, m.start())))
+                found.append(Finding("refusals.secret", f"looks like {what}: remove it and revoke it, since the repository's history keeps it; if it is a placeholder, write it so it no longer looks like one", where, line_of(text, m.start())))
         if not is_source(path, text):
             continue
         long_lines = [(n, len(line)) for n, line in enumerate(text.splitlines(), 1) if len(line) > LONG_LINE]
         if long_lines:
             more = f"; {len(long_lines)} such lines, the longest {max(c for _, c in long_lines)} characters" if len(long_lines) > 1 else ""
-            found.append(Finding("refusals.long-line", f"a {long_lines[0][1]}-character line{more}; minified or generated source is refused", where, long_lines[0][0]))
+            found.append(Finding("refusals.long-line", f"a {long_lines[0][1]}-character line{more}; source lines over {LONG_LINE} characters are refused as minified or generated: commit the source it was made from, or break the line up", where, long_lines[0][0]))
         blobs = [(m.start(), f"an encoded blob of {len(m.group(0))} characters") for m in BLOB.finditer(text)]
         blobs += [(m.start(), "a long run of escaped characters") for m in ESCAPES.finditer(text)]
         if blobs:
             pos, what = min(blobs)
             more = f"; {len(blobs)} in this file" if len(blobs) > 1 else ""
-            found.append(Finding("refusals.blob", f"{what}{more}", where, line_of(text, pos)))
+            found.append(Finding("refusals.blob", f"{what}{more}; what is reviewed must be what runs: keep what it encodes as a file of its own, or remove it", where, line_of(text, pos)))
     counts: dict[str, int] = {}
     for f in found:
         counts[f.rule] = counts.get(f.rule, 0) + 1
