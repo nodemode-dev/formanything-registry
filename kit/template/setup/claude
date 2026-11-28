@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -e
+export FORMSTARTER_CALLER_DIR="${FORMSTARTER_CALLER_DIR:-$PWD}"
 source "$(dirname "$0")/lib.sh"
 app_venv
 cd "$FORMSTARTER_ROOT"

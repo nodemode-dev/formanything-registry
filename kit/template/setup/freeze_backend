@@ -53,7 +53,7 @@ python -c "import ptyprocess" 2>/dev/null && extra+=(--hidden-import ptyprocess)
 rm -rf build/pyinstaller dist-engine
 PYTHONPATH="$src/backend${PYTHONPATH:+$sep$PYTHONPATH}" pyinstaller --noconfirm --clean --onedir --name formstarter-engine \
   --distpath dist-engine --workpath build/pyinstaller --specpath build/pyinstaller \
-  --add-data "$src/frontend/dist${sep}frontend_dist" \
+  --add-data "$src/frontend/dist${sep}frontend_dist" --add-data "$src/skills${sep}skills" \
   --paths "$src/backend" --collect-submodules app --collect-submodules uvicorn \
   ${extra[@]+"${extra[@]}"} \
   "$src/backend/formstarter_engine.py"
