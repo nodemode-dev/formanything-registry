@@ -2,6 +2,10 @@
 
 Why the registry's tools, schemas, data files and workflows are the way they are. Newest entry first.
 
+## The submitting guide says what the checks now want · 0.7.0 (SUBMITTING.md)
+
+A first-time submitter reads `SUBMITTING.md`, not the checker. It now says, as the tools do: the address without `.git` or a final slash; the commit in full and in lowercase as `git rev-parse HEAD` prints it; the changelog's heading naming the version on its own, with a long entry and long lines allowed; that check 6 refuses secrets, prebuilt binaries, archives, long source lines and links out of the repository; and for a private app in nodemode-dev, both of the owners' paths. Read against the cases run for each.
+
 ## The policy says what Shape and Repository now hold · 0.7.0 (POLICY.md)
 
 `POLICY.md` is the rule a submitter reads before the checker, and three things the checks now do were not in it: an address ending in `.git` is refused, the changelog's heading must name the version on its own, and an unknown answer about whether a fetched repository outside nodemode-dev is public is marked for the owners' decision. Check 2's text also read as if a private app were always checked from a local report; it now gives both of the owners' paths, as `docs/REVIEWING.md` does. Read against the tools as committed here and the cases run for them.

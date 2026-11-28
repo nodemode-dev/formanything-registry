@@ -27,13 +27,15 @@ FormAnything's Submit step does the work for an app it made or opened:
 The commit you submit must be pushed to your public repository before you submit: the checks fetch it from there.
 On your machine they read it from your clone instead, which must be at that commit with no uncommitted change to
 its files; the report says so, and refuses otherwise. An app whose repository is already in nodemode-dev may still
-be private: `verify` then cannot read it and an owner runs the checks from a local clone
+be private: `verify` then cannot read it, and the owners choose whether the pull request waits until the
+repository is public or an owner runs the checks from a local clone and posts the report
 ([docs/REVIEWING.md](docs/REVIEWING.md#a-private-app)).
 
 ## By hand
 
-1. Make sure your app keeps the Form App Contract at the commit you will submit (POLICY.md, check 3) and push that
-   commit to your public repository.
+1. Make sure your app keeps the Form App Contract at the commit you will submit (POLICY.md, check 3), that its
+   repository holds no secret, prebuilt binary, archive, source line over 1000 characters or link out of the
+   repository (check 6), and push that commit to your public repository.
 2. Fork `nodemode-dev/formanything-registry` and clone your fork.
 3. Add `submissions/<id>/`, where `<id>` is your app's id:
 
@@ -107,8 +109,8 @@ the schema does not list is refused.
 | `kind` | The catalogue kind FormPortal groups apps by, for example `cad` or `bricks`: lower-case letters and hyphens, 2 to 24 characters. |
 | `summary` | One sentence saying what the app does, up to 160 characters. FormPortal shows it. |
 | `licence` | The SPDX id of the app's licence, for example `Apache-2.0`, matching the `LICENSE` at the repository's root (check 2). The accepted licences are the eight in [`registry/licences.json`](registry/licences.json); another is not refused but marked for the owners' decision, and it may affect whether the app is approved ([POLICY.md](POLICY.md), "Licences"). |
-| `repository` | The public GitHub repository the commit is in, as `https://github.com/<owner>/<repo>`. |
-| `commit` | The full 40-character commit the submission is reviewed at. The checks, the review and the first build all use this commit and no other. |
+| `repository` | The public GitHub repository the commit is in, as `https://github.com/<owner>/<repo>`: as GitHub shows it, with no `.git` and no slash at the end. |
+| `commit` | The full 40-character commit the submission is reviewed at, in lowercase, as `git rev-parse HEAD` prints it; not a branch, a tag or a short commit. The checks, the review and the first build all use this commit and no other. |
 | `version` | The app's version at that commit, by the family rule x.yy.z (x 0 to 9, yy 0 to 99, z 0 to 9, no zero padding). It equals the version in `src-tauri/tauri.conf.json`. The kit's schema allows a `-beta.N` or `-rc.N` suffix, but the registry takes released versions only (check 1). |
 | `identifier` | The bundle identifier in `src-tauri/tauri.conf.json`, in reverse domain form, for example `io.example.tidechart`. |
 | `alt_of` | What the app is offered instead of, as FormPortal shows it, up to 60 characters; empty when nothing. This is the one field that may name other products. |
@@ -149,7 +151,10 @@ the app came from a source that does not fit the sentence, say what and why rath
 ## `CHANGELOG.md`
 
 An entry for the submitted version, headed with that version, saying what the app does at that version or what
-changed since the last one. Later versions add an entry above it.
+changed since the last one. Later versions add an entry above it. The heading is a markdown heading that names the
+version on its own, such as `## 1.2.0` or `## v1.2.0` followed by its date; a pre-release such as `1.2.0-rc.1`, or
+a heading inside a code block, does not count. The entry may be as long as it needs, with lines as long as its
+sentences.
 
 ## What happens next
 
