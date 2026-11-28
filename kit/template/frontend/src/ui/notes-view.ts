@@ -11,6 +11,15 @@ const VIEW = `<div class="ui-notes-head"><h1 class="ui-notes-title">Notes</h1><s
 
 const ROW = `<li class="ui-note-row"><span class="ui-note-text"></span><button class="ui-icon-btn ui-note-remove" type="button" title="Remove this note" aria-label="Remove this note">${icon('delete')}</button></li>`;
 
+function slide(row: HTMLElement, by: number): void {
+  row.classList.add('is-moving');
+  row.style.transform = `translateY(${by}px)`;
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    row.classList.remove('is-moving');
+    row.style.transform = '';
+  }));
+}
+
 onShellMounted(({ hosts }) => {
   const main = hosts.main;
   main.innerHTML = VIEW;
@@ -43,11 +52,17 @@ onShellMounted(({ hosts }) => {
   clear.addEventListener('click', () => { void runCommand('note.clear'); });
 
   docStore.onChange(({ doc, changed }) => {
+    const before = new Map<HTMLElement, number>();
+    for (const row of Array.from(list.children) as HTMLElement[]) before.set(row, row.getBoundingClientRect().top);
     patchList<Note>(list, doc.notes, {
       key: (n) => n.id,
       create: () => el(ROW),
       update: (node, n) => { if (changed.has(n.id)) setText(q(node, '.ui-note-text'), n.text); },
     });
+    for (const [row, top] of before) {
+      const by = row.isConnected ? top - row.getBoundingClientRect().top : 0;
+      if (by) slide(row, by);
+    }
     const n = doc.notes.length;
     setText(count, n === 1 ? '1 note' : `${n} notes`);
     setHidden(empty, n > 0);
