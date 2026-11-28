@@ -2,6 +2,10 @@
 
 Why the registry's tools, schemas, data files and workflows are the way they are. Newest entry first.
 
+## The security page names the archive refusal and the candidate environment · 0.7.0 (SECURITY.md)
+
+`SECURITY.md` says what the registry guards, and two things belong there: an archive in the app is now refused unopened, and `candidate`'s guard by an owner's approval holds only once its environment exists, which it does not yet. The page now says the environment, with both owners as required reviewers, is made before the workflow first runs and that the workflow is not started until then. Read by hand against `candidate.yml`: its `resolve` job names `environment: candidate`, `build` needs `resolve`, both jobs carry the repository guard, and the workflow's token is `contents: read`.
+
 ## The submitting guide says what the checks now want · 0.7.0 (SUBMITTING.md)
 
 A first-time submitter reads `SUBMITTING.md`, not the checker. It now says, as the tools do: the address without `.git` or a final slash; the commit in full and in lowercase as `git rev-parse HEAD` prints it; the changelog's heading naming the version on its own, with a long entry and long lines allowed; that check 6 refuses secrets, prebuilt binaries, archives, long source lines and links out of the repository; and for a private app in nodemode-dev, both of the owners' paths. Read against the cases run for each.

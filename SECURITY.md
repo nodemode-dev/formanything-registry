@@ -38,7 +38,8 @@ build without an owner seeing it.
   token and no secrets, so a pull request from a fork gets nothing worth taking. `pull_request_target` is never
   used here. Symbolic links are never followed, in the app or in a submission folder: the checker writes none of
   them out, reads a link's target only as text, and refuses a link that points outside the app; a submission
-  folder may hold no link, folder or file beyond its four files and one screenshot.
+  folder may hold no link, folder or file beyond its four files and one screenshot. An archive in the app is
+  refused unopened, since neither the checks nor the review could see what it holds.
 - **The contract is judged by a fixed copy of the kit.** Check 3 runs the Form App Contract kit's checker from this
   repository's `kit/`, an unchanged copy of FormAnything's kit with the SHA-256 of every file in `kit/kit.sha256`,
   never a checker from the submission. `tools/check_kit.py` runs first in `verify` and `self-check` and fails when
@@ -47,7 +48,10 @@ build without an owner seeing it.
 - **A candidate build is started only by an owner.** The `candidate` workflow runs only when an owner starts it by
   hand for one submission, behind an environment that needs an owner's approval, and only in
   `nodemode-dev/formanything-registry`. It builds the pinned commit unsigned, with no secrets and a read-only token,
-  and keeps the installers for seven days. Nothing it makes is signed, released or listed.
+  and keeps the installers for seven days. Nothing it makes is signed, released or listed. The environment,
+  `candidate`, with both owners as required reviewers, is made in the repository's settings before the workflow
+  first runs: GitHub would otherwise make it on first use with no protection, so the workflow is not started
+  until it exists.
 - **Nothing here signs or releases.** This repository holds no signing key and no release credential. An approved
   app reaches people only through formcompiler, from the fork in nodemode-dev, after an owner merges each change
   to the fork.
