@@ -381,12 +381,12 @@ def repository_visibility(owner: str, repo: str) -> tuple[bool | None, str, str]
             data = json.loads(r.read())
     except urllib.error.HTTPError as e:
         if e.code == 404:
-            return None, "GitHub answers that it does not exist (or that it is private and this token cannot see it)", ""
-        return None, f"GitHub answered {e.code}", ""
+            return None, "it answered that the repository does not exist, which it also says of a private repository the request cannot see", ""
+        return None, f"it answered {e.code}", ""
     except (urllib.error.URLError, OSError, ValueError) as e:
-        return None, f"GitHub could not be asked: {e}", ""
+        return None, f"it could not be reached: {e}", ""
     if not isinstance(data, dict):
-        return None, "GitHub's answer was not an object", ""
+        return None, "its answer was not an object", ""
     account = data.get("owner") if isinstance(data.get("owner"), dict) else {}
     kind = {"Organization": "an organisation", "User": "a person's account"}.get(str(account.get("type")), "")
     return bool(data.get("private", True)), "", kind
@@ -473,12 +473,16 @@ def obtain_tree(ctx: Context, out: Outcome) -> None:
         private, problem, kind = repository_visibility(owner, repo)
         if kind:
             out.notes.append(f"{owner} is {kind} on GitHub; any account may submit, and the review checks who speaks for it (docs/REVIEWING.md)")
+        elif owner.lower() != registry.FORK_OWNER.lower():
+            out.notes.append(f"whether {owner} is a person's account or an organisation was not learned, since GitHub's API gave no answer to use ({problem}); the owners see it at https://github.com/{owner} before deciding who speaks for it")
         if kind == "an organisation" and sub["origin"]["login"].lower() == owner.lower():
             out.notes.append(f"origin.login is the organisation {owner}, which cannot be made a maintainer of {sub['origin']['fork']}; the owners ask it to name the people who will be")
-        if private is None:
-            out.notes.append(f"whether {owner}/{repo} is public is not known: {problem}")
+        if private is None and owner.lower() == registry.FORK_OWNER.lower():
+            out.notes.append(f"whether {owner}/{repo} is public is not known ({problem}); it is in {registry.FORK_OWNER}, which may keep it private until its release")
+        elif private is None:
+            out.decisions.append(f"whether {owner}/{repo} is public is not known: the commit was fetched, but GitHub's API gave no answer to use ({problem}), and a fetch alone does not prove a repository public when git has credentials; open https://github.com/{owner}/{repo} signed out, or run the check again, before approving")
         elif private and owner != registry.FORK_OWNER:
-            out.error("repository.public", f"{owner}/{repo} is private; a submission points at a public repository", ctx.sub_file("submission.json"), json_line(ctx.text, "repository"))
+            out.error("repository.public", f"{owner}/{repo} is private; a submission points at a public repository: make it public and run the check again", ctx.sub_file("submission.json"), json_line(ctx.text, "repository"))
         elif private:
             out.notes.append(f"{owner}/{repo} is private in {registry.FORK_OWNER}; it must be public before the release")
     count, skipped, problem = export_commit(gitdir, commit, dest, ctx.links)
