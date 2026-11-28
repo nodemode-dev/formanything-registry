@@ -191,8 +191,12 @@ def blocked_reason(blocked: list[dict], app_id: str, version: str) -> str | None
 
 def load_approved(path: Path = APPROVED) -> tuple[list[dict], list[str]]:
     rows, errs = load_doc(path, "formanything-approved", "approved")
+    seen: set[str] = set()
     for i, row in enumerate(rows):
         where = f"registry/approved.json: approved[{i}]"
+        if str(row.get("id")) in seen:
+            errs.append(f"{where}: {row.get('id')} is approved twice; keep one row per app, the one the hand-off wrote for its submission as it is now")
+        seen.add(str(row.get("id")))
         for key in ("id", "repository", "origin", "commit", "version", "approved_by", "date"):
             if key not in row:
                 errs.append(f"{where} needs {key}")
@@ -331,7 +335,7 @@ def self_check() -> int:
     for row in load_approved()[0]:
         path = SUBMISSIONS.joinpath(str(row.get("id")), "submission.json")
         if path.is_symlink() or not path.is_file():
-            problems.append(f"registry/approved.json: {row.get('id')} has no submissions/{row.get('id')}/submission.json")
+            problems.append(f"registry/approved.json: {row.get('id')} has no submissions/{row.get('id')}/submission.json; an approved row goes in the pull request that adds its submission, so add the folder in this one or remove the row")
             continue
         try:
             sub = json.loads(path.read_text(encoding="utf-8"))
