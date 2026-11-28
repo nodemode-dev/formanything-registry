@@ -86,6 +86,21 @@
         }
       }
     },
+    "explain": {
+      "type": "object",
+      "description": "For each clause that failed or did not hold, keyed by its number: the clause's text as CONTRACT.md writes it, what the checker reads for it, and one sentence on what to change. A report without it explains nothing.",
+      "propertyNames": {"$ref": "#/$defs/clause"},
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["text", "looked_at", "change"],
+        "properties": {
+          "text": {"type": "string", "description": "The clause as CONTRACT.md beside the tool writes it, from its level onwards."},
+          "looked_at": {"type": "string", "description": "The files and values the checker reads for this clause."},
+          "change": {"type": "string", "description": "One sentence on what to change so the clause holds."}
+        }
+      }
+    },
     "review": {
       "type": "array",
       "description": "The clauses only an owner can check, in clause order.",

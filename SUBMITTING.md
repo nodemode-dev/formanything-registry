@@ -25,6 +25,10 @@ FormAnything's Submit step does the work for an app it made or opened:
    [What happens next](#what-happens-next).
 
 The commit you submit must be pushed to your public repository before you submit: the checks fetch it from there.
+On your machine they read it from your clone instead, which must be at that commit with no uncommitted change to
+its files; the report says so, and refuses otherwise. An app whose repository is already in nodemode-dev may still
+be private: `verify` then cannot read it and an owner runs the checks from a local clone
+([docs/REVIEWING.md](docs/REVIEWING.md#a-private-app)).
 
 ## By hand
 

@@ -8,7 +8,8 @@
   "required": ["format", "format_version", "template", "tokens", "licence", "names", "locks", "verbatim", "never_copied"],
   "$defs": {
     "port": {"type": "integer", "minimum": 1024, "maximum": 65535},
-    "paths": {"type": "array", "items": {"type": "string", "minLength": 1, "pattern": "^[^/][^\\\\]*$"}, "uniqueItems": true}
+    "paths": {"type": "array", "items": {"type": "string", "minLength": 1, "pattern": "^[^/][^\\\\]*$"}, "uniqueItems": true},
+    "pieces": {"anyOf": [{"type": "string"}, {"type": "array", "minItems": 1, "items": {"type": "string"}}]}
   },
   "properties": {
     "format": {"const": "form-app-template", "description": "The file's format name."},
@@ -67,8 +68,8 @@
             "required": ["files", "text", "with"],
             "properties": {
               "files": {"$ref": "#/$defs/paths", "minItems": 1},
-              "text": {"type": "string", "minLength": 1, "description": "The sentence as the template writes it."},
-              "with": {"type": "string", "description": "What it becomes: {id} is the SPDX id, {name} the licence's full name, {badge} the id escaped for the badge service."}
+              "text": {"$ref": "#/$defs/pieces", "description": "The sentence as the template writes it: a string, or a list of strings joined with nothing between them, so a long sentence keeps its lines short."},
+              "with": {"$ref": "#/$defs/pieces", "description": "What it becomes, a string or a list as text is: {id} is the SPDX id, {name} the licence's full name, {badge} the id escaped for the badge service."}
             }
           }
         }

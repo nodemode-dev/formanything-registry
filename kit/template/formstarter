@@ -4,7 +4,7 @@ export FORMSTARTER_CALLER_DIR="${FORMSTARTER_CALLER_DIR:-$PWD}"
 cd "$(dirname "$0")"
 version() { sed -n "s/^export const VERSION = '\(.*\)';$/\1/p" frontend/src/version.ts 2>/dev/null; }
 usage() {
-  printf 'FormStarter %s · the smallest Form app\n' "$(version)"
+  printf 'FormStarter %s · %s\n' "$(version)" "The smallest real Form app: an engine, a window and a list of notes, ready to become a new app."
   cat << 'EOF'
 
 usage: ./formstarter [command] [options]

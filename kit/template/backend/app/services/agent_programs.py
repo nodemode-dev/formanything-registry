@@ -183,7 +183,7 @@ def guide_text(kind: str) -> str:
 
 
 def write_guide(kind: str, folder: Path) -> None:
-    source = config.REPO_DIR / "skills" / SKILL
+    source = config.PACKS_DIR / SKILL
     if source.is_dir():
         _copy_tree(source, folder / ".agents" / "skills" / SKILL)
     _write_text(folder / "AGENTS.md", guide_text(kind))

@@ -10,6 +10,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check  # noqa: E402
 import registry  # noqa: E402
@@ -42,13 +43,17 @@ def read_tree(sub: dict, source: Path | None, work: Path) -> Path:
         gitdir = source.resolve()
         if check.git_at(gitdir, "cat-file", "-e", f"{commit}^{{commit}}").returncode != 0:
             raise SystemExit(f"commit {commit} is not in {gitdir}")
+        problem, _ = check.local_checkout_state(gitdir, commit)
+        if problem:
+            raise SystemExit(problem)
+        print(f"reading {sub['id']} from a local checkout, {gitdir}, at commit {commit}: its HEAD is the submitted commit and none of its files differs from it")
     else:
         owner, repo = registry.parse_repository(sub["repository"]) or ("", "")
         gitdir = work / "git"
         check.git_at(work, "init", "-q", "--bare", str(gitdir))
         fetched = check.git_at(gitdir, "fetch", "-q", "--depth", "1", "--no-tags", "--no-recurse-submodules", f"https://github.com/{owner}/{repo}.git", commit)
         if fetched.returncode != 0:
-            raise SystemExit(f"commit {commit} could not be fetched: {fetched.stderr.decode('utf-8', 'replace').strip()}")
+            raise SystemExit(check.fetch_failure(owner, repo, commit, fetched.stderr.decode("utf-8", "replace"))[1] + "; the hand-off reads the same commit from a clean local checkout with --source <checkout>")
     _, _, problem = check.export_commit(gitdir, commit, tree)
     if problem:
         raise SystemExit(f"the tree at {commit} could not be read: {problem}")
@@ -83,9 +88,11 @@ def products_row(sub: dict, tree: Path, who: dict) -> dict:
     row.setdefault("status", "in-development")
     if sub["project_extensions"]:
         row.setdefault("project_extensions", sub["project_extensions"])
-    os_rows = {k: v for k, v in sub["minimum_os"].items() if v}
-    if os_rows:
-        row.setdefault("minimum_os", os_rows)
+    given = row.get("minimum_os") if isinstance(row.get("minimum_os"), dict) else {}
+    systems = {k: given.get(k) or v for k, v in sub["minimum_os"].items() if given.get(k) or v}
+    systems |= {k: v for k, v in given.items() if k not in systems}
+    if systems:
+        row["minimum_os"] = systems
     row["repository"] = f"https://github.com/{who['fork']}"
     if who["credited"]:
         note = f"Forked build of {who['origin']} by {who['author']}"
@@ -140,7 +147,7 @@ def row_in_tree(sub: dict, folder: Path, record: str) -> tuple[bool, str]:
 
 
 def credit_lines(sub: dict, who: dict) -> list[str]:
-    author = f"[{who['author']}]({who['author_url']})" if who["author_url"] else who["author"]
+    author = f"{who['author']} ([{who['login']}]({who['author_url']}))"
     if not who["forked"]:
         return [
             f"{sub['name']} was written by {author} in [{who['origin']}]({who['origin_url']}). "
@@ -150,15 +157,24 @@ def credit_lines(sub: dict, who: dict) -> list[str]:
     return [
         f"{sub['name']} was written by {author} in [{who['origin']}]({who['origin_url']}). "
         f"`{who['fork']}` is the forked build included with the Form family: formcompiler builds the fork, every later update is made on the fork by pull request, "
-        f"and {who['author']} is a maintainer of that one repository.",
+        f"and `{who['login']}` is a maintainer of that one repository.",
     ]
 
 
-def pr_texts(sub: dict, app: str, entry_rel: str, who: dict) -> dict[str, str]:
+def pr_texts(sub: dict, app: str, entry_rel: str, who: dict, row: dict) -> dict[str, str]:
+    systems = row.get("minimum_os") or {}
+    labels = {"macos": "macOS", "windows": "Windows", "linux": "Linux"}
+    oldest = " and ".join(v if v.lower().startswith(k) else f"{labels.get(k, k)} {v}" for k, v in systems.items()) or "none given"
     short = sub["commit"][:12]
     source = f"submissions/{sub['id']}/ in nodemode-dev/formanything-registry, reviewed at {sub['repository']} commit `{sub['commit']}`"
     credit_text = "\n".join(credit_lines(sub, who))
     forked_word = "the forked build included with the Form family" if who["forked"] else "already in the organisation"
+    if who["forked"]:
+        exists = f", forked from `{who['origin']}`, with its README and `NOTICE.md` crediting {who['author']}."
+    elif who["credited"]:
+        exists = f" already, so no fork is made; its README and `NOTICE.md` credit `{who['origin']}` and {who['author']} by name."
+    else:
+        exists = f" already, so no fork is made; its README and `NOTICE.md` name {who['author']} as its author."
     texts = {
         "formcompiler": [
             f"# feat(apps): add {app} {sub['version']}, {forked_word}",
@@ -178,19 +194,20 @@ def pr_texts(sub: dict, app: str, entry_rel: str, who: dict) -> dict[str, str]:
             "",
             "## Before the first build",
             "",
-            f"- `{who['fork']}` exists in nodemode-dev" + (f", forked from `{who['origin']}`, with its README and `NOTICE.md` crediting {who['author']}." if who["forked"] else f" already, so no fork is made; its README and `NOTICE.md` credit `{who['origin']}` and {who['author']} by name."),
+            f"- `{who['fork']}` exists in nodemode-dev" + exists,
             f"- formcompiler's release credential reaches `{who['fork']}`.",
         ],
         "formportal": [
             f"# feat(catalog): list {sub['name']} in products.json",
             "",
-            f"Adds {sub['name']}'s row to `catalog/products.json`, approved in {source}.",
+            f"Adds the row for {sub['name']} to `catalog/products.json`, approved in {source}.",
             "",
             credit_text,
             "",
             "## What changes",
             "",
             f"- `catalog/products.json`: one row for `{sub['id']}`, with `repository` `https://github.com/{who['fork']}`" + (" and a `note` that credits the original repository and author." if who["credited"] else ", the repository itself: it is already in the organisation, so the row carries no forked build's `note`."),
+            f"- The row's kind is `{row.get('kind')}`, its identifier `{row.get('identifier')}`, its oldest systems {oldest}, its group `{row.get('group')}` and its status `{row.get('status')}`, which the owners change at release.",
             "",
             "## Checks",
             "",
@@ -205,7 +222,11 @@ def pr_texts(sub: dict, app: str, entry_rel: str, who: dict) -> dict[str, str]:
             "",
             "## What changes",
             "",
-            f"- `spec/ids.json`: `{{\"app\": \"{app}\", \"repo\": \"{who['fork'].partition('/')[2]}\", \"catalog\": \"{sub['id']}\", \"site\": \"{sub['id']}\"}}`.",
+            f"- `spec/ids.json`: `{{\"app\": \"{app}\", \"repo\": \"{who['fork'].partition('/')[2]}\", \"catalog\": \"{sub['id']}\", \"site\": \"{sub['id']}\"}}`, in its place by `app`.",
+            "",
+            "## Checks",
+            "",
+            f"- `python3 scripts/registry.py ids --compiler <formcompiler> --check` is in step once formcompiler's `apps/{app}.json` is merged; before that it names `{app}` as in `spec/ids.json` and not in the registry, so this pull request follows formcompiler's.",
         ],
     }
     return {k: "\n".join(v) + "\n" for k, v in texts.items()}
@@ -236,7 +257,12 @@ def main() -> int:
     ap.add_argument("--source", type=Path, help="read the app from this local checkout instead of fetching it")
     ap.add_argument("--out", type=Path, default=registry.ROOT / "dist" / "handoff", help="where to write (default dist/handoff)")
     ap.add_argument("--formcompiler", type=Path, help="a formcompiler checkout: its registry check is run on the written entry in a temporary copy")
+    ap.add_argument("--preview", type=Path, metavar="DIR", help="write only the three family files into DIR (new or empty), and nothing else: no approved row, no record, no pull request text, nothing under dist/")
     args = ap.parse_args()
+    if args.preview and args.out != ap.get_default("out"):
+        ap.error("--preview writes into its own folder, so give it without --out")
+    if args.preview and args.preview.exists() and (not args.preview.is_dir() or any(args.preview.iterdir())):
+        raise SystemExit(f"{args.preview} is not an empty folder; --preview writes into a new or empty folder and never replaces anything")
 
     folder = (args.folder or registry.SUBMISSIONS / args.id).resolve()
     sub = load_submission(folder)
@@ -262,13 +288,25 @@ def main() -> int:
         "formadaptor/spec/ids-row.json": json.dumps(ids_row(sub, app, who), ensure_ascii=False) + "\n",
     }
     record = handoff_record(sub, family)
+    if args.preview:
+        dest = args.preview.resolve()
+        for rel, text in family.items():
+            write(dest / rel, text)
+        print(f"preview of the hand-off for {sub['id']} {sub['version']} written to {dest}; nothing else was written or changed")
+        for rel in family:
+            print(f"  {rel}")
+        if args.formcompiler:
+            ok, said = formcompiler_accepts(args.formcompiler.resolve(), app, proposed)
+            print(f"formcompiler's scripts/registry.py check: {'accepts' if ok else 'refuses'} apps/{app}.json ({said})")
+            return 0 if ok else 1
+        return 0
     out = args.out.resolve() / sub["id"]
     if out.exists():
         shutil.rmtree(out)
     for rel, text in family.items():
         write(out / rel, text)
     write(out / "registry" / "approved-row.json", json.dumps(approved_row(sub, who, record), indent=2, ensure_ascii=False) + "\n")
-    for repo, text in pr_texts(sub, app, entry_rel, who).items():
+    for repo, text in pr_texts(sub, app, entry_rel, who, row).items():
         write(out / f"PR_BODY_{repo}.md", text)
 
     print(f"hand-off for {sub['id']} {sub['version']} written to {registry.display(out)}, record {record[:12]}")

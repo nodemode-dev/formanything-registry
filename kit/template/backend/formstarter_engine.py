@@ -3,6 +3,7 @@ import os
 import sys
 
 PORT_NAME = "engine.port"
+KEPT_PORT_NAME = "window.port"
 
 
 def resource_dir() -> str:
@@ -21,6 +22,10 @@ def selfcheck() -> int:
 
     info["formstarter"] = __version__
     info["dist_bundled"] = os.path.isdir(os.path.join(resource_dir(), "frontend_dist"))
+    if getattr(sys, "frozen", False):
+        info["window"] = "ok" if info["dist_bundled"] else "missing: the window (frontend_dist) was not packed"
+        pack = os.path.join(resource_dir(), "skills", "formstarter-driving", "SKILL.md")
+        info["packs"] = "ok" if os.path.isfile(pack) else "missing: the skill packs were not packed"
     try:
         import importlib
 
@@ -94,7 +99,21 @@ def run_cli(argv: list[str]) -> int:
     return cli.main(argv)
 
 
-def announce_port(server, data) -> None:
+def kept_port(data, host: str) -> int:
+    saved = data / KEPT_PORT_NAME
+    try:
+        text = saved.read_text(encoding="utf-8").strip() if saved.is_file() else ""
+    except OSError:
+        text = ""
+    if not text.isdigit():
+        return 0
+    number = int(text)
+    if number < 1024 or number > 65535 or port_taken(host, number):
+        return 0
+    return number
+
+
+def announce_port(server, data, reuse: bool = False) -> None:
     import threading
     import time
 
@@ -108,10 +127,36 @@ def announce_port(server, data) -> None:
         try:
             port = server.servers[0].sockets[0].getsockname()[1]
             (data / PORT_NAME).write_text(json.dumps({"pid": os.getpid(), "port": port}), encoding="utf-8")
+            if reuse:
+                (data / KEPT_PORT_NAME).write_text(f"{port}\n", encoding="utf-8")
         except (OSError, IndexError):
             return
 
     threading.Thread(target=run, name="formstarter-port-file", daemon=True).start()
+
+
+START_FAILED = "formstarter-start-error: "
+
+
+def cannot_start(sentence: str, code: int) -> int:
+    print(START_FAILED + " ".join(sentence.split()), file=sys.stderr, flush=True)
+    return code
+
+
+def port_taken(host: str, port: int) -> bool:
+    import socket
+
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
+    trial = socket.socket(family, socket.SOCK_STREAM)
+    try:
+        if os.name != "nt":
+            trial.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, True)
+        trial.bind((host, port))
+    except OSError:
+        return True
+    finally:
+        trial.close()
+    return False
 
 
 def main() -> int:
@@ -126,30 +171,48 @@ def main() -> int:
     runtime.apply_switches(sys.argv[1:])
     from app.core import config
 
-    data = config.data_dir()
+    unwritable = "FormStarter cannot write its data folder {} ({}). Make the folder writable, or start FormStarter with --user-data-dir naming a folder you can write."
     try:
+        data = config.data_dir()
+    except OSError as err:
+        return cannot_start(unwritable.format(err.filename or os.environ.get("FORMSTARTER_DATA_DIR", ""), err.strerror or err), 4)
+    try:
+        trial = data / f".writable-{os.getpid()}"
+        trial.write_text("", encoding="utf-8")
+        trial.unlink()
         runtime.claim(data)
     except runtime.AlreadyRunning as err:
-        print(err, file=sys.stderr)
-        return 2
+        return cannot_start(f"{err} Close that copy first, or start this one with --user-data-dir naming another folder.", 2)
+    except OSError as err:
+        return cannot_start(unwritable.format(data, err.strerror or err), 4)
+    port = int(os.environ.get("FORMSTARTER_PORT", "0") or 0)
+    host = os.environ.get("FORMSTARTER_HOST", "127.0.0.1")
+    if port and port_taken(host, port):
+        runtime.release(data)
+        return cannot_start(f"Port {port} on {host} is held by another program, perhaps another FormStarter. Close it, or set FORMSTARTER_PORT to a free port (0 lets the engine choose).", 3)
+    reuse = port == 0
+    if reuse:
+        port = kept_port(data, host)
     watch_parent()
     bundled = os.path.join(resource_dir(), "frontend_dist")
     if os.path.isdir(bundled):
         os.environ.setdefault("FORMSTARTER_DIST", bundled)
     os.environ.setdefault("FORMSTARTER_DESKTOP", "1")
-    import uvicorn
+    try:
+        import uvicorn
 
-    from app.core import guard
-    from app.main import app as fastapi_app
+        from app.core import guard
+        from app.main import app as fastapi_app
+    except Exception as err:
+        runtime.release(data)
+        return cannot_start(f"The FormStarter engine could not load ({type(err).__name__}: {err}). Reinstall FormStarter.", 5)
 
     if guard.stdout_mode():
         print(guard.KEY_LINE + guard.TOKEN, flush=True)
-    port = int(os.environ.get("FORMSTARTER_PORT", "0") or 0)
-    host = os.environ.get("FORMSTARTER_HOST", "127.0.0.1")
     if host.strip().lower() not in guard.LOOPBACK:
         print("[formstarter] warning: FORMSTARTER_HOST=%s makes the engine listen beyond this computer; it answers only requests whose Host is 127.0.0.1 or localhost" % host, file=sys.stderr, flush=True)
     server = uvicorn.Server(uvicorn.Config(fastapi_app, host=host, port=port, log_level="info"))
-    announce_port(server, data)
+    announce_port(server, data, reuse)
     try:
         server.run()
     finally:

@@ -3,4 +3,6 @@ set -e
 cd "$(dirname "$0")"
 [ -f venv/bin/activate ] || { echo "[formstarter] backend venv missing, run ./formstarter install" >&2; exit 1; }
 source venv/bin/activate
-exec uvicorn app.main:app --reload --reload-dir app --host "${FORMSTARTER_HOST:-127.0.0.1}" --port "${FORMSTARTER_PORT:-8280}"
+watch=()
+if [ "${FORMSTARTER_RELOAD:-}" = 1 ] || [ "${1:-}" = --reload ]; then watch=(--reload --reload-dir app); fi
+exec uvicorn app.main:app "${watch[@]}" --host "${FORMSTARTER_HOST:-127.0.0.1}" --port "${FORMSTARTER_PORT:-8280}"

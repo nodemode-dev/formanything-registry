@@ -91,7 +91,17 @@ python3 tools/check.py $F submissions/<id>    # one submission
 python3 tools/check.py $F --changed           # what this branch changes against origin/main (--base to change)
 python3 tools/check.py $F --all               # every submission
 python3 tools/handoff.py <id>                 # dist/handoff/<id>/: the three files, the approved row, three pull request texts
+python3 tools/handoff.py <id> --preview <dir> # only the three files, into a new or empty <dir>; nothing else
 ```
+
+`--markdown <file>` writes the report as markdown as well, which `verify` puts in its job summary and an owner can
+post in a pull request. `--source <checkout>` reads the app from a local clone instead of GitHub, for a repository
+that is still private: the clone must be at the submitted commit with no uncommitted change, and the report says
+it was read that way ([docs/REVIEWING.md](docs/REVIEWING.md#a-private-app)).
+
+FormAnything's Submit step calls `handoff.py` with `--preview`, `--folder`, `--source` and `--formcompiler`, and
+`check.py` with `--json`, `--source` and `--markdown`: these options are an interface another repository depends
+on, and change only together with FormAnything (agent rule 14 in [CLAUDE.md](CLAUDE.md)).
 
 The report names each of the eight checks, and for a failure the rule, the file and the line; it exits 0 only when
 every check passed. `check.py` fetches the repository at the pinned commit into a temporary folder and removes it
@@ -111,15 +121,18 @@ a fixed copy that a pull request cannot quietly change. The kit's submission sch
 `submission.json`; `schema/submission.schema.json` is the same file, kept so its path still answers. To update the
 kit, change it in FormAnything first, where its `kit.sha256` is written in the same commit; then copy every file
 FormAnything's git lists under `kit/` at that commit, the hash list with them, over this repository's `kit/`, copy
-`kit/schema/submission.schema.json` to `schema/`, run `tools/check_kit.py` and the checks, and name the FormAnything
-commit in the pull request.
+`kit/schema/submission.schema.json` to `schema/`, run `tools/check_kit.py` and the checks, and name FormAnything's
+version and the first twelve characters of the SHA-256 of `kit/kit.sha256` in the pull request, never a commit
+hash, since the owner's signed push changes every hash.
 
 ## Status
 
 > [!IMPORTANT]
-> **0.2.0.** The rules, the submission schema, the checker, the hand-off tool, the workflows and the Form App Contract
-> kit are in place, so all eight checks run. Until 13 December 2026 this repository is private, and so are
-> FormAnything and FormBlocks; on that day the three go public together, and FormBlocks is the first submission.
+> The rules, the submission schema, the checker with its text, JSON and markdown reports, the hand-off tool with its
+> preview, the workflows and a copy of the Form App Contract kit are in place, so all eight checks run, on GitHub or
+> on an owner's machine from a local clone. No app has been submitted yet, and `registry/approved.json` is empty.
+> Until 13 December 2026 this repository is private, and so are FormAnything and FormBlocks; FormBlocks will be the
+> first submission.
 
 ## Contributing
 

@@ -19,6 +19,7 @@ struct Backend(Mutex<Option<CommandChild>>);
 const FALLBACK_SIZE: (f64, f64) = (1200.0, 800.0);
 const MIN_SIZE: (f64, f64) = (720.0, 480.0);
 const SCREEN_FRACTION: f64 = 0.8;
+const ENGINE_START_LIMIT: u64 = 90;
 
 fn kill_backend(handle: &tauri::AppHandle) {
     let state = handle.state::<Backend>();
@@ -68,6 +69,9 @@ fn stays_home(target: &tauri::Url, home: &str) -> bool {
 }
 
 fn fail(handle: &tauri::AppHandle, message: &str) {
+    if let Some(splash) = handle.get_webview_window("splash") {
+        let _ = splash.hide();
+    }
     handle.dialog().message(message).title("FormStarter").blocking_show();
     kill_backend(handle);
     handle.exit(1);
@@ -253,28 +257,53 @@ fn main() {
             win_job::hold(child.pid());
             *app.state::<Backend>().0.lock().unwrap() = Some(child);
 
+            let decided = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            {
+                let decided = decided.clone();
+                let handle = handle.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(ENGINE_START_LIMIT));
+                    if !decided.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                        fail(&handle, &format!("The FormStarter engine gave no answer within {ENGINE_START_LIMIT} seconds. Close any other FormStarter and start it again; if this happens each time, reinstall it."));
+                    }
+                });
+            }
             tauri::async_runtime::spawn(async move {
                 let pattern = regex::Regex::new(r"http://127\.0\.0\.1:(\d+)").unwrap();
                 let key_pattern = regex::Regex::new(r"formstarter-window-key: ([A-Za-z0-9_-]{32,})").unwrap();
+                let refusal = regex::Regex::new(r"formstarter-start-error: ([^\r\n]+)").unwrap();
                 let mut port: Option<u16> = None;
                 let mut key: Option<String> = None;
+                let mut said: Option<String> = None;
+                let mut exit: Option<i32> = None;
                 while let Some(event) = rx.recv().await {
                     let text = match event {
                         CommandEvent::Stdout(bytes) | CommandEvent::Stderr(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
-                        CommandEvent::Terminated(_) => break,
+                        CommandEvent::Terminated(end) => {
+                            exit = end.code;
+                            break;
+                        }
                         _ => continue,
                     };
                     if key.is_none() {
                         key = key_pattern.captures(&text).map(|c| c[1].to_string());
+                    }
+                    if said.is_none() {
+                        said = refusal.captures(&text).map(|c| c[1].trim().to_string());
                     }
                     if let Some(found) = pattern.captures(&text).and_then(|c| c[1].parse::<u16>().ok()) {
                         port = Some(found);
                         break;
                     }
                 }
-                match port {
-                    Some(port) => open_main(&handle, port, key),
-                    None => fail(&handle, "The FormStarter engine failed to start. Please relaunch the app."),
+                if decided.swap(true, std::sync::atomic::Ordering::SeqCst) {
+                    return;
+                }
+                match (port, said, exit) {
+                    (Some(port), _, _) => open_main(&handle, port, key),
+                    (None, Some(reason), _) => fail(&handle, &reason),
+                    (None, None, Some(code)) => fail(&handle, &format!("The FormStarter engine stopped before it was ready (exit code {code}). Start FormStarter again; if this happens each time, reinstall it.")),
+                    (None, None, None) => fail(&handle, "The FormStarter engine stopped before it was ready. Start FormStarter again; if this happens each time, reinstall it."),
                 }
             });
             Ok(())

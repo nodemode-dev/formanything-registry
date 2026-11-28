@@ -1,3 +1,5 @@
+<!-- FormAnything's Submit step fills this template by the start of its lines: keep the headings and line beginnings as they are unless FormAnything changes with them (CLAUDE.md, rule 14). -->
+
 ## What this pull request is
 
 - [ ] A new app: adds `submissions/<id>/`
@@ -28,4 +30,4 @@
 What changes and why, and what you ran to check it (`python3 -I tools/check_kit.py`, `python3 tools/registry.py check`, and `python3 tools/check.py --all` with the three family checkouts as
 [CONTRIBUTING.md](https://github.com/nodemode-dev/formanything-registry/blob/main/CONTRIBUTING.md) shows).
 
-A new copy of the kit names the FormAnything commit it was copied from and changes nothing else in the same pull request.
+A new copy of the kit names the FormAnything version it was copied from and the first twelve characters of the SHA-256 of `kit/kit.sha256`, never a commit hash, and changes nothing else in the same pull request.

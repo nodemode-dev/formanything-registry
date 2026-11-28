@@ -32,14 +32,73 @@
     "kept_as": "LICENSES/Apache-2.0.txt",
     "statements": [
       {"files": ["README.md"], "text": "<img alt=\"License: Apache-2.0\" src=\"https://img.shields.io/badge/license-Apache--2.0-3a3a3a?style=flat-square\">", "with": "<img alt=\"License: {id}\" src=\"https://img.shields.io/badge/license-{badge}-3a3a3a?style=flat-square\">"},
-      {"files": ["README.md"], "text": "Apache-2.0, see [LICENSE](LICENSE). Copyright 2026 NodeAgentc, Inc. Every dependency", "with": "{id}, the {name}, see [LICENSE](LICENSE). Copyright 2026 NodeAgentc, Inc. The files this app took from the Form family's app template stay under the Apache License 2.0, Copyright 2026 NodeAgentc, Inc., whatever this app's own licence: above all the agent dock module in `frontend/src/dock/`, which is never edited, and the window's shell (`frontend/src/app.ts`, `frontend/src/ui/`, `frontend/src/styles/`); see [LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt). Every dependency"},
+      {
+        "files": ["README.md"],
+        "text": "Apache-2.0, see [LICENSE](LICENSE). Copyright 2026 NodeAgentc, Inc. Every dependency",
+        "with": [
+          "{id}, the {name}, see [LICENSE](LICENSE). Copyright 2026 NodeAgentc, Inc. ",
+          "The files this app took from the Form family's app template stay under the Apache License 2.0, Copyright 2026 NodeAgentc, Inc., whatever this app's own licence: ",
+          "above all the agent dock module in `frontend/src/dock/`, which is never edited, ",
+          "and the window's shell (`frontend/src/app.ts`, `frontend/src/ui/`, `frontend/src/styles/`); see [LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt). Every dependency"
+        ]
+      },
       {"files": ["NOTICE.md"], "text": "This product is licensed under the Apache License 2.0 (see `LICENSE`).", "with": "This product is licensed under the {name} (see `LICENSE`), except the files it took from the Form family's app template, which stay under the Apache License 2.0 (see `LICENSES/Apache-2.0.txt`) as the first table below says."},
-      {"files": ["NOTICE.md"], "text": "Every file it adapts comes from an Apache-2.0 family app.", "with": "Every file it adapts comes from an Apache-2.0 family app and stays under the Apache License 2.0, Copyright 2026 NodeAgentc, Inc., whatever this app's own licence: above all the agent dock module, which is never edited, and the window's shell (`frontend/src/app.ts`, `frontend/src/ui/`, `frontend/src/styles/`). The text of the Apache License 2.0 is in `LICENSES/Apache-2.0.txt`; this app's own work is under the {name} in `LICENSE`."},
-      {"files": ["CONTRIBUTING.md"], "text": "licensed under the [Apache License 2.0](LICENSE), the licence of this repository.", "with": "licensed under the [{name}](LICENSE), the licence of this repository. A change to a file this app took from the Form family's app template, which stays under the Apache License 2.0 (`NOTICE.md` says which), is contributed under the Apache License 2.0 as well."},
-      {"files": ["skills/formstarter-harness/SKILL.md", "skills/formstarter-driving/SKILL.md", ".claude/skills/formstarter-harness/SKILL.md", ".claude/skills/formstarter-driving/SKILL.md", ".agents/skills/formstarter-harness/SKILL.md", ".agents/skills/formstarter-driving/SKILL.md"], "text": "\nlicense: Apache-2.0\n", "with": "\nlicense: {id}\n"},
-      {"files": ["CLAUDE.md"], "text": "- Licence: Apache-2.0 (`LICENSE`), Copyright 2026 NodeAgentc, Inc. Code is taken only from Apache-2.0 or more permissive sources, never from a GPL repository, keeps its own notice and gets its `NOTICE.md` row.", "with": "- Licence: {id}, the {name} (`LICENSE`), Copyright 2026 NodeAgentc, Inc. The files taken from the Form family's app template stay under the Apache License 2.0 (`LICENSES/Apache-2.0.txt`) whatever this app's licence: the dock module in `frontend/src/dock/` above all, which is never edited, and the window's shell. Code taken from any other source keeps its own licence and notice and gets its `NOTICE.md` row; the owners weigh the licence at review."},
+      {
+        "files": ["NOTICE.md"],
+        "text": "Every file it adapts comes from an Apache-2.0 family app.",
+        "with": [
+          "Every file it adapts comes from an Apache-2.0 family app and stays under the Apache License 2.0, Copyright 2026 NodeAgentc, Inc., whatever this app's own licence: ",
+          "above all the agent dock module, which is never edited, and the window's shell (`frontend/src/app.ts`, `frontend/src/ui/`, `frontend/src/styles/`). ",
+          "The text of the Apache License 2.0 is in `LICENSES/Apache-2.0.txt`; this app's own work is under the {name} in `LICENSE`."
+        ]
+      },
+      {
+        "files": ["CONTRIBUTING.md"],
+        "text": "licensed under the [Apache License 2.0](LICENSE), the licence of this repository.",
+        "with": [
+          "licensed under the [{name}](LICENSE), the licence of this repository. ",
+          "A change to a file this app took from the Form family's app template, which stays under the Apache License 2.0 (`NOTICE.md` says which), is contributed under the Apache License 2.0 as well."
+        ]
+      },
+      {
+        "files": [
+          "skills/formstarter-harness/SKILL.md", "skills/formstarter-driving/SKILL.md",
+          ".claude/skills/formstarter-harness/SKILL.md", ".claude/skills/formstarter-driving/SKILL.md",
+          ".agents/skills/formstarter-harness/SKILL.md", ".agents/skills/formstarter-driving/SKILL.md"
+        ],
+        "text": "\nlicense: Apache-2.0\n",
+        "with": "\nlicense: {id}\n"
+      },
+      {
+        "files": ["CLAUDE.md"],
+        "text": [
+          "- Licence: Apache-2.0 (`LICENSE`), Copyright 2026 NodeAgentc, Inc. ",
+          "Code is taken only from Apache-2.0 or more permissive sources, never from a GPL repository, keeps its own notice and gets its `NOTICE.md` row."
+        ],
+        "with": [
+          "- Licence: {id}, the {name} (`LICENSE`), Copyright 2026 NodeAgentc, Inc. ",
+          "The files taken from the Form family's app template stay under the Apache License 2.0 (`LICENSES/Apache-2.0.txt`) whatever this app's licence: ",
+          "the dock module in `frontend/src/dock/` above all, which is never edited, and the window's shell. ",
+          "Code taken from any other source keeps its own licence and notice and gets its `NOTICE.md` row; the owners weigh the licence at review."
+        ]
+      },
       {"files": ["frontend/package-lock.json"], "text": "\"license\": \"Apache-2.0\",\n      \"dependencies\": {", "with": "\"license\": \"{id}\",\n      \"dependencies\": {"},
-      {"files": ["src-tauri/tauri.conf.json"], "text": "      \"deb\": { \"files\": { \"/usr/share/doc/formstarter/LICENSE\": \"../LICENSE\", \"/usr/share/doc/formstarter/NOTICE.md\": \"../NOTICE.md\" } },\n      \"rpm\": { \"files\": { \"/usr/share/licenses/formstarter/LICENSE\": \"../LICENSE\", \"/usr/share/doc/formstarter/NOTICE.md\": \"../NOTICE.md\" } },\n      \"appimage\": { \"files\": { \"/usr/share/doc/formstarter/LICENSE\": \"../LICENSE\", \"/usr/share/doc/formstarter/NOTICE.md\": \"../NOTICE.md\" } }", "with": "      \"deb\": { \"files\": { \"/usr/share/doc/formstarter/LICENSE\": \"../LICENSE\", \"/usr/share/doc/formstarter/NOTICE.md\": \"../NOTICE.md\", \"/usr/share/doc/formstarter/LICENSES/Apache-2.0.txt\": \"../LICENSES/Apache-2.0.txt\" } },\n      \"rpm\": { \"files\": { \"/usr/share/licenses/formstarter/LICENSE\": \"../LICENSE\", \"/usr/share/doc/formstarter/NOTICE.md\": \"../NOTICE.md\", \"/usr/share/doc/formstarter/LICENSES/Apache-2.0.txt\": \"../LICENSES/Apache-2.0.txt\" } },\n      \"appimage\": { \"files\": { \"/usr/share/doc/formstarter/LICENSE\": \"../LICENSE\", \"/usr/share/doc/formstarter/NOTICE.md\": \"../NOTICE.md\", \"/usr/share/doc/formstarter/LICENSES/Apache-2.0.txt\": \"../LICENSES/Apache-2.0.txt\" } }"}
+      {
+        "files": ["src-tauri/tauri.conf.json"],
+        "text": [
+          "      \"deb\": { \"files\": { \"/usr/share/doc/formstarter/LICENSE\": \"../LICENSE\", \"/usr/share/doc/formstarter/NOTICE.md\": \"../NOTICE.md\" } },\n",
+          "      \"rpm\": { \"files\": { \"/usr/share/licenses/formstarter/LICENSE\": \"../LICENSE\", \"/usr/share/doc/formstarter/NOTICE.md\": \"../NOTICE.md\" } },\n",
+          "      \"appimage\": { \"files\": { \"/usr/share/doc/formstarter/LICENSE\": \"../LICENSE\", \"/usr/share/doc/formstarter/NOTICE.md\": \"../NOTICE.md\" } }"
+        ],
+        "with": [
+          "      \"deb\": { \"files\": { \"/usr/share/doc/formstarter/LICENSE\": \"../LICENSE\", \"/usr/share/doc/formstarter/NOTICE.md\": \"../NOTICE.md\", ",
+          "\"/usr/share/doc/formstarter/LICENSES/Apache-2.0.txt\": \"../LICENSES/Apache-2.0.txt\" } },\n",
+          "      \"rpm\": { \"files\": { \"/usr/share/licenses/formstarter/LICENSE\": \"../LICENSE\", \"/usr/share/doc/formstarter/NOTICE.md\": \"../NOTICE.md\", ",
+          "\"/usr/share/doc/formstarter/LICENSES/Apache-2.0.txt\": \"../LICENSES/Apache-2.0.txt\" } },\n",
+          "      \"appimage\": { \"files\": { \"/usr/share/doc/formstarter/LICENSE\": \"../LICENSE\", \"/usr/share/doc/formstarter/NOTICE.md\": \"../NOTICE.md\", ",
+          "\"/usr/share/doc/formstarter/LICENSES/Apache-2.0.txt\": \"../LICENSES/Apache-2.0.txt\" } }"
+        ]
+      }
     ]
   },
   "names": ["formstarter", "FormStarter"],
@@ -52,7 +111,7 @@
   "never_copied": {
     "folders": ["node_modules", "venv", ".venv", "dist", "target", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".vite", ".git", "dist-engine"],
     "paths": ["TEMPLATE.json", "backend/build", "src-tauri/gen", "src-tauri/engine", "src-tauri/binaries"],
-    "files": [".DS_Store", ".env"],
+    "files": [".DS_Store", ".env", "tauri.linux.conf.json", "tauri.macos.conf.json", "tauri.windows.conf.json"],
     "suffixes": [".pyc", ".pyo", ".log"],
     "kept": []
   }

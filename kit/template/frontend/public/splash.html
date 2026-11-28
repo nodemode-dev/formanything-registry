@@ -15,7 +15,14 @@
     @keyframes load { to { transform: scaleX(0.92); } }
   </style>
 </head>
-<body><svg width="72" height="72" viewBox="0 0 72 72" role="img" aria-label="FormStarter" xmlns="http://www.w3.org/2000/svg"><rect x="2" y="2" width="68" height="68" rx="16" fill="#222127" stroke="#34333a" stroke-width="2"/><text x="36" y="48" text-anchor="middle" font-family="Inter, sans-serif" font-size="38" font-weight="600" fill="#f7f7f7">F</text></svg><p>Starting FormStarter</p><div class="bar" role="progressbar" aria-label="Starting FormStarter"><div class="fill"></div></div><script>
+<body>
+<svg width="72" height="72" viewBox="0 0 72 72" role="img" aria-label="FormStarter" xmlns="http://www.w3.org/2000/svg">
+<rect x="2" y="2" width="68" height="68" rx="16" fill="#222127" stroke="#34333a" stroke-width="2"/>
+<text x="36" y="48" text-anchor="middle" font-family="Inter, sans-serif" font-size="38" font-weight="600" fill="#f7f7f7">F</text>
+</svg>
+<p>Starting FormStarter</p>
+<div class="bar" role="progressbar" aria-label="Starting FormStarter"><div class="fill"></div></div>
+<script>
 window.formstarterSplashDone = function () {
   var fill = document.querySelector('.fill');
   fill.style.transform = getComputedStyle(fill).transform;

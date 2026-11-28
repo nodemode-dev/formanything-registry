@@ -129,11 +129,117 @@ CLAUSES: list[tuple[str, str, str, str]] = [
     ("12.4", "MUST", "review", "the candidate build installs and starts on three systems"),
 ]
 CLAUSE = {c[0]: c for c in CLAUSES}
+CONTRACT_FILE = Path(__file__).resolve().parent.parent / "CONTRACT.md"
+REVIEW_LOOKS = "nothing: the tool does not check this clause, an owner does when the submission is reviewed"
+REVIEW_CHANGE = "Keep the clause as written; the owner who reviews the submission checks it and says what to change."
+LAW_LOOKS = "CLAUDE.md, AGENTS.md and every pack's SKILL.md, read together as one text, for the words the finding names"
+LOOKS_AND_CHANGE: dict[str, tuple[str, str]] = {
+    "1.1": ("the files at the root whose names end in _oc_install; when there is not exactly one, the apps/<name>.json entries that have a launcher of that name", "Keep exactly one <app>_oc_install at the root, named like the launcher, with a name that starts with a letter and holds only letters, digits, dots and hyphens."),
+    "1.2": ("the registry name, and catalog.id in apps/<app>.json", "Name the launcher, <app>_oc_install and catalog.id with one lower-case word of letters, digits and hyphens."),
+    "1.5": ("every text file and every path outside frontend/src/dock/, for formstarter in any case", "Replace each formstarter or FormStarter the finding names with the app's own id or display name, in the file's text and in its path."),
+    "2.1": ("the launcher <app> at the root: whether it is there, whether it is executable, and its first line", "Make the launcher's first line #!/usr/bin/env bash and make it executable (chmod +x, and git update-index --chmod=+x so the bit is committed)."),
+    "2.2": ("the arms of the launcher's case statement, cmd=\"${1:-boot}\" with a boot arm, and dev and build arms within twelve lines after the desktop arm", "Add the missing arm to the launcher's case statement and hand the command to its script under setup/, as the template's launcher does."),
+    "2.3": ("the arms of the launcher's case statement", "Add the missing arm, or give the reason the app has no such command in the submission's README.md."),
+    "2.4": ("the launcher's install and desktop build arms, for \"$@\", and the setup script the desktop build arm names, for \"$@\" or an array filled from the arguments and expanded as \"${name[@]}\"", "Pass \"$@\" on in the launcher's install and desktop build arms, and in the build script hand the arguments to the desktop build as \"$@\" or through an array."),
+    "2.5": ("every setup/<name> the launcher names outside its comments", "Add the missing script under setup/, or correct the name in the launcher."),
+    "2.6": ("<app>.bat at the root, for the words its if \"%CMD%\"==\"...\" tests and for-in lists compare", "Add an arm to <app>.bat for each word the finding names, as the template's batch launcher does."),
+    "2.7": ("<app>.bat at the root, for boot, doctor, mcp, agents and help", "Add the missing arms to <app>.bat."),
+    "2.8": ("<app>_oc_install and <app>_oc_install.bat at the root", "Add the one-step install script and its batch twin at the root; an app made by formapp.py new has both."),
+    "2.9": ("build_app and build_app.bat at the root", "Add the two scripts that build the installable desktop app; the kit's template has both."),
+    "2.10": ("each file in setup/ with no suffix or .sh, lib.sh aside: its first line, and for one without a suffix whose name has neither macos nor linux, a .bat twin", "Make the script's first line #!/usr/bin/env bash, and write setup/<name>.bat doing the same under cmd."),
+    "2.12": ("the arms of the launcher's case statement, for cli", "Add a cli arm that runs a command of the catalogue from the shell."),
+    "3.1": ("README.md, LICENSE, NOTICE.md, CLAUDE.md, AGENTS.md and .gitignore at the root", "Add the missing file at the root; the kit's template has one of each to start from."),
+    "3.2": ("CHANGELOG.md, SECURITY.md, CONTRIBUTING.md, CODE_OF_CONDUCT.md and .editorconfig at the root", "Add the missing file at the root; the kit's template has one of each to start from."),
+    "3.3": ("the folders setup/, frontend/, backend/, src-tauri/, agents/ and .github/workflows/", "Create the missing folder with what belongs in it (the tree at the head of section 3); git does not keep an empty folder."),
+    "3.4": ("frontend/HASHOUT_LOG.md and backend/HASHOUT_LOG.md", "Add the log beside the code: a title, then one entry per decision saying why the code is as it is."),
+    "3.5": ("src-tauri/HASHOUT_LOG.md and setup/HASHOUT_LOG.md", "Add the log beside the code: a title, then one entry per decision saying why the code is as it is."),
+    "3.6": ("DEV_PLAN.md, BUILD_NOTES.md, TEST_PLAN.md and HASHOUT_LOG.md at the root", "Move the planning document out of the repository into the planning sidecar."),
+    "3.7": (".github/workflows/ci.yml: a push trigger, the words main and compile_v, a pull_request trigger, and a line contents: read", "Give ci.yml an on: block with push to main and compile_v* branches and pull_request, and a permissions: block with contents: read."),
+    "3.8": ("every uses: line of every workflow, and every line of the workflows' run: scripts", "Pin each action as owner/action@<40-hex commit> # vX.Y.Z, and move each ${{ }} out of run: into an env: entry the script reads as $NAME."),
+    "4.1": ("backend/app/main.py, frontend/index.html and frontend/src/main.ts", "Add the missing file; the kit's template has the smallest one that works."),
+    "4.2": ("backend/<id>_engine.py, where <id> is the registry name in lower case", "Name the engine's frozen entry backend/<id>_engine.py, or add one that starts the engine."),
+    "4.3": ("the text of backend/<id>_engine.py, for 127.0.0.1 and for 0.0.0.0", "Bind the engine to 127.0.0.1 in its frozen entry and remove every 0.0.0.0."),
+    "4.4": ("frontend/vite.config.ts (or .mts, .js, .mjs): every host:, and the port, host and strictPort of the top-level server and preview blocks", "In both the server and the preview block set port to a number (or to a const set to one, plus or minus a number), host: false and strictPort: true."),
+    "4.5": ("productName, identifier, version and build.frontendDist in src-tauri/tauri.conf.json", "Set the key the finding names in tauri.conf.json: frontendDist is ../frontend/dist, the identifier lower-case words joined by dots."),
+    "4.6": ("identifier in src-tauri/tauri.conf.json, against the registry name", "Set identifier to ai.nodemode.<id>, or give the reason in the submission's README.md."),
+    "4.7": ("frontend/src/styles/tokens.css for a --z-* property, every other CSS file under frontend/src for a numeric z-index, and every .ts and .js file there for a numeric zIndex", "Define the layer in tokens.css as --z-<name> and write z-index: var(--z-<name>) where the number was."),
+    "4.8": ("frontend/index.html: the <html> tag, and whether an inline script comes before the module script", "Put data-theme=\"dark\" on <html>, and in <head>, before the module script, an inline script that applies the saved theme."),
+    "4.9": ("the first entry of app.windows in src-tauri/tauri.conf.json", "Make the first window the splash (label splash, visible false, url splash.html) and show the main window once it has painted."),
+    "4.10": ("every entry of dependencies and devDependencies in frontend/package.json", "Pin the package to one exact version (1.2.3, no ^ or ~), and draw icons as inline SVG in frontend/src/ui/icons.ts instead of using an icon package."),
+    "4.11": ("every line of backend/requirements.txt, and whether frontend/package-lock.json and src-tauri/Cargo.lock are there", "Pin each requirement as name==version, and commit the lock files npm and cargo write."),
+    "4.16": ("every CSS declaration under frontend/src outside the tokens file and the dock module, comments and url() aside", "Define the colour as a custom property in tokens.css and write var(--name) where the literal was."),
+    "4.17": ("backend/<id>_engine.py, for the word --selfcheck", "Handle --selfcheck in the frozen entry: import the engine, mount every router, print one JSON object and exit non-zero when something is missing."),
+    "4.18": ("the ports of the server and preview blocks of the Vite config", "Set the preview port to the window port plus one."),
+    "5.3": ("mcp.tools in agents/manifest.json, and the file names under a references/ folder in the skills folder", "Run ./<app> agents sync, which writes the tool list and the generated reference; an app with no server writes mcp: null."),
+    "5.4": (".github/workflows/ci.yml, for agents check, agents.py check or agents sync --check", "Add a step to ci.yml that runs ./<app> agents check."),
+    "6.1": (".mcp.json: mcpServers, a server named <id>, and whether it runs the launcher's mcp command or names a loopback /mcp address", "Register the server in .mcp.json as \"<id>\": {\"command\": \"./<app>\", \"args\": [\"mcp\"]} under mcpServers."),
+    "6.2": (".codex/config.toml for [mcp_servers.<id>], .cursor/mcp.json for the server, and attribution in .claude/settings.json", "Register the server in the file the finding names, or set attribution to {\"commit\": \"\", \"pr\": \"\", \"sessionUrl\": false} in .claude/settings.json; the template has all three."),
+    "6.3": ("mcp.transports in agents/manifest.json, and every Python file under backend/app for a quoted \"/mcp\"", "Mount the engine's MCP route at /mcp, or drop http from the transports the agents script writes."),
+    "6.5": ("setup/agents.py, for the word sync and for --check", "Give setup/agents.py a sync command with --check (the template's is the form) and hand the launcher's agents arm to it."),
+    "6.6": ("the keys and lists of agents/manifest.json, against the table in section 6", "Let ./<app> agents sync write the manifest instead of editing it by hand, and correct the agents script where it writes the key the finding names."),
+    "6.7": ("app in agents/manifest.json, against the registry name", "Make the agents script write the registry name as app, then run ./<app> agents sync."),
+    "6.8": ("skills/ (or else .claude/skills) for folders holding a SKILL.md, and agents.skills in apps/<app>.json", "Keep the packs as skills/<pack>/SKILL.md and name that folder in the entry's agents.skills."),
+    "6.9": ("the front matter of each pack's SKILL.md: name, description, their lengths, and any XML tag in them", "Start SKILL.md with --- lines holding name: <the folder's name> (64 characters at most) and a description of at most 1024 characters, without angle-bracket tags."),
+    "6.10": ("every file under each pack: archives, how many files and their total size", "Take the archive or the bulk out of the pack: unpack it, or keep it outside the skills folder."),
+    "6.11": ("skills in agents/manifest.json, against the pack folders and their sub-skills/<name>/SUB-SKILL.md", "Run ./<app> agents sync so the manifest lists the packs and sub-skills as they are."),
+    "6.12": ("the names of the packs in the skills folder", "Name the pack for changing the app's own code <id>-harness, and keep a driving pack beside it."),
+    "6.13": ("each pack's SKILL.md against its copies in .claude/skills and .agents/skills, byte for byte", "Run ./<app> agents sync, which writes the mirrors."),
+    "6.14": ("frontend/src/dock/MANIFEST.json and the SHA-256 of every file beside it", "Copy the dock module again, unchanged, from the kit's template (frontend/src/dock/), and make the change you need in the adapter outside that folder."),
+    "6.15": ("the version in frontend/src/dock/MANIFEST.json, and frontend/src/dock-adapter.ts", "Copy dock module 2.2.1 or later from the kit's template and reach it through frontend/src/dock-adapter.ts."),
+    "6.17": (".agents/mcp_config.json, AGENTS.md for CLAUDE.md and ./<app> mcp, and the .mdc rules under .cursor/rules", "Add what the finding names; the template's .agents/mcp_config.json, AGENTS.md and .cursor/rules/<id>.mdc are the forms."),
+    "6.18": ("the launcher's arms, the batch twin's \"%CMD%\"==\"<arm>\" tests, and setup/agents.py for a status command", "Add the arm the finding names (the template's setup/claude and its siblings start each program), its twin in <app>.bat, or a status command in setup/agents.py."),
+    "6.19": ("dock.tabs in agents/manifest.json, and frontend/src/dock-adapter.ts for each program's name in quotes", "Offer the program in the dock adapter, as the template's does, then run ./<app> agents sync."),
+    "7.1": ("version in src-tauri/tauri.conf.json", "Write the version as x.yy.z, such as 0.1.0 or 1.12.3: one digit, a number from 0 to 99, one digit."),
+    "7.2": ("the version at each site of the table in section 7, CHANGELOG.md aside", "Write the version of tauri.conf.json at the site the finding names, by hand, in the same commit as the others."),
+    "7.3": ("CHANGELOG.md, for a ## <version> heading", "Add a ## <version> section to CHANGELOG.md saying what changed for the person."),
+    "8.1": ("LICENSE: whether it is empty, still the kit's placeholder, or a text the checker recognises", "Put the full text of the app's licence in LICENSE; the kit's licences/ folder holds the texts of the listed licences."),
+    "8.2": ("license in frontend/package.json, bundle.license in tauri.conf.json, catalog.licence in apps/<app>.json and licence in apps/products-row.json, against LICENSE", "Write the licence's SPDX id at the place the finding names, the same id everywhere."),
+    "8.3": ("NOTICE.md, for a table header that names a licence, followed by its separator line", "Add a table to NOTICE.md whose header has a licence column, such as | Work | Licence | Where |."),
+    "8.4": ("each dependency of frontend/package.json and each line of backend/requirements.txt, against the text of NOTICE.md", "Add a NOTICE.md row naming the dependency, its licence and where it is used."),
+    "8.5": ("the license of every package in frontend/package-lock.json not marked dev", "Use a package under a licence the law allows instead, or keep it a build tool only, in devDependencies."),
+    "8.8": ("license of [package] in src-tauri/Cargo.toml", "Set license in src-tauri/Cargo.toml to the app's SPDX id."),
+    "8.9": ("every other licence file (under a LICENSES/ folder, or named LICENSE* or COPYING*), for the Apache License 2.0's text", "Copy the kit's template LICENSE, the Apache License 2.0, to LICENSES/Apache-2.0.txt."),
+    "9.1": (LAW_LOOKS, "Say in CLAUDE.md that a file changes only by a hand-made, single-region edit; the template's CLAUDE.md states all seven laws."),
+    "9.2": (LAW_LOOKS, "Say in CLAUDE.md that the window shows no DOM flash or flicker; the template's CLAUDE.md states all seven laws."),
+    "9.3": (LAW_LOOKS, "Say in CLAUDE.md that colours, spacing and every z-index come from the tokens file; the template's CLAUDE.md states all seven laws."),
+    "9.4": (LAW_LOOKS, "Say in CLAUDE.md that no emoji is written anywhere; the template's CLAUDE.md states all seven laws."),
+    "9.5": (LAW_LOOKS, "Say in CLAUDE.md that no em dash (U+2014) is written; the template's CLAUDE.md states all seven laws."),
+    "9.6": (LAW_LOOKS, "Say in CLAUDE.md that reasons go into the HASHOUT_LOG.md beside the code; the template's CLAUDE.md states all seven laws."),
+    "9.7": (LAW_LOOKS, "Give the commit identity in CLAUDE.md as name <address>, and say that no Co-Authored-By line is written."),
+    "9.8": ("every markdown file outside the folders the checker leaves out", "Replace each em dash with an interpunct, a comma, a colon or a new sentence."),
+    "9.9": ("every text file (markdown, code, JSON, TOML, YAML, shell and batch) for characters in the emoji and pictograph ranges", "Remove the character or write the word it stood for; an icon belongs in the app's icon module as SVG."),
+    "9.10": ("every markdown file outside the folders the checker leaves out", "Replace each en dash with a hyphen in a range, or with a comma, a colon or a new sentence."),
+    "11.1": ("apps/<app>.json", "Add the proposed entry; the template's apps/<id>.json is the form, and formapp.py entry prints it back."),
+    "11.2": ("the top-level keys of apps/<app>.json, against the table in section 11", "Add the missing field, or remove the one the table does not name; the owners add their own fields."),
+    "11.3": ("app, repository, release, version.file, checks and platforms in apps/<app>.json", "Set the field the finding names to what the clause says, such as release: \"draft\"."),
+    "11.4": ("build.mode, build.cli, build.install, build.install_desktop and build.windows_shell in apps/<app>.json", "Set build to mode contract, cli <app>, install and install_desktop true, and windows_shell bash or cmd."),
+    "11.5": ("agents in apps/<app>.json, against mcp in agents/manifest.json", "Set agents to {\"skills\": \"skills\", \"mcp\": true} for an app with a server, or mcp false when the manifest's mcp is null."),
+    "11.6": ("the keys and values of catalog in apps/<app>.json, and identifier in tauri.conf.json", "Fill catalog by the patterns of the clause; catalog.identifier is the identifier in tauri.conf.json."),
+    "11.7": ("apps/products-row.json, against schema/products-row.schema.json and the entry's catalog", "Write the row's id, kind, identifier, licence and project_extensions as the entry's catalog has them, and correct the field the finding names."),
+    "12.2": ("apps/form-app.json, when it is there, for its version", "Set its version to the app's version, or remove the copy."),
+}
 
 
 def clause_key(number: str) -> tuple[int, int]:
     a, b = number.split(".")
     return int(a), int(b)
+
+
+def clause_text(number: str) -> str | None:
+    try:
+        contract = CONTRACT_FILE.read_text(encoding="utf-8")
+    except OSError:
+        return None
+    m = re.search(r"^- \*\*" + re.escape(number) + r"\*\* (.+)$", contract, re.MULTILINE)
+    return m.group(1).strip() if m else None
+
+
+def explain(number: str, app: str | None = None) -> dict:
+    looks, change = LOOKS_AND_CHANGE.get(number, (REVIEW_LOOKS, REVIEW_CHANGE))
+    if app:
+        looks, change = (s.replace("<app>", app).replace("<id>", app.lower()) for s in (looks, change))
+    text = clause_text(number) or f"(the clause's text was not found in {CONTRACT_FILE.name} beside the tool)"
+    return {"text": text, "looked_at": looks, "change": change}
 
 
 class Report:
@@ -177,6 +283,7 @@ class Report:
             "review": review,
             "marked": self.marked,
             "licence": self.licence,
+            "explain": {c: explain(c, self.app) for c in sorted(must | should, key=clause_key)},
         }
 
 
@@ -1515,11 +1622,14 @@ def print_report(data: dict) -> None:
         if not rows:
             continue
         print(f"\n{level} {'failed' if level == 'MUST' else 'not held'}")
-        for p in rows:
+        for i, p in enumerate(rows):
             where = ""
             if p["file"]:
                 where = f" · {p['file']}" + (f":{p['line']}" if p["line"] else "")
             print(f"  {p['clause']:<5} {p['rule']}: {p['message']}{where}")
+            told = (data.get("explain") or {}).get(p["clause"])
+            if told and (i + 1 == len(rows) or rows[i + 1]["clause"] != p["clause"]):
+                print(f"        to change: {told['change']}")
     if data.get("marked"):
         print("\nmarked for the owners' decision")
         for p in data["marked"]:
@@ -1543,9 +1653,57 @@ def print_report(data: dict) -> None:
     c = data["counts"]
     verdict = "passes every MUST clause the tool checks" if data["ok"] else "fails"
     print(f"\n{verdict}: {c['must_failed']} MUST failed, {c['should_failed']} SHOULD not held, {c['checked']} clauses checked, {c['review']} left to review")
+    if data["problems"]:
+        first = data["problems"][0]["clause"]
+        print(f"the whole clause and what the checker read: python3 -I {sys.argv[0]} validate {data['folder']} --explain {first}")
+
+
+def print_explained(number: str, told: dict, data: dict | None) -> None:
+    _, level, by, rule = CLAUSE[number]
+    checked = "checked by the tool" if by == "tool" else "checked by an owner at review"
+    print(f"Clause {number} · {level} · {checked} · {rule}\n")
+    print(f"  {told['text']}\n")
+    print(f"What the checker reads: {told['looked_at']}.")
+    if data is not None:
+        rows = [p for p in data["problems"] if p["clause"] == number]
+        if rows:
+            print(f"\nIn {data['folder']}:")
+            for p in rows:
+                where = f" · {p['file']}" + (f":{p['line']}" if p["line"] else "") if p["file"] else ""
+                print(f"  {p['message']}{where}")
+        elif by == "tool":
+            print(f"\nIn {data['folder']}: the clause holds.")
+    print(f"\nWhat to change: {told['change']}")
+
+
+def cmd_explain(args: argparse.Namespace) -> int:
+    wanted = []
+    for number in args.explain:
+        if number not in CLAUSE:
+            print(f"formapp: {number} is not a clause of the Form App Contract {CONTRACT_VERSION}; clauses run from 1.1 to 12.4, as CONTRACT.md numbers them", file=sys.stderr)
+            return 2
+        wanted.append(number)
+    data = validate(Path(args.folder), args.folder) if args.folder else None
+    if args.json:
+        out = {n: {"clause": n, "level": CLAUSE[n][1], "checked_by": CLAUSE[n][2], "rule": CLAUSE[n][3], **explain(n)} for n in wanted}
+        if data is not None:
+            for n in wanted:
+                out[n]["problems"] = [p for p in data["problems"] if p["clause"] == n]
+        print(json.dumps(out, indent=2, ensure_ascii=False))
+        return 0
+    for i, number in enumerate(wanted):
+        if i:
+            print("\n" + "-" * 40 + "\n")
+        print_explained(number, explain(number), data)
+    return 0
 
 
 def cmd_validate(args: argparse.Namespace) -> int:
+    if args.explain:
+        return cmd_explain(args)
+    if not args.folder:
+        print("formapp: validate needs the app's folder, or --explain <clause> to read a clause", file=sys.stderr)
+        return 2
     data = validate(Path(args.folder), args.folder)
     if args.json:
         print(json.dumps(data, indent=2, ensure_ascii=False))
@@ -1780,15 +1938,25 @@ def badge_label(licence: str) -> str:
     return quote(licence.replace("-", "--").replace("_", "__").replace(" ", "_"), safe="-_.")
 
 
+def statement_part(value: object) -> str | None:
+    if isinstance(value, str):
+        return value
+    if isinstance(value, list) and value and all(isinstance(piece, str) for piece in value):
+        return "".join(value)
+    return None
+
+
 def licence_statements(template: Path, block: dict, words: dict[str, str]) -> dict[str, list[tuple[str, str]]]:
     statements = block.get("statements", [])
     if not isinstance(statements, list):
         raise NewError(f"{TEMPLATE_MAP}: licence.statements must be a list")
     edits: dict[str, list[tuple[str, str]]] = {}
     for s in statements:
-        if not isinstance(s, dict) or not isinstance(s.get("files"), list) or not s["files"] or not isinstance(s.get("text"), str) or not s["text"] or not isinstance(s.get("with"), str):
-            raise NewError(f"{TEMPLATE_MAP}: each licence statement needs files, text and with")
-        new = s["with"]
+        text = statement_part(s.get("text")) if isinstance(s, dict) else None
+        new = statement_part(s.get("with")) if isinstance(s, dict) else None
+        if text is None or not text or new is None or not isinstance(s.get("files"), list) or not s["files"]:
+            raise NewError(f"{TEMPLATE_MAP}: each licence statement needs files, text and with (a string, or a list of strings joined with nothing between them)")
+        s = {**s, "text": text}
         for key, word in words.items():
             new = new.replace("{" + key + "}", word)
         for rel in s["files"]:
@@ -2040,8 +2208,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--version", action="version", version=f"Form App Contract {CONTRACT_VERSION}")
     sub = ap.add_subparsers(dest="cmd", required=True)
     v = sub.add_parser("validate", help="check every clause the tool can check and print one report; exit 1 when a MUST clause fails")
-    v.add_argument("folder")
+    v.add_argument("folder", nargs="?", help="the app's folder; with --explain it may be left out")
     v.add_argument("--json", action="store_true", help="print the report as JSON (schema/contract-report.schema.json)")
+    v.add_argument("--explain", action="append", metavar="CLAUSE", help="print the clause's text from CONTRACT.md, what the checker reads for it, what it found in the folder and what to change; may be given more than once")
     v.set_defaults(fn=cmd_validate)
     e = sub.add_parser("entry", help="print the app's proposed registry entry, apps/<app>.json")
     e.add_argument("folder")

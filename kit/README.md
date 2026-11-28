@@ -34,11 +34,17 @@ Python 3.11 or newer and nothing else:
 ```
 python3 -I kit/tools/formapp.py validate path/to/app
 python3 -I kit/tools/formapp.py validate path/to/app --json
+python3 -I kit/tools/formapp.py validate path/to/app --explain 4.4
+python3 -I kit/tools/formapp.py validate --explain 8.1
 python3 -I kit/tools/formapp.py entry path/to/app
 python3 -I kit/tools/formapp.py --version
 ```
 
-`validate` prints one report: every MUST clause that failed, then every SHOULD clause that did not hold, each with its clause number, the rule, and the file and line where there is one, then what is marked for the owners' decision without being refused (such as a licence outside the registry's list), then the clauses an owner checks at review, and last one line with the licence it read in `LICENSE` and each place the licence is declared. It exits 0 when no MUST clause failed and 1 otherwise. `entry` prints the app's proposed registry entry, `apps/<app>.json`. The checker reads files only; it never runs, imports or builds anything from the folder it checks.
+`validate` prints one report: every MUST clause that failed, then every SHOULD clause that did not hold, each with its clause number, the rule, and the file and line where there is one, and under each such clause one sentence on what to change; then what is marked for the owners' decision without being refused (such as a licence outside the registry's list), then the clauses an owner checks at review, and last one line with the licence it read in `LICENSE` and each place the licence is declared. It exits 0 when no MUST clause failed and 1 otherwise.
+
+`--explain <clause>`, given once or more, prints for each clause its text as `CONTRACT.md` writes it, what the checker reads for it, what it found in the folder (or that the clause holds there), and the sentence on what to change; without a folder it prints the clause alone. A review clause says that an owner checks it. With `--json` the report carries the same three texts in `explain`, keyed by each clause that failed or did not hold. The clause's text is read from `CONTRACT.md` beside the tool, never kept in a second copy, so a copy of the kit always explains the contract it carries.
+
+`entry` prints the app's proposed registry entry, `apps/<app>.json`. The checker reads files only; it never runs, imports or builds anything from the folder it checks.
 
 ## The template
 

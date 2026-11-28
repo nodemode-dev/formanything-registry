@@ -21,7 +21,10 @@ decision: that never fails the check, and the owners decide it before approving.
    whatever its name says, named with that type's extension, at most 5 MiB, and it is the one image the README
    shows.
 2. **Repository.** The repository is a public GitHub repository and the commit exists in it; a repository already
-   in nodemode-dev may still be private, which the report notes, until its release. A `LICENSE` is at its root,
+   in nodemode-dev may still be private, which the report notes, until its release. While it is private, `verify`
+   cannot read it and fails this check with the reason; an owner then reads it from a local clone at the commit
+   with no uncommitted change (`--source`), and that report, posted in the pull request, stands in for `verify`'s
+   until the repository is public (docs/REVIEWING.md, "A private app"). A `LICENSE` is at its root,
    and when its text reads as one of the accepted licences it is the declared SPDX id. A declared licence that is
    not accepted is not refused: it is marked for the owners' decision (see Licences). A commit of more than 100000 files or
    1 GiB of content is not read and fails this check.
@@ -39,8 +42,8 @@ decision: that never fails the check, and the owners decide it before approving.
 4. **The proposed registry entry.** `apps/<id>.json` from the repository, with `repository` set to
    `nodemode-dev/<repo>`, is accepted by formcompiler's own `scripts/registry.py check`, cloned at run time. The
    entry and `apps/products-row.json` agree with `submission.json` on the id, kind, identifier and licence (the
-   entry also on the platforms, the project extensions and, through its version file, the version), and the row
-   passes FormPortal's products schema.
+   entry also on the platforms, the project extensions and, through its version file, the version), both agree on
+   each oldest system they give in `minimum_os`, and the row passes FormPortal's products schema.
 5. **Dependencies.** A lock file is present for each toolchain the entry names: `package-lock.json` for Node, a
    pinned requirements file for Python, `Cargo.lock` for Rust. `NOTICE.md` has a row for every direct dependency,
    build tools included: the `dependencies`, `devDependencies` and `optionalDependencies` of every `package.json`

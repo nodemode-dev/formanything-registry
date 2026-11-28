@@ -24,8 +24,8 @@ Windows uses the `.bat` twins: `formstarter_oc_install.bat`, `formstarter.bat`, 
 
 | Command | Starts |
 | --- | --- |
-| `./formstarter` (also `boot`, `dev`) | The engine on 127.0.0.1:8280 with reload and the window's Vite server on localhost:6280; Ctrl-C stops both. |
-| `./formstarter backend` | The engine only. |
+| `./formstarter` (also `boot`, `dev`) | The engine on 127.0.0.1:8280 and the window's Vite server on localhost:6280; Ctrl-C stops both. The engine reloads on a change under `backend/app` only with `FORMSTARTER_RELOAD=1`, since a reload drops what it holds and writes a new window key. |
+| `./formstarter backend` | The engine only; `./formstarter backend --reload` watches `backend/app`. |
 | `./formstarter frontend` | The window only; it proxies `/api` to the engine's port. |
 | `./formstarter build` then `./formstarter serve` | The window built into `frontend/dist`, served by the engine on 8280. |
 | `./formstarter desktop dev` | The Tauri shell with the frozen engine beside it (freezes once if there is none). |

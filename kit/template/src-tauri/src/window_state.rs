@@ -121,7 +121,15 @@ const CRASH_SCHEME: &str = "formstarter-shell";
 #[cfg(target_os = "macos")]
 const CRASH_WINDOW: Duration = Duration::from_secs(120);
 #[cfg(target_os = "macos")]
-const CRASH_PAGE: &str = "<!doctype html><html><head><meta charset=\"utf-8\"><title>FormStarter</title><style>body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#0d0d0d;color:#e6e6e6;font:15px system-ui,sans-serif}main{max-width:30em;padding:24px}h1{font-size:20px;margin:0 0 12px}p{line-height:1.5;margin:0 0 20px;color:#b0b0b0}a{display:inline-block;margin-right:10px;padding:8px 18px;border-radius:6px;border:1px solid #444;color:#e6e6e6;text-decoration:none}a.go{background:#9a7bd8;border-color:#9a7bd8;color:#0d0d0d}</style></head><body><main><h1>The window stopped working</h1><p>Its web view stopped twice within two minutes, so FormStarter has not reloaded it again.</p><a class=\"go\" href=\"formstarter-shell://restart\">Restart FormStarter</a><a href=\"formstarter-shell://quit\">Quit</a></main></body></html>";
+const CRASH_PAGE: &str = concat!(
+    "<!doctype html><html><head><meta charset=\"utf-8\"><title>FormStarter</title><style>",
+    "body{margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#0d0d0d;color:#e6e6e6;font:15px system-ui,sans-serif}",
+    "main{max-width:30em;padding:24px}h1{font-size:20px;margin:0 0 12px}p{line-height:1.5;margin:0 0 20px;color:#b0b0b0}",
+    "a{display:inline-block;margin-right:10px;padding:8px 18px;border-radius:6px;border:1px solid #444;color:#e6e6e6;text-decoration:none}",
+    "a.go{background:#9a7bd8;border-color:#9a7bd8;color:#0d0d0d}</style></head><body><main><h1>The window stopped working</h1>",
+    "<p>Its web view stopped twice within two minutes, so FormStarter has not reloaded it again.</p>",
+    "<a class=\"go\" href=\"formstarter-shell://restart\">Restart FormStarter</a><a href=\"formstarter-shell://quit\">Quit</a></main></body></html>"
+);
 
 #[cfg(target_os = "macos")]
 static STOPS: Mutex<Vec<Instant>> = Mutex::new(Vec::new());

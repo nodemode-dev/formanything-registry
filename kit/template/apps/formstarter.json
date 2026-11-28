@@ -66,5 +66,5 @@
       "linux": "glibc 2.35"
     }
   },
-  "notes_for_owner": "The proposed entry of an app made from FormAnything's template. Windows runs ./formstarter in Git Bash; if that path fails on its first run, set windows_shell to cmd, which runs formstarter.bat, whose desktop build passes --config on. install_args is --lite, which installs everything today because the app has no optional part. The desktop bundle needs the app's icons in src-tauri/icons before its first build. minimum_os repeats FormCAD's, which is built by the same pipeline."
+  "notes_for_owner": "Made from FormAnything's template. Windows runs ./formstarter in Git Bash; if that fails on its first run, set windows_shell to cmd (formstarter.bat passes --config on). install_args --lite installs everything, as the app has no optional part. The bundle needs the app's icons in src-tauri/icons. minimum_os repeats FormCAD's, built by the same pipeline."
 }

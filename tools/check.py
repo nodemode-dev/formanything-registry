@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import hashlib
 import json
 import os
 import re
@@ -99,6 +100,7 @@ class Context:
     entry_text: str = ""
     screenshot: str = ""
     links: dict[str, str] = field(default_factory=dict)
+    read_from: str = ""
 
     def sub_file(self, name: str) -> str:
         return f"{self.label}/{name}"
@@ -390,6 +392,45 @@ def repository_visibility(owner: str, repo: str) -> tuple[bool | None, str, str]
     return bool(data.get("private", True)), "", kind
 
 
+def local_checkout_state(src: Path, commit: str) -> tuple[str, list[str]]:
+    head = git_at(src, "rev-parse", "--verify", "--quiet", "HEAD^{commit}").stdout.decode("utf-8", "replace").strip()
+    if head != commit:
+        at = f"at {head}" if head else "at no commit"
+        return f"the checkout {src} is {at}, not at the submitted commit {commit}; check out that commit there (git -C {src} checkout {commit}) or clone the repository afresh at it, and run again", []
+    status = git_at(src, "-c", "core.untrackedCache=false", "status", "--porcelain=v1", "-z", "--untracked-files=normal", "--ignore-submodules=all")
+    if status.returncode != 0:
+        return f"git status could not be read in {src}: {status.stderr.decode('utf-8', 'replace').strip()}", []
+    items = [item for item in status.stdout.decode("utf-8", "replace").split("\0") if len(item) > 3 and item[2] == " "]
+    changed = [item[3:] for item in items if not item.startswith("??")]
+    untracked = [item[3:] for item in items if item.startswith("??")]
+    if changed:
+        shown = ", ".join(changed[:5]) + (f" and {len(changed) - 5} more" if len(changed) > 5 else "")
+        return f"the checkout {src} is at {commit} but has {len(changed)} uncommitted change{'s' if len(changed) != 1 else ''} to its files ({shown}); the checks read the commit, so a report from this checkout would not be about what is on disk: discard the changes, or commit them and submit the new commit, or use a fresh clone at the submitted commit, and run again", []
+    return "", untracked
+
+
+NO_COMMIT_SAID = ("not our ref", "unadvertised object", "couldn't find remote ref", "no such remote ref", "not a valid object")
+NO_ACCESS_SAID = ("repository not found", "not found", "could not read username", "could not read password", "authentication failed", "terminal prompts disabled", "error: 401", "error: 403", "error: 404")
+NO_NETWORK_SAID = ("could not resolve host", "failed to connect", "connection timed out", "operation timed out", "connection reset", "connection refused", "ssl", "proxy", "unable to access")
+
+
+def fetch_failure(owner: str, repo: str, commit: str, stderr: str) -> tuple[str, str, str]:
+    lines = [line.strip() for line in stderr.strip().splitlines() if line.strip()]
+    said = " | ".join(lines[-2:]) or "nothing"
+    text = stderr.lower()
+    name = f"{owner}/{repo}"
+    if any(s in text for s in NO_COMMIT_SAID):
+        return "repository.commit", f"GitHub gave this run {name}, but commit {commit} is not in it: push that commit to {name} (a commit that is only on your machine or on another fork cannot be fetched), or name a commit that is there (git said: {said})", "commit"
+    if any(s in text for s in NO_ACCESS_SAID):
+        if owner.lower() == registry.FORK_OWNER:
+            later = f"an owner runs the checks from a local checkout instead and puts the report in the pull request (docs/REVIEWING.md, \"A private app\"), or this check is run again once {name} is public"
+            return "repository.access", f"GitHub did not let this run read {name}: it does not exist, or it is private and this run's read-only token cannot see it. A repository already in {registry.FORK_OWNER} may stay private until its release: {later} (git said: {said})", "repository"
+        return "repository.access", f"GitHub did not let this run read {name}: it does not exist, or it is private. A submission points at a public repository: make {name} public, or correct repository in submission.json (git said: {said})", "repository"
+    if any(s in text for s in NO_NETWORK_SAID):
+        return "repository.fetch", f"GitHub could not be reached to fetch {commit} from {name}, so nothing about the repository is known yet; run the check again (git said: {said})", "commit"
+    return "repository.commit", f"commit {commit} could not be fetched from {name} (git said: {said})", "commit"
+
+
 def obtain_tree(ctx: Context, out: Outcome) -> None:
     sub = ctx.submission
     owner, repo = registry.parse_repository(sub["repository"]) or ("", "")
@@ -403,10 +444,18 @@ def obtain_tree(ctx: Context, out: Outcome) -> None:
             out.error("repository.source", f"--source {src} is not a git checkout, so the commit cannot be read from it")
             return
         if git_at(src, "cat-file", "-e", f"{commit}^{{commit}}").returncode != 0:
-            out.error("repository.commit", f"commit {commit} is not in the local checkout {src}", ctx.sub_file("submission.json"), sub_line)
+            out.error("repository.commit", f"commit {commit} is not in the local checkout {src}; fetch it there, or clone the repository afresh, and run again", ctx.sub_file("submission.json"), sub_line)
+            return
+        problem, untracked = local_checkout_state(src, commit)
+        if problem:
+            out.error("repository.source", problem, ctx.sub_file("submission.json"), sub_line)
             return
         gitdir = src
-        out.notes.append(f"read from the local checkout {src}; nothing was fetched, and whether the repository is public was not asked")
+        ctx.read_from = f"a local checkout, {src}, at commit {commit}: its HEAD is the submitted commit and none of its files differs from it"
+        out.notes.append(f"read from {ctx.read_from}; the files were read from the commit in its object store, nothing was fetched, and whether the repository is public was not asked")
+        if untracked:
+            shown = ", ".join(untracked[:5]) + (f" and {len(untracked) - 5} more" if len(untracked) > 5 else "")
+            out.notes.append(f"the checkout also holds {len(untracked)} untracked file{'s' if len(untracked) != 1 else ''} that no commit has ({shown}), not read")
     else:
         gitdir = ctx.work / "git"
         git_at(ctx.work, "init", "-q", "--bare", str(gitdir))
@@ -417,9 +466,10 @@ def obtain_tree(ctx: Context, out: Outcome) -> None:
             out.error("repository.commit", f"fetching commit {commit} from {url} took more than {FETCH_SECONDS // 60} minutes", ctx.sub_file("submission.json"), sub_line)
             return
         if fetched.returncode != 0:
-            tail = " | ".join(fetched.stderr.decode("utf-8", "replace").strip().splitlines()[-3:])
-            out.error("repository.commit", f"commit {commit} could not be fetched from {url}: {tail}", ctx.sub_file("submission.json"), sub_line)
+            rule, message, key = fetch_failure(owner, repo, commit, fetched.stderr.decode("utf-8", "replace"))
+            out.error(rule, message, ctx.sub_file("submission.json"), json_line(ctx.text, key))
             return
+        ctx.read_from = f"GitHub, {owner}/{repo} at commit {commit}, fetched by this run"
         private, problem, kind = repository_visibility(owner, repo)
         if kind:
             out.notes.append(f"{owner} is {kind} on GitHub; any account may submit, and the review checks who speaks for it (docs/REVIEWING.md)")
@@ -581,6 +631,11 @@ def compare_entry(ctx: Context, out: Outcome) -> None:
             out.error("entry.matches", f"catalog.{key} is {catalog.get(key)!r} but submission.json says {sub[field_name]!r}", where, json_line(text, "catalog", key))
     if "project_extensions" in catalog and sorted(catalog.get("project_extensions") or []) != sorted(sub["project_extensions"]):
         out.error("entry.matches", f"catalog.project_extensions is {catalog.get('project_extensions')} but submission.json says {sub['project_extensions']}", where, json_line(text, "catalog", "project_extensions"))
+    systems = catalog.get("minimum_os")
+    if isinstance(systems, dict):
+        for key, want in sub["minimum_os"].items():
+            if systems.get(key, "") != want:
+                out.error("entry.matches", f"catalog.minimum_os.{key} is {systems.get(key, '')!r} but submission.json says {want!r}; they name the same oldest system", where, json_line(text, "catalog", "minimum_os", key))
     if isinstance(entry.get("platforms"), list) and bare_platforms(entry["platforms"]) != set(sub["platforms"]):
         out.error("entry.matches", f"platforms is {entry['platforms']} but submission.json says {sub['platforms']}", where, json_line(text, "platforms"))
     if catalog.get("name") != sub["name"]:
@@ -615,6 +670,13 @@ def check_products_row(ctx: Context, out: Outcome) -> None:
     for key in ("id", "kind", "identifier", "licence"):
         if row.get(key) != ctx.submission[key]:
             out.error("entry.products-row", f"{key} is {row.get(key)!r} but submission.json says {ctx.submission[key]!r}", ctx.tree_file(rel), json_line(text, key))
+    systems = row.get("minimum_os") if isinstance(row.get("minimum_os"), dict) else {}
+    for key, want in ctx.submission["minimum_os"].items():
+        have = systems.get(key, "")
+        if have and have != want:
+            out.error("entry.products-row", f"minimum_os.{key} is {have!r} but submission.json says {want!r}; they name the same oldest system", ctx.tree_file(rel), json_line(text, "minimum_os", key))
+        elif want and not have:
+            out.notes.append(f"apps/products-row.json gives no minimum_os.{key}; the hand-off writes submission.json's {want!r} into FormPortal's row")
     if not ctx.args.formportal:
         out.notes.append("apps/products-row.json was not checked against FormPortal's products schema: no --formportal checkout")
         return
@@ -986,8 +1048,18 @@ def check_refusals(ctx: Context, out: Outcome) -> None:
             out.notes.append(f"{rule}: {count - SHOWN_PER_RULE} more not shown")
 
 
-def taken_names(ctx: Context, approved: bool) -> list[dict]:
+def taken_names(ctx: Context, approved: bool, selves: list[str]) -> list[dict]:
     sub_id = ctx.submission["id"]
+    own = registry.fork_repository(ctx.submission["repository"]).lower() if registry.in_organisation(ctx.submission["repository"]) else ""
+
+    def mine(where: str, app_id, repository) -> bool:
+        if approved and app_id == sub_id:
+            return True
+        if own and app_id == sub_id and str(repository or "").lower().removeprefix("https://github.com/") == own:
+            selves.append(where)
+            return True
+        return False
+
     taken: list[dict] = []
     fc = ctx.args.formcompiler.resolve()
     for p in sorted((fc / "apps").glob("*.json")):
@@ -998,7 +1070,7 @@ def taken_names(ctx: Context, approved: bool) -> list[dict]:
         if not isinstance(e, dict):
             continue
         cat = e.get("catalog") if isinstance(e.get("catalog"), dict) else {}
-        if approved and cat.get("id") == sub_id:
+        if mine(f"formcompiler apps/{p.name}", cat.get("id"), e.get("repository")):
             continue
         taken.append({"where": f"formcompiler apps/{p.name}", "ids": [e.get("app"), cat.get("id")], "names": [e.get("title"), cat.get("name")], "identifier": cat.get("identifier"), "repository": e.get("repository")})
     if ctx.args.formadaptor:
@@ -1007,10 +1079,10 @@ def taken_names(ctx: Context, approved: bool) -> list[dict]:
         except (OSError, ValueError, AttributeError):
             rows = []
         for r in rows:
-            if isinstance(r, dict) and not (approved and r.get("catalog") == sub_id):
+            if isinstance(r, dict) and not mine(f"formadaptor spec/ids.json ({r.get('app')})", r.get("catalog"), f"{registry.FORK_OWNER}/{r.get('repo')}"):
                 taken.append({"where": f"formadaptor spec/ids.json ({r.get('app')})", "ids": [r.get("app"), r.get("catalog"), r.get("site")], "names": [], "identifier": None, "repository": f"{registry.FORK_OWNER}/{r.get('repo')}"})
     for r in portal_products(ctx):
-        if not (approved and r.get("id") == sub_id):
+        if not mine(f"formportal catalog/products.json ({r.get('id')})", r.get("id"), r.get("repository")):
             taken.append({"where": f"formportal catalog/products.json ({r.get('id')})", "ids": [r.get("id")], "names": [r.get("name")], "identifier": r.get("identifier"), "repository": None})
     return taken
 
@@ -1051,7 +1123,11 @@ def check_names(ctx: Context, out: Outcome) -> None:
     fork = registry.fork_repository(sub["repository"]) or ""
     sub_file = ctx.sub_file("submission.json")
     sub_id, sub_name = registry.normalise_name(sub["id"]), registry.normalise_name(sub["name"])
-    for t in taken_names(ctx, approved):
+    selves: list[str] = []
+    taken = taken_names(ctx, approved, selves)
+    if selves:
+        out.notes.append(f"{', '.join(selves)} already list {sub['id']} as {fork}, the submitted repository, so they are this app's own entries and not names taken by another")
+    for t in taken:
         if sub_id in {registry.normalise_name(i) for i in t["ids"] if i}:
             out.error("names.taken", f"the id {sub['id']} is taken by {t['where']}", sub_file, json_line(ctx.text, "id"))
         if sub_name in {registry.normalise_name(n) for n in t["names"] if n}:
@@ -1113,6 +1189,7 @@ def report_dict(results: list[tuple[Context, list[Outcome]]], header: list[str],
             "version": sub.get("version"),
             "repository": sub.get("repository"),
             "commit": sub.get("commit"),
+            "read_from": ctx.read_from,
             "passed": not any(o.failed for o in outcomes),
             "checks": [o.as_dict() for o in outcomes],
         })
@@ -1164,6 +1241,61 @@ def print_report(report: dict) -> None:
     print((f"{count} submission{plural} checked; {failed} failed" if failed else f"{count} submission{plural} checked; all passed") + tail)
 
 
+MD_SPECIAL = re.compile(r"([\\`*_\[\]#|~])")
+
+
+HOME = str(Path.home()).rstrip("/\\")
+
+
+def md(text) -> str:
+    text = str(text)
+    if len(HOME) > 1:
+        text = text.replace(HOME, "~")
+    text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\r", " ").replace("\n", " ")
+    return MD_SPECIAL.sub(r"\\\1", text)
+
+
+def markdown_report(report: dict) -> str:
+    count = len(report["submissions"])
+    failed = sum(not s["passed"] for s in report["submissions"])
+    decide = report["decisions"]
+    verdict = "**All passed**" if report["passed"] else "**Failed**"
+    tail = f", {decide} point{'s' if decide != 1 else ''} marked for the owners' decision" if decide else ""
+    out = ["## FormAnything Registry checks", "", f"{verdict}: {count} submission{'s' if count != 1 else ''} checked, {failed} failed{tail}.", ""]
+    out += [f"- {md(n)}" for n in report["notes"]]
+    out += [f"- registry problem: {md(p)}" for p in report["registry_problems"]]
+    for sub in report["submissions"]:
+        title = f"{md(sub['id'])} {md(sub['version'])}" if sub["id"] else md(sub["folder"])
+        out += ["", f"### {title} · {'passed' if sub['passed'] else 'FAILED'}", ""]
+        if sub["id"]:
+            out.append(f"Submitted: {md(sub['repository'])} at commit `{sub['commit']}`, in {md(sub['folder'])}.")
+            out.append("")
+        out.append(f"Read from: {md(sub['read_from'])}." if sub["read_from"] else "Read from: nothing; the app was not read at the commit (see check 2).")
+        out += ["", "| # | Check | Result |", "| --- | --- | --- |"]
+        for c in sub["checks"]:
+            result = c["status"]
+            if c["status"] == NOT_RUN:
+                result += f": {md(c['reason'])}" + (" (allowed by --allow-missing-kit)" if c["allowed"] else "")
+            out.append(f"| {c['number']} | {c['name']} | {result} |")
+        errors = [(c, e) for c in sub["checks"] for e in c["errors"]]
+        if errors:
+            out += ["", "Errors:", ""]
+            for c, e in errors:
+                where = f"{e['file']}:{e['line']}" if e["file"] and e["line"] else e["file"]
+                out.append(f"- {c['number']} {c['name']} · {md(e['rule'])} · {md(where) + ' · ' if where else ''}{md(e['message'])}")
+        decisions = [(c, d) for c in sub["checks"] for d in c["decisions"]]
+        if decisions:
+            out += ["", "For the owners' decision:", ""]
+            out += [f"- {c['number']} {c['name']} · {md(d)}" for c, d in decisions]
+        notes = [(c, n) for c in sub["checks"] for n in c["notes"]]
+        if notes:
+            out += ["", f"<details><summary>Notes ({len(notes)})</summary>", ""]
+            out += [f"- {c['number']} {c['name']} · {md(n)}" for c, n in notes]
+            out += ["", "</details>"]
+    out += ["", "Written by tools/check.py. The checks read files and run nothing from a submission or its repository.", ""]
+    return "\n".join(out)
+
+
 def git(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["git", "-C", str(registry.ROOT), *args], capture_output=True, text=True)
 
@@ -1201,6 +1333,30 @@ def changed_folders(base: str, header: list[str], problems: list[str]) -> list[P
     return folders
 
 
+def judged_by(args: argparse.Namespace) -> list[str]:
+    lines = []
+    head = git("rev-parse", "--verify", "--quiet", "HEAD").stdout.strip()
+    changed = git("status", "--porcelain=v1", "--untracked-files=normal", "--", "tools", "kit", "schema", "registry").stdout.splitlines()
+    if not head:
+        lines.append("judged by a copy of the registry's tools that is not a git checkout, so which rules judged it is not known")
+    elif changed:
+        shown = ", ".join(line[3:] for line in changed[:5]) + (f" and {len(changed) - 5} more" if len(changed) > 5 else "")
+        lines.append(f"judged by the registry at {head[:12]} with local changes to {shown}: these are not the registry's own rules at that commit")
+    else:
+        lines.append(f"judged by the registry at {head[:12]}, with no local change to tools/, kit/, schema/ or registry/")
+    hashes = registry.KIT / "kit.sha256"
+    if hashes.is_file():
+        lines.append(f"the kit copy is the one whose kit/kit.sha256 has a SHA-256 beginning {hashlib.sha256(hashes.read_bytes()).hexdigest()[:12]}")
+    for name in ("formcompiler", "formadaptor", "formportal"):
+        path = getattr(args, name)
+        if not path:
+            lines.append(f"{name}: no checkout given")
+            continue
+        rev = subprocess.run(["git", "-C", str(path), "rev-parse", "--verify", "--quiet", "HEAD"], capture_output=True, text=True).stdout.strip()
+        lines.append(f"{name} at {rev[:12] or 'a commit git could not name'} ({path})")
+    return lines
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(prog="check", description="The FormAnything Registry's eight checks for a submission folder. Reads files; runs nothing from a submission.")
     mode = ap.add_mutually_exclusive_group()
@@ -1214,10 +1370,11 @@ def main() -> int:
     ap.add_argument("--formportal", type=Path, help="a checkout of formportal, for the products schema and names")
     ap.add_argument("--allow-missing-kit", action="store_true", help="let check 3 report NOT RUN without failing the run in a copy of the tools that has no kit/; this repository always has it")
     ap.add_argument("--json", action="store_true", help="print the report as JSON")
+    ap.add_argument("--markdown", type=Path, metavar="FILE", help="also write the report as markdown to FILE, for the job summary or to paste into the pull request")
     args = ap.parse_args()
 
-    header: list[str] = []
-    registry_problems = registry.load_licences()[1] + registry.load_blocklist()[1] + registry.load_approved()[1]
+    header: list[str] = judged_by(args)
+    registry_problems =registry.load_licences()[1] + registry.load_blocklist()[1] + registry.load_approved()[1]
     if args.changed:
         if git("rev-parse", "--verify", "--quiet", args.base).returncode != 0:
             raise SystemExit(f"--changed needs {args.base}; fetch it first (git fetch origin main)")
@@ -1238,6 +1395,8 @@ def main() -> int:
 
     results = [run_submission(f, args) for f in folders]
     report = report_dict(results, header, registry_problems)
+    if args.markdown:
+        args.markdown.write_text(markdown_report(report), encoding="utf-8")
     if args.json:
         print(json.dumps(report, indent=2))
     else:

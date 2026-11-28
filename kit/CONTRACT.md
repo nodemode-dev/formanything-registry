@@ -34,7 +34,7 @@ The launcher is a short bash dispatcher at the root, `./<app>`, that changes to 
 or `call <app>.bat ...` with the same words when the registry entry sets `windows_shell` to `cmd`.
 
 - **2.1** MUST, tool. `<app>` is at the root, is executable, and starts with `#!/usr/bin/env bash`.
-- **2.2** MUST, tool. The launcher handles these commands: no command (boot the engine and the window together), `install`, `install-desktop`, `desktop dev`, `desktop build`, `doctor` (check the toolchain, installs and ports), `mcp` (the MCP server on stdio), `agents` (with `sync`, `sync --check` and `install`, clause 6.5) and `help`.
+- **2.2** MUST, tool. The launcher handles these commands: no command (boot the engine and the window together), `install`, `install-desktop`, `desktop dev`, `desktop build`, `doctor` (check the toolchain, installs and ports), `mcp` (the MCP server on stdio), `agents` (with `sync`, `sync --check` and `install`, clause 6.5) and `help`. The checker reads each command as an arm of the launcher's `case` statement (`install)`, or `boot|dev)` for several words), no command as the default `"${1:-boot}"` with a `boot` arm, and `desktop dev` and `desktop build` as `dev` and `build` arms within twelve lines after the `desktop` arm.
 - **2.3** SHOULD, tool. It also handles `backend`, `frontend`, `build` (the window's production build), `serve`, `freeze` (the engine frozen for the desktop bundle), `clean` and `version`, the commands every released app but one or two has.
 - **2.4** MUST, tool. `install` and `desktop build` pass every further argument on (`"$@"`), so `--lite` and `--config <file>` reach the scripts; the script behind `desktop build` passes them on to the desktop build, either as `"$@"` or through an array it fills from its arguments and expands in the build command (`"${args[@]}"`).
 - **2.5** MUST, tool. Every script the launcher hands a command to under `setup/` exists.
@@ -42,7 +42,7 @@ or `call <app>.bat ...` with the same words when the registry entry sets `window
 - **2.7** SHOULD, tool. `<app>.bat` handles every command of clause 2.2.
 - **2.8** MUST, tool. `<app>_oc_install` and `<app>_oc_install.bat` are at the root: the one-step install a person runs after cloning.
 - **2.9** SHOULD, tool. `build_app` and `build_app.bat` are at the root and build the installable desktop app start to finish.
-- **2.10** SHOULD, tool. Every bash script in `setup/` starts with `#!/usr/bin/env bash` and has a `.bat` twin, except `lib.sh` and scripts that exist for one platform only.
+- **2.10** SHOULD, tool. Every bash script in `setup/` (a file with no suffix or ending in `.sh`, `lib.sh` aside) starts with `#!/usr/bin/env bash`, and each one without a suffix has a `.bat` twin of the same name, unless it exists for one platform only and says so in its name (`macos` or `linux` in it).
 - **2.11** MUST, review. The three commands formcompiler calls run with no question asked, no window opened and nothing typed, and they fail with a non-zero exit when they fail.
 - **2.12** SHOULD, tool. The launcher handles `cli`, which runs a command of the catalogue from a shell (section 5), so a person reaches every command without the window and without an agent.
 
@@ -86,14 +86,14 @@ The engine is a Python and FastAPI service bound to this computer. It owns every
 - **4.7** MUST, tool. Every layer comes from one tokens file, `frontend/src/styles/tokens.css`, which defines the layer scale as `--z-*` custom properties. No other CSS file under `frontend/src` sets a numeric `z-index`, and no TypeScript sets a numeric `zIndex`. Colours are clause 4.16; spacing from the tokens is checked by the owner at review.
 - **4.8** MUST, tool. The window is dark by default and themeable: `frontend/index.html` puts a `data-theme` attribute on `<html>` and boots the theme in an inline script before the module script, so the first paint is already in the right theme.
 - **4.9** SHOULD, tool. The shell's first window is a hidden splash (`splash.html`) and the main window is shown once it has painted.
-- **4.10** MUST, tool. The window's dependencies are pinned to exact versions in `frontend/package.json`, and none is an icon library (no dependency whose name contains `icon`): icons are inline SVG drawn with `currentColor` from the app's own icon module, which SHOULD be `frontend/src/ui/icons.ts`.
+- **4.10** MUST, tool. Every entry of `dependencies` and `devDependencies` in `frontend/package.json` is pinned to one exact version (`1.2.3`, no range such as `^1.2.3`), and none is an icon library (no dependency whose name contains `icon`): icons are inline SVG drawn with `currentColor` from the app's own icon module, which SHOULD be `frontend/src/ui/icons.ts`.
 - **4.11** MUST, tool. Every line of `backend/requirements.txt` pins its package with `==`, and the lock files `frontend/package-lock.json` and `src-tauri/Cargo.lock` are in the tree.
 - **4.12** MUST, review. The engine owns all state and work; the window renders engine state and dispatches. Features are modules that register themselves (routers mounted from one list or found by `main.py`, panes found by the shell), not edits spread through a core.
 - **4.13** MUST, review. Zero DOM flash: every container exists in its final layout before the first paint and script fills it in place; a live container is patched, never rebuilt. Checked by a hard reload under 4x CPU and network throttling.
 - **4.14** MUST, review. Every engine route that changes something needs the window's key, unless it is on a short open list, and outside agents come in only through the MCP route (clause 6.3).
 - **4.15** MUST, review. The window uses no interface framework: vanilla TypeScript, CSS and HTML.
 - **4.16** SHOULD, tool. Colours come from the tokens: no CSS file under `frontend/src` other than the tokens file writes a raw colour (a hex colour or a colour function such as `rgb()`, `hsl()` or `oklch()`) in a declaration, comments and `url()` aside. Defining a custom property (`--name: #000`), as a theme file does, is allowed, and the dock module (`frontend/src/dock/`) is left out because it is copied unchanged (clause 6.14). The tool reports each file once, with the count and the first line; colour names and colours set from script are left to review.
-- **4.17** SHOULD, tool. The engine's frozen entry answers `--selfcheck`: it imports the engine, mounts every router, prints what it found as one JSON object and exits non-zero when something is missing, so CI and the freeze script can prove a frozen engine is whole without starting a server.
+- **4.17** SHOULD, tool. The engine's frozen entry answers `--selfcheck`: it imports the engine, mounts every router, prints what it found as one JSON object and exits non-zero when something is missing, so CI and the freeze script can prove a frozen engine is whole without starting a server. The checker, which runs nothing, reads that the entry handles the word `--selfcheck`; what the self-check does is proved by running it in CI (clause 3.9).
 - **4.18** SHOULD, tool. The preview port is the window port plus one, so an app's ports read as one pair and the next app can take the next block (`tools/formapp.py new` always sets it so).
 
 ## 5. The command catalogue
@@ -129,7 +129,7 @@ An agent reaches a Form app three ways: its MCP server, its skill packs, and the
   "app": "<app>",
   "mcp": {"tools": ["..."], "read_only": ["..."], "approval_gated": ["..."], "transports": ["stdio", "http"]},
   "skills": [{"name": "<id>-harness", "sub_skills": ["..."]}],
-  "dock": {"present": true, "positions": ["bottom", "right"], "tabs": ["terminal", "claude-code"]},
+  "dock": {"present": true, "positions": ["bottom", "right"], "tabs": ["terminal", "chat", "claude-code", "codex", "cursor", "antigravity"]},
   "extensions": null
 }
 ```
@@ -145,13 +145,13 @@ An agent reaches a Form app three ways: its MCP server, its skill packs, and the
 
 Nothing in the table may be missing, and nothing beside it may be added except `dispatch`. A name in any of the lists starts with a letter or a digit, goes on with letters, digits, `.`, `_` and `-` up to 80 characters in all (`^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$`), and no list repeats a name.
 
-- **6.5** MUST, tool. `./<app> agents sync` writes the manifest, the generated references and the mirrors, and `./<app> agents sync --check` exits non-zero on drift: the agents script under `setup/` handles `sync` and `--check`.
+- **6.5** MUST, tool. `./<app> agents sync` writes the manifest, the generated references and the mirrors, and `./<app> agents sync --check` exits non-zero on drift: the agents script, `setup/agents.py`, handles `sync` and `--check`.
 - **6.6** MUST, tool. `agents/manifest.json` has the shape above.
 - **6.7** MUST, tool. The manifest's `app` is `<app>`, compared without case.
 
 ### Skill packs
 
-The skills folder is `skills/` when the app has one, else `.claude/skills`; it is the folder the registry entry names in `agents.skills`. A pack is any folder directly inside it that holds a `SKILL.md`. A pack's `SKILL.md` routes to its sub-skills, each at `sub-skills/<name>/SUB-SKILL.md`, and keeps its long material in `references/`. Every app has at least a harness pack, for changing the app's own code, and a driving pack, for using the running app through its MCP tools.
+The skills folder is `skills/` when the app has one, else `.claude/skills`; it is the folder the registry entry names in `agents.skills`. A pack is any folder directly inside it that holds a `SKILL.md`. A pack's `SKILL.md` routes to its sub-skills, each at `sub-skills/<name>/SUB-SKILL.md`, and keeps its long material in `references/`. An app keeps at least a harness pack, for changing the app's own code, and a driving pack, for using the running app through its MCP tools (clause 6.12).
 
 `SKILL.md` starts with front matter:
 
@@ -182,7 +182,7 @@ The dock is the family's shared module (Terminal, Claude Code, the other agent p
 A Form app carries the dock for four agent programs: Claude Code (program `claude`), Codex (`codex`), Cursor (`cursor-agent`) and Antigravity (`agy`). Each reaches the app three ways: the files it reads when it opens the repository, a launcher arm that starts it in any folder with the app attached, and a tab of its own in the dock.
 
 - **6.17** SHOULD, tool. Besides the files of 6.1 and 6.2, `.agents/mcp_config.json` has `mcpServers` with the server `<id>` for Antigravity; `AGENTS.md` names `CLAUDE.md` and `./<app> mcp`; and `.cursor/rules/` holds an `.mdc` rule whose front matter has `alwaysApply: true` and whose text sends Cursor to `AGENTS.md`.
-- **6.18** SHOULD, tool. The launcher has the arms `claude`, `codex`, `cursor` and `antigravity` (and its batch twin dispatches them), each starting that program in the folder it was called from with the app's server attached for that run, and the agents script has a `status` command that says per program whether it is found and where the server and packs are set up for it.
+- **6.18** SHOULD, tool. The launcher has the arms `claude`, `codex`, `cursor` and `antigravity` (and its batch twin dispatches them, each by its own test `"%CMD%"=="<arm>"`, which is what the checker reads), each starting that program in the folder it was called from with the app's server attached for that run, and the agents script has a `status` command that says per program whether it is found and where the server and packs are set up for it.
 - **6.19** SHOULD, tool. When the manifest says `dock.present`, its `dock.tabs` names `codex`, `cursor`, `antigravity` and `claude` or `claude-code`, and `frontend/src/dock-adapter.ts` offers each of `claude`, `codex`, `cursor` and `antigravity`.
 - **6.20** SHOULD, review. A program's dock tab gets the engine's MCP address and a token of its own through its environment, or through a file only the person can read in a folder of the tab's own under the data folder, never as a program argument; a tab leaves the repository's own agent files as they were (a Cursor or an Antigravity tab starts in a folder of its own, or, when it must work in the repository, lends its entry and gives the file back byte for byte when it closes); the token reaches only the MCP address, is refused wherever the person's key is required and is revoked when the tab closes; and a question waiting for the person is withdrawn when its caller hangs up.
 
@@ -203,7 +203,7 @@ The version sites, all written by hand in the same change:
 | `backend/app/__init__.py` | `__version__ = "<version>"` |
 | `CHANGELOG.md` | the first `## <version>` heading |
 
-- **7.1** MUST, tool. The version in `src-tauri/tauri.conf.json` keeps the rule above.
+- **7.1** MUST, tool. The version in `src-tauri/tauri.conf.json` is written `x.yy.z` as above: one digit, a number from 0 to 99 with no leading 0, and one digit, joined by dots, such as `0.1.0` or `1.12.3`, followed for a prerelease by `-beta.N` or `-rc.N`.
 - **7.2** MUST, tool. Every version site in the table but `CHANGELOG.md` holds the same version.
 - **7.3** SHOULD, tool. `CHANGELOG.md` has a `## <version>` section for the current version, which formcompiler uses as the release notes.
 - **7.4** MUST, review. A release is a version bump at every site, by hand, in one commit, and a new version is strictly above the last one released.

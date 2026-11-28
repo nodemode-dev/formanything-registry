@@ -2,6 +2,18 @@
 
 Why the install, boot, build and check scripts are the way they are, newest first. Read before editing a script, and add an entry in the same commit as the change.
 
+## An arm started directly keeps the folder it was started from · 0.6.0 (claude, codex, cursor, antigravity)
+
+The launcher keeps the caller's folder in `FORMSTARTER_CALLER_DIR` before it moves to the repository, and the four `.bat` arms do the same, but the bash arms under `setup/` did not: started directly (`~/apps/<id>/setup/codex` from a project), they moved to the repository first and `agent_launch.py` then read the repository as the folder to work in. Each now sets the variable from where it was started when nobody set it before, as FormBlocks's arms do. Checked in an app made by `new`: `setup/codex --print-config` run from a scratch project folder, with a stand-in `codex` on the path, reports that folder.
+
+## The engine reloads only when asked · 0.6.0 (boot_backend, boot_backend.bat, ../backend/boot_backend, ../backend/boot_backend.bat, the harness pack)
+
+Both pairs of boot scripts started uvicorn with `--reload`, `setup/boot_backend` without even naming a folder, so it watched all of `backend/` with the venv in it. In a made app any edit under `backend/`, an agent's in a dock tab above all, restarted the engine: the agent's own tab and every waiting question were dropped, and the new start wrote a new window key that cut off the window and the command line. FormBlocks, made from this template, found the same and turned reload into a choice; the template now does the same in its own words: reload only with `FORMSTARTER_RELOAD=1` or `--reload` as the first argument, and then watching `backend/app` alone. The shell scripts pass the flags as an array that is empty otherwise; the `.bat` twins set `WATCH` likewise. The harness pack's boot table says how to ask, and the template's `agents sync` wrote its mirrors. Checked in an app made by `new` on a lane port with a scratch data folder: plain, with the variable and with the flag, the engine started and answered `/api/health`, and only the last two logged that they watch `backend/app`. The `.bat` twins were not run: there is no Windows here.
+
+## The help names the app by its own summary · 0.6.0 (../formstarter)
+
+`./<app> help` began every made app's help with "the smallest Form app", the template's own description, which no rename touched because it was not the summary. The line now prints the catalogue summary, which `new --summary` replaces, as a second argument of `printf`, so a quote or a percent sign in it is printed as written (the summary can hold neither a double quote, a backslash nor a `$`). Checked: an app made with the summary "Ann's notes, 100% kept: plain and quick." and one made with the default each print their own line; `bash -n` passes.
+
 ## The doctor reads the Linux libraries from a list of its own · 0.5.0 (doctor, doctor.bat)
 
 The doctor's library check is now a list of module and package pairs read one line at a time, each asked for its version with `pkg-config --modversion`, which answers the version or fails when the module is absent; a missing `pkg-config` is named first. The Windows twin asks the engine's Python for `PyInstaller --version` and says the same two sentences as before. Same checks, same packages, written in the template's own form. Checked on Linux in an app made by `new`: every library found with its version, and with `PKG_CONFIG_LIBDIR` pointed at an empty place each of the five named with its package. `doctor.bat` was not run (no Windows).
