@@ -6,6 +6,11 @@ import { defineConfig, type Plugin } from 'vite';
 const FRONTEND_PORT = 6280;
 const BACKEND_PORT = Number(process.env.FORMSTARTER_PORT) || 8280;
 
+if (BACKEND_PORT === FRONTEND_PORT || BACKEND_PORT === FRONTEND_PORT + 1) {
+  process.stderr.write(`[formstarter] error: FORMSTARTER_PORT is ${BACKEND_PORT}, a port the window takes (${FRONTEND_PORT} for the window, ${FRONTEND_PORT + 1} for its preview), so the window would send its engine requests to itself. Unset FORMSTARTER_PORT to use 8280, or set it to another free port.\n`);
+  process.exit(1);
+}
+
 function dataDir(): string {
   const override = process.env.FORMSTARTER_DATA_DIR;
   if (override) return override;

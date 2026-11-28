@@ -7,10 +7,18 @@ import { chatApi, chatSocket } from './io/chat-api';
 import { live } from './io/live';
 import { outsideAgents } from './io/outside-agents';
 import { terminalApi, termSocket } from './io/terminal-api';
-import { commands } from './ui/commands';
+import { comboOf, commands, keyLabel } from './ui/commands';
 import { anyDialogOpen } from './ui/dialogs';
 import { holdPageFocus } from './ui/dock-focus';
 import { el, isMac, setAttr, setClass } from './ui/dom';
+
+const DOCK_KEYS = 'Mod+J';
+
+const windowKeyFromTerminal = (e: KeyboardEvent): boolean => {
+  if (!isMac) return false;
+  const combo = comboOf(e);
+  return /^Mod\+[^+]+$/.test(combo) && commands.forCombo(combo) !== undefined;
+};
 import { icon } from './ui/icons';
 import { onTheme } from './ui/themes';
 
@@ -91,7 +99,9 @@ export function formstarterDock(): DockAdapter<Extra> {
       sizes: { minHeight: 120, maxHeightShare: 0.7, defaultHeight: 280, minWidth: 520, maxWidthShare: 0.6, defaultWidth: 560, keepWidth: 640 },
     },
     firstRun: () => !anyDialogOpen(),
-    chordLabel: () => `${isMac ? 'Cmd' : 'Ctrl'}+J`,
+    chordLabel: () => keyLabel(DOCK_KEYS),
+    isDockChord: (e) => comboOf(e) === DOCK_KEYS,
+    passKey: windowKeyFromTerminal,
     tabs: () => ({ builtin: offered }),
     classes: { iconButton: 'ui-icon-btn', button: 'ui-btn', primaryButton: 'ui-btn ui-btn-primary', input: 'ui-input', select: 'ui-input', note: 'ui-note' },
     t: (_key, english) => english.replace(/\{(app|noun|start)\}/g, (_m, name: string) => WORDS[name as keyof typeof WORDS] ?? ''),
@@ -160,7 +170,7 @@ onShellMounted(({ hosts }) => {
     {
       id: 'dock.toggle',
       title: 'Agent Dock',
-      summary: `Show or hide the agent dock (${isMac ? 'Cmd' : 'Ctrl'}+J): a terminal, Claude Code, Codex, Cursor and Antigravity with FormStarter connected. Tabs keep running while it is hidden.`,
+      summary: `Show or hide the agent dock (${keyLabel(DOCK_KEYS)}): a terminal, Claude Code, Codex, Cursor and Antigravity with FormStarter connected. Tabs keep running while it is hidden.`,
       icon: 'terminal',
       group: 'Window',
       run: () => {
@@ -181,7 +191,7 @@ onShellMounted(({ hosts }) => {
     },
   );
   const button = el<HTMLButtonElement>(`<button class="ui-icon-btn" type="button" data-cmd="dock.toggle">${icon('terminal')}</button>`);
-  button.title = `Agent Dock · ${isMac ? 'Cmd' : 'Ctrl'}+J`;
+  button.title = `Agent Dock · ${keyLabel(DOCK_KEYS)}`;
   button.setAttribute('aria-label', 'Agent Dock');
   hosts.tools.append(button);
   const paint = (): void => {

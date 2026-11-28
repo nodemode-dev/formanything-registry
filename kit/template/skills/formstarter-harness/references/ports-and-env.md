@@ -14,7 +14,7 @@
 | Preview | http://localhost:6281 | `vite preview` of the built window, also strict. |
 | Engine | http://127.0.0.1:8280 | FastAPI, loopback only; `FORMSTARTER_PORT` moves it. |
 
-The three numbers live in `setup/lib.sh`, `frontend/vite.config.ts` and `backend/app/core/config.py`. When a task gives an agent its own ports, set `FORMSTARTER_PORT` for the engine; the window's proxy reads the same variable. Never stop a process you did not start.
+The three numbers live in `setup/lib.sh`, `frontend/vite.config.ts` and `backend/app/core/config.py`. When a task gives an agent its own ports, set `FORMSTARTER_PORT` for the engine; the window's proxy reads the same variable. The boot scripts and the window refuse an engine port that is taken, or that is the window's or the preview's, with one sentence naming the port and exit 1; read it and choose another port. Never stop a process you did not start.
 
 ## Environment variables
 
