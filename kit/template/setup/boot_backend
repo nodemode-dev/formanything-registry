@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -e
 source "$(dirname "$0")/lib.sh"
+app_engine_port_ok
+app_port_free "$FORMSTARTER_PORT"
 app_venv
 cd "$FORMSTARTER_ROOT/backend"
 watch=()

@@ -39,5 +39,7 @@ if [ -n "$(ls "$FORMSTARTER_ROOT/src-tauri/icons" 2>/dev/null)" ]; then ok "desk
 for port in "$FORMSTARTER_WINDOW_PORT" "$FORMSTARTER_PREVIEW_PORT" "$FORMSTARTER_PORT"; do
   if ! app_port_busy "$port"; then ok "port $port free"; else warn "port $port" "already in use"; fi
 done
+clash="$(app_engine_port_clash)"
+if [ -n "$clash" ]; then bad "engine port" "$clash"; fi
 if [ "$fail" = 0 ]; then app_say "ready"; else app_say "fix the FAIL lines above"; fi
 exit "$fail"
