@@ -90,7 +90,7 @@ def products_row(sub: dict, tree: Path, who: dict) -> dict:
         row.setdefault("project_extensions", sub["project_extensions"])
     given = row.get("minimum_os") if isinstance(row.get("minimum_os"), dict) else {}
     systems = {k: given.get(k) or v for k, v in sub["minimum_os"].items() if given.get(k) or v}
-    systems |= {k: v for k, v in given.items() if k not in systems}
+    systems |= {k: v for k, v in given.items() if k not in systems and v}
     if systems:
         row["minimum_os"] = systems
     row["repository"] = f"https://github.com/{who['fork']}"
