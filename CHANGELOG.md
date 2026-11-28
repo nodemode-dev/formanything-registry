@@ -1,5 +1,20 @@
 # Changelog
 
+## v0.7.0 · 2026-11-28
+
+The version the first submission meets. Every refusal now ends with what to do, the checks read a long changelog the way markdown does, and the kit is copied again from FormAnything's 0.7.0 kit. The repository holds no submission yet.
+
+- Every refusal of `tools/check.py` ends with what to do next. A commit that is not forty hexadecimal characters and a repository address that is malformed each get a sentence saying what to write; an address ending in `.git` or holding `..` is refused.
+- Check 4 finds the changelog's version heading the way markdown reads headings, so an indented heading, a heading with a date after the version or one with a leading `v` are all found, and when none is found the report says what heading it wants.
+- New rule, in check 6 and in `POLICY.md`: an archive file in the submitted tree (a zip, tar, gzip, 7z or the like, or a package such as a wheel) is refused, since nobody can review what is inside. This is for the owners to confirm: it is a rule the first plan did not have.
+- The hand-off no longer writes an empty Windows minimum into FormPortal's row when the app's own row leaves it empty, and it refuses a pasted approved row that differs from the row it writes itself. An id listed twice in the approved list is refused.
+- When GitHub's API gives no answer about an account, the report says plainly what is not known: a note for a repository in nodemode-dev, a point for the owners' decision for any other. A real answer from the API has still not been seen.
+- A private app: `docs/REVIEWING.md`, `POLICY.md`, `SUBMITTING.md` and `SECURITY.md` give both of the owners' paths and choose neither: run the checks locally with `--source` on a clean clone at the submitted commit and paste the markdown report, or let the pull request wait until the repository is public. `SECURITY.md` names the `candidate` environment, with both owners as required reviewers, as needed before the first candidate build.
+- The kit copy is FormAnything 0.7.0's: 269 files; the SHA-256 of `kit/kit.sha256` begins `e151162cdab3`. It brings a made app's port-clash sentence, the template's Mac keys and token colours, and clearer explanations in the checker, with no new MUST clause. The submission schema is unchanged.
+- The options and report fields FormAnything's Submit depends on are unchanged.
+- Run for this version: `tools/check_kit.py`, `tools/registry.py check` and `tools/check.py --all`, all passing; the eight checks on a throwaway FormBlocks submission naming FormBlocks' 0.7.0 release commit, with its real changelog and screenshot, read with `--source` and the three family checkouts: all eight pass; the whole registry side of a first submission in a scratch copy, with and without `--source` (checks, JSON and markdown reports, the hand-off's preview and its real run, formcompiler's own registry check, formadaptor's `ids --check` and FormPortal's schema check on the written entries); sixteen changelog forms, thirty-three hostile submissions and eleven approved-row cases, each answered as it should be.
+- Not run for this version: any workflow on GitHub, the candidate build, and any real answer from GitHub's API.
+
 ## v0.6.0 · 2026-11-27
 
 This version gets the registry ready for its first submission: an owner can check a private app from a local checkout and paste the report, the hand-off can be previewed, and the kit is copied again from FormAnything's 0.6.0 kit. The repository is still private until 13 December 2026 and holds no submission yet.
