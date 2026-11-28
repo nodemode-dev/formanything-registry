@@ -86,6 +86,17 @@ def in_organisation(url: str) -> bool:
     return bool(parsed) and parsed[0].lower() == FORK_OWNER.lower()
 
 
+def repository_problems(sub: dict) -> list[tuple[list[str], str]]:
+    problems: list[tuple[list[str], str]] = []
+    for keys, url in ((["repository"], sub["repository"]), (["origin", "repository"], sub["origin"]["repository"])):
+        name = str(url).rpartition("/")[2]
+        if name in (".", ".."):
+            problems.append((keys, f"{'.'.join(keys)} is {url}, and {name} is not a repository name; write the repository's own address, https://github.com/<owner>/<name>"))
+        elif name.lower().endswith(".git"):
+            problems.append((keys, f"{'.'.join(keys)} is {url}; write the address without .git, {url[:-4]}, as GitHub shows it"))
+    return problems
+
+
 def origin_problems(sub: dict) -> list[tuple[str, str]]:
     problems: list[tuple[str, str]] = []
     origin = sub["origin"]
@@ -180,8 +191,12 @@ def blocked_reason(blocked: list[dict], app_id: str, version: str) -> str | None
 
 def load_approved(path: Path = APPROVED) -> tuple[list[dict], list[str]]:
     rows, errs = load_doc(path, "formanything-approved", "approved")
+    seen: set[str] = set()
     for i, row in enumerate(rows):
         where = f"registry/approved.json: approved[{i}]"
+        if str(row.get("id")) in seen:
+            errs.append(f"{where}: {row.get('id')} is approved twice; keep one row per app, the one the hand-off wrote for its submission as it is now")
+        seen.add(str(row.get("id")))
         for key in ("id", "repository", "origin", "commit", "version", "approved_by", "date"):
             if key not in row:
                 errs.append(f"{where} needs {key}")
@@ -267,7 +282,7 @@ def read_version(tree: Path, spec: dict) -> tuple[str | None, str]:
     pattern = str(spec.get("pattern") or "")
     path = (tree / rel).resolve()
     if not rel or not path.is_relative_to(tree.resolve()) or not path.is_file():
-        return None, f"the version file {rel or '(none)'} is not in the repository"
+        return None, f"the version file {rel or '(none)'} is not in the repository: name a file of the repository by its path from the root, src-tauri/tauri.conf.json for a Form app"
     text = path.read_text(encoding="utf-8", errors="replace")
     found: str | None = None
     if pattern:
@@ -320,7 +335,7 @@ def self_check() -> int:
     for row in load_approved()[0]:
         path = SUBMISSIONS.joinpath(str(row.get("id")), "submission.json")
         if path.is_symlink() or not path.is_file():
-            problems.append(f"registry/approved.json: {row.get('id')} has no submissions/{row.get('id')}/submission.json")
+            problems.append(f"registry/approved.json: {row.get('id')} has no submissions/{row.get('id')}/submission.json; an approved row goes in the pull request that adds its submission, so add the folder in this one or remove the row")
             continue
         try:
             sub = json.loads(path.read_text(encoding="utf-8"))
@@ -366,7 +381,7 @@ def candidate(app_id: str, app_folder: str | None) -> int:
         print(f"::error::submissions/{app_id}/submission.json: {e}")
         return 1
     errors = list(validator().iter_errors(sub))
-    if errors or sub.get("id") != app_id:
+    if errors or sub.get("id") != app_id or repository_problems(sub):
         print(f"::error::submissions/{app_id}/submission.json does not pass Shape; run tools/check.py on it")
         return 1
     owner, repo = parse_repository(sub["repository"]) or ("", "")

@@ -1,4 +1,4 @@
-import { isMac } from './dom';
+import { comboOf } from './commands';
 
 const DOCK = '.ft-dock';
 const OPENERS = '[data-cmd^="dock."]';
@@ -9,7 +9,7 @@ export interface PageFocus {
 
 const within = (node: EventTarget | null, selector: string): boolean => node instanceof Element && node.closest(selector) !== null;
 
-const isChord = (e: KeyboardEvent): boolean => (isMac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'j';
+const isChord = (e: KeyboardEvent): boolean => comboOf(e) === 'Mod+J';
 
 export function holdPageFocus(): PageFocus {
   let invited = false;

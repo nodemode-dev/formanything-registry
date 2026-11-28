@@ -49,3 +49,26 @@ app_rust_env() {
   if [ -n "${FORMSTARTER_CARGO_TARGET_DIR:-}" ]; then export CARGO_TARGET_DIR="$FORMSTARTER_CARGO_TARGET_DIR"; fi
 }
 app_port_busy() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+app_engine_port_clash() {
+  case "$FORMSTARTER_PORT" in
+    ''|0*|*[!0-9]*) echo "FORMSTARTER_PORT is \"$FORMSTARTER_PORT\", which is not a port number. Unset FORMSTARTER_PORT to use 8280, or set it to a free port from 1024 to 65535." ;;
+    *)
+      if [ "$FORMSTARTER_PORT" -lt 1024 ] || [ "$FORMSTARTER_PORT" -gt 65535 ]; then
+        echo "FORMSTARTER_PORT is $FORMSTARTER_PORT, outside 1024 to 65535. Unset FORMSTARTER_PORT to use 8280, or set it to a free port in that range."
+      elif [ "$FORMSTARTER_PORT" = "$FORMSTARTER_WINDOW_PORT" ] || [ "$FORMSTARTER_PORT" = "$FORMSTARTER_PREVIEW_PORT" ]; then
+        echo "FORMSTARTER_PORT is $FORMSTARTER_PORT, a port the window takes ($FORMSTARTER_WINDOW_PORT for the window, $FORMSTARTER_PREVIEW_PORT for its preview), so the window would send its engine requests to itself. Unset FORMSTARTER_PORT to use 8280, or set it to another free port."
+      fi ;;
+  esac
+}
+app_engine_port_ok() {
+  local clash
+  clash="$(app_engine_port_clash)"
+  [ -z "$clash" ] || app_die "$clash"
+}
+app_port_free() {
+  app_port_busy "$1" || return 0
+  case "$1" in
+    "$FORMSTARTER_PORT") app_die "port $1, the engine's, is taken by another program, perhaps FormStarter started earlier. Stop that program, or set FORMSTARTER_PORT to a free port." ;;
+    *) app_die "port $1, the window's, is taken by another program, perhaps FormStarter started earlier. Stop that program, then start again; ./formstarter doctor lists the three ports." ;;
+  esac
+}

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -e
 source "$(dirname "$0")/lib.sh"
+app_port_free "$FORMSTARTER_PORT"
 [ -f "$FORMSTARTER_ROOT/frontend/dist/index.html" ] || "$FORMSTARTER_ROOT/setup/build_frontend"
 app_venv
 cd "$FORMSTARTER_ROOT/backend"

@@ -14,17 +14,21 @@ decision: that never fails the check, and the owners decide it before approving.
 1. **Shape.** `submission.json` follows the kit's `kit/schema/submission.schema.json` (`schema/submission.schema.json`
    is the same file). Its `version` is a release, x.yy.z with no suffix, and `origin.fork` is `nodemode-dev/<repo>`
    with the submitted repository's name: for an app whose repository is already in nodemode-dev, that is the
-   repository itself. An `origin.repository` in nodemode-dev must be the submitted repository. The folder name is
-   its `id`. The four files `submission.json`,
+   repository itself. An `origin.repository` in nodemode-dev must be the submitted repository. Both addresses are
+   written as GitHub shows them, without `.git`. The folder name is its `id`. `CHANGELOG.md` has a markdown
+   heading that names the submitted version on its own (not a pre-release of it, not inside a code block). The
+   four files `submission.json`,
    `README.md`, `PROVENANCE.md` and `CHANGELOG.md` exist, beside one screenshot and nothing else: any other file,
    any folder and any link is refused by name. The screenshot is a PNG, JPEG or WebP image by its first bytes,
    whatever its name says, named with that type's extension, at most 5 MiB, and it is the one image the README
    shows.
 2. **Repository.** The repository is a public GitHub repository and the commit exists in it; a repository already
    in nodemode-dev may still be private, which the report notes, until its release. While it is private, `verify`
-   cannot read it and fails this check with the reason; an owner then reads it from a local clone at the commit
-   with no uncommitted change (`--source`), and that report, posted in the pull request, stands in for `verify`'s
-   until the repository is public (docs/REVIEWING.md, "A private app"). A `LICENSE` is at its root,
+   cannot read it and fails this check with the reason. The owners then choose: the pull request waits until the
+   repository is public, or an owner reads it from a local clone at the commit with no uncommitted change
+   (`--source`) and that report, posted in the pull request, stands in for `verify`'s until the repository is
+   public (docs/REVIEWING.md, "A private app"). When GitHub cannot say whether a fetched repository outside
+   nodemode-dev is public, that is marked for the owners' decision. A `LICENSE` is at its root,
    and when its text reads as one of the accepted licences it is the declared SPDX id. A declared licence that is
    not accepted is not refused: it is marked for the owners' decision (see Licences). A commit of more than 100000 files or
    1 GiB of content is not read and fails this check.
@@ -56,7 +60,10 @@ decision: that never fails the check, and the owners decide it before approving.
    limits in a distributed build are marked for the owners' decision, not failed; Python and Rust lock files
    carry no licence, so those are for the review.
 6. **Refusals.** No secrets, found by pattern anywhere in the tree. No prebuilt executables or libraries in the
-   tree. No source lines over 1000 characters and no long encoded blobs, so what is reviewed is what runs.
+   tree, and no archives (a file named as a zip, tar, gzip, 7z or similar archive, or a package such as a wheel),
+   since neither the checks nor the review read what one holds; an app's own file format that happens to be a zip
+   inside, under its own extension, is not an archive here. No source lines over 1000 characters and no long encoded
+   blobs, so what is reviewed is what runs.
    Symbolic links in the app are never followed, by the checks or the review, and a link whose target is outside
    the app (an absolute path, or one that climbs above the repository's root) refuses the submission; commit the
    file itself instead.

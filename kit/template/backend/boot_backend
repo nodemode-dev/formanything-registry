@@ -3,6 +3,14 @@ set -e
 cd "$(dirname "$0")"
 [ -f venv/bin/activate ] || { echo "[formstarter] backend venv missing, run ./formstarter install" >&2; exit 1; }
 source venv/bin/activate
+port="${FORMSTARTER_PORT:-8280}"
+case "$port" in
+  6280|6281) echo "[formstarter] error: FORMSTARTER_PORT is $port, a port the window takes (6280 for the window, 6281 for its preview). Unset FORMSTARTER_PORT to use 8280, or set it to another free port." >&2; exit 1 ;;
+esac
+if (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null; then
+  echo "[formstarter] error: port $port, the engine's, is taken by another program, perhaps FormStarter started earlier. Stop that program, or set FORMSTARTER_PORT to a free port." >&2
+  exit 1
+fi
 watch=()
 if [ "${FORMSTARTER_RELOAD:-}" = 1 ] || [ "${1:-}" = --reload ]; then watch=(--reload --reload-dir app); fi
 exec uvicorn app.main:app "${watch[@]}" --host "${FORMSTARTER_HOST:-127.0.0.1}" --port "${FORMSTARTER_PORT:-8280}"

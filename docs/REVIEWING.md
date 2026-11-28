@@ -8,8 +8,9 @@ rule, the file and the line.
 
 - [ ] `verify` is green on the latest push: its first step, the kit copy's check, passed, and the report in its job
       summary shows all eight checks PASS. For an app in nodemode-dev whose repository is still private, `verify`
-      fails check 2 with `repository.access` and cannot do more; then an owner's local report, posted in the pull
-      request, stands in for it until the repository is public ([A private app](#a-private-app)).
+      fails check 2 with `repository.access` and cannot do more; then the owners choose: the pull request waits until
+      the repository is public and `verify` is run again, or an owner's local report, posted in the pull request,
+      stands in for it until then ([A private app](#a-private-app)).
 - [ ] Check 3's notes are read: each SHOULD clause that does not hold is understood, and every clause listed "for
       the owners' review" is judged against `kit/CONTRACT.md` at the pinned commit. Ask for the ones that fail.
 - [ ] Every `decide` line of the report, the points marked for the owners' decision, is decided and the decision
@@ -64,8 +65,10 @@ Approve:
       repository was already in nodemode-dev and nothing is forked), `origin`, `commit`,
       `version`, `approved_by`, `date` and `handoff`, the hand-off's record. Commit it on the branch and run the
       hand-off again: it confirms the row is its own. `python3 tools/registry.py check` refuses a row without
-      `approved_by` or without its record, or at another commit, repository or `forked` than the submission; the hand-off refuses a row
-      written by another run, and `verify` refuses a row whose submission is not in this pull request.
+      `approved_by` or without its record, a second row for the same id, or one at another commit, repository or
+      `forked` than the submission; the hand-off refuses a row written by another run and one that differs from its
+      own in anything but `approved_by` and `date`, and `verify` refuses a row whose submission is not in this pull
+      request.
 - [ ] Approve and merge with a merge commit.
 - [ ] Fork the repository into nodemode-dev. In the fork's README and `NOTICE.md`, credit the original repository
       and its author by name and describe the fork as "the forked build included with the Form family". When the
@@ -93,8 +96,17 @@ An app already in nodemode-dev may keep its repository private until its release
 - Once the repository is public, re-running the failed `verify` job (or `self-check`) reads it with no change to any
   file.
 
-Until then an owner runs the checks on their own machine, where their own git credentials can read the repository,
-and posts the report in the pull request as the record:
+So the owners choose one of two paths for the pull request, neither of them the default, and say which in it:
+
+- **Wait.** Nothing more is run until the repository is public. Then `verify` is run again, and the review, the
+  hand-off (which can then fetch the app, so it needs no `--source`) and the merge follow as for any app, and
+  `self-check` never goes red for it.
+- **A local report.** An owner runs the checks on their own machine, where their own git credentials can read the
+  repository, and posts the report in the pull request as the record, as below. The review, the hand-off with
+  `--source` and the merge can then happen while the repository is private, and `self-check` stays red at check 2
+  for the app until it is public.
+
+The local report:
 
 ```sh
 gh pr checkout <number>
@@ -119,25 +131,42 @@ app the same way: `python3 tools/handoff.py <id> --source ../<repo>-check`.
 ## The first submission
 
 FormBlocks, `nodemode-dev/formblocks`, is the first app through this gate. It is already in nodemode-dev, so
-nothing is forked for it, and its credited login is `nodemode-ai`. The order on the registry's side:
+nothing is forked for it, and its credited login is `nodemode-ai`. FormBlocks is private on the day, so the two
+paths of [A private app](#a-private-app) apply, and which one is taken is the owners' choice, not this page's.
 
-1. Before the day, an owner makes the environment `candidate` in this repository's settings with both owners as
-   required reviewers. It must exist before `candidate` first runs, or GitHub makes it unprotected.
-2. Before the day, the owners settle how the first pull request is checked while FormBlocks' repository is private:
-   it waits, and `verify` is re-run once the repository is public; or an owner runs the checks locally and posts
-   the report ([A private app](#a-private-app)). Either way `verify` shows check 2's `repository.access` until then.
-3. FormBlocks' author opens the pull request that adds `submissions/formblocks/`, from FormAnything's Submit step.
+What must exist before the day:
+
+1. The environment `candidate` in this repository's settings, with both owners as required reviewers. It must
+   exist before `candidate` first runs, or GitHub makes it on first use with no protection. It is not used for
+   FormBlocks while FormBlocks is private, since `candidate` cannot check it out.
+2. The owners' choice between waiting and a local report, agreed between them and said in the pull request.
+3. This registry's `main` at the version that carries this page, so `verify`, Submit and an owner's local run
+   judge with the same tools and the same kit copy (the report's first lines name both).
+4. For a local report, on the reviewing owner's machine: Python 3.12 or newer with `jsonschema` 4.26.0
+   (`tools/requirements.txt`), git credentials that can read `nodemode-dev/formblocks`, a fresh clone of it at the
+   submitted commit, and fresh clones of formcompiler, formadaptor and formportal beside the registry clone.
+   Waiting needs nothing more.
+
+On the day, and after it:
+
+1. FormBlocks' author opens the pull request that adds `submissions/formblocks/`, from FormAnything's Submit step.
    GitHub does not let the author of a pull request approve it, so the other owner reviews and approves.
-4. The reviewing owner reads `verify`'s summary, and on the local path posts the local report as a comment. Sections
-   1 to 4 above apply as for any app. `candidate` cannot build FormBlocks while it is private, so the owners try the
-   app on the three systems from its own builds, or start `candidate` once it is public.
-5. The approving owner runs the hand-off on the branch (with `--source` while the repository is private), pastes
-   the approved row with their login, commits it on the branch, runs the hand-off again to see the row confirmed,
-   and runs `python3 tools/registry.py check`. The row says `forked: false`.
-6. The approving owner merges. If that is before the repository is public, `self-check` stays red at check 2 for
-   FormBlocks until it is, and is re-run then.
-7. An owner opens the three pull requests from `dist/handoff/formblocks/` with their texts: formcompiler's entry
+2. `verify` runs on it. Its summary shows checks 1, 7 and 8 PASS, check 2 FAIL with `repository.access` (GitHub
+   did not let the run read the repository: it does not exist, or it is private to the run's token) and checks 3
+   to 6 NOT RUN. That is the truth while FormBlocks is private, on either path; nothing in the submission changes
+   for it.
+3. On the local path, the reviewing owner runs the local report and posts it as a comment, and sections 1 to 4
+   above apply to it as for any app. On the waiting path, the review waits until the repository is public and
+   `verify`, run again, passes all eight. Either way the owners try the app on the three systems from its own
+   builds, or start `candidate` once it is public.
+4. The approving owner runs the hand-off on the branch (with `--source` on the local path, without it once the
+   repository is public), pastes the approved row with their login and changes nothing else in it, commits it on
+   the branch, runs the hand-off again to see the row confirmed, and runs `python3 tools/registry.py check`. The
+   row says `forked: false`; its `date` is the day the hand-off ran, by the owner's own clock.
+5. The approving owner merges. On the local path that is before the repository is public, so `self-check` stays
+   red at check 2 for FormBlocks until it is, and is re-run then.
+6. An owner opens the three pull requests from `dist/handoff/formblocks/` with their texts: formcompiler's entry
    first, then formadaptor's row, whose own check is in step only once formcompiler's entry is merged, and
    FormPortal's row. Nothing is forked; check that FormBlocks' README and `NOTICE.md` name its author.
-8. Once the repository is public, re-run the pull request's `verify` (or `self-check` on `main`) so the registry's
-   own run is on record beside the local report.
+7. On the local path, once the repository is public, re-run the pull request's `verify` (or `self-check` on
+   `main`) so the registry's own run is on record beside the local report.

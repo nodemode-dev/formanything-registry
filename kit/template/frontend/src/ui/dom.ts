@@ -76,7 +76,14 @@ export function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c);
 }
 
-export const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+function macKeyboard(): boolean {
+  const hinted = (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform;
+  if (hinted) return hinted === 'macOS';
+  if (navigator.platform) return /^(Mac|iPhone|iPad|iPod)/.test(navigator.platform);
+  return /Mac OS X|Macintosh|iPhone|iPad/.test(navigator.userAgent);
+}
+
+export const isMac = macKeyboard();
 
 export function stored(key: string): string | null {
   try { return localStorage.getItem(key); } catch { return null; }

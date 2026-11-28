@@ -15,5 +15,9 @@ if exist src-tauri\icons\icon.ico ( echo   ok     desktop icons ) else ( echo   
 for %%p in (6280 6281 %FORMSTARTER_PORT%) do (
   netstat -an | findstr /r /c:"127.0.0.1:%%p .*LISTENING" >nul && ( echo   warn   port %%p already in use ) || ( echo   ok     port %%p free )
 )
+if "%FORMSTARTER_PORT%"=="6280" set "FAIL=1"
+if "%FORMSTARTER_PORT%"=="6281" set "FAIL=1"
+if "%FORMSTARTER_PORT%"=="6280" echo   FAIL   engine port, FORMSTARTER_PORT is 6280, a port the window takes; unset it to use 8280, or set it to another free port
+if "%FORMSTARTER_PORT%"=="6281" echo   FAIL   engine port, FORMSTARTER_PORT is 6281, a port the window takes; unset it to use 8280, or set it to another free port
 if "%FAIL%"=="0" ( echo [formstarter] ready ) else ( echo [formstarter] fix the FAIL lines above )
 exit /b %FAIL%

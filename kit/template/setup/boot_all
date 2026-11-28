@@ -2,9 +2,9 @@
 set -e
 source "$(dirname "$0")/lib.sh"
 cd "$FORMSTARTER_ROOT"
-for port in "$FORMSTARTER_PORT" "$FORMSTARTER_WINDOW_PORT"; do
-  if app_port_busy "$port"; then app_die "port $port is already in use; stop what holds it or run ./formstarter doctor"; fi
-done
+app_engine_port_ok
+app_port_free "$FORMSTARTER_PORT"
+app_port_free "$FORMSTARTER_WINDOW_PORT"
 pids=()
 setup/boot_backend &
 pids+=($!)

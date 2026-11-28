@@ -21,16 +21,18 @@ NOTE_MAX = 80
 
 def load_submission(folder: Path) -> dict:
     path = folder / "submission.json"
+    if path.is_symlink() or not path.is_file():
+        raise SystemExit(f"{path} is not there: the hand-off runs on the branch of the pull request that adds {registry.display(folder)}/, so check that branch out first, or name the folder with --folder")
     try:
         sub = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
-        raise SystemExit(f"{path}: {e}")
+        raise SystemExit(f"{path} could not be read as JSON ({e}); run tools/check.py on the folder first")
     errors = list(registry.validator().iter_errors(sub))
     if errors:
         raise SystemExit(f"{path} does not follow the schema: {errors[0].message}; run tools/check.py first")
     if sub["id"] != folder.name:
         raise SystemExit(f"{path}: the id {sub['id']} is not the folder name {folder.name}")
-    for _, message in registry.origin_problems(sub):
+    for _, message in registry.repository_problems(sub) + registry.origin_problems(sub):
         raise SystemExit(f"{path}: {message}; run tools/check.py first")
     return sub
 
@@ -90,7 +92,7 @@ def products_row(sub: dict, tree: Path, who: dict) -> dict:
         row.setdefault("project_extensions", sub["project_extensions"])
     given = row.get("minimum_os") if isinstance(row.get("minimum_os"), dict) else {}
     systems = {k: given.get(k) or v for k, v in sub["minimum_os"].items() if given.get(k) or v}
-    systems |= {k: v for k, v in given.items() if k not in systems}
+    systems |= {k: v for k, v in given.items() if k not in systems and v}
     if systems:
         row["minimum_os"] = systems
     row["repository"] = f"https://github.com/{who['fork']}"
@@ -130,7 +132,7 @@ def approved_row(sub: dict, who: dict, record: str) -> dict:
     }
 
 
-def row_in_tree(sub: dict, folder: Path, record: str) -> tuple[bool, str]:
+def row_in_tree(sub: dict, folder: Path, record: str, expected: dict) -> tuple[bool, str]:
     rows, errs = registry.load_approved()
     row = registry.approved_row(rows, sub["id"])
     here = folder.resolve() == (registry.SUBMISSIONS / sub["id"]).resolve()
@@ -143,7 +145,12 @@ def row_in_tree(sub: dict, folder: Path, record: str) -> tuple[bool, str]:
         return False, f"registry/approved.json approves {sub['id']} {row.get('version')} at {str(row.get('commit'))[:12]}, but submissions/{sub['id']}/submission.json is {sub['version']} at {sub['commit'][:12]}; the row and the submission change together, so {paste}, replacing the old row"
     if row.get("handoff") != record:
         return False, f"registry/approved.json's row for {sub['id']} carries the hand-off record {str(row.get('handoff') or 'none')[:12]}, not this run's {record[:12]}: the row was written by another run of the hand-off, so {paste}, replacing the old row"
-    return True, f"registry/approved.json already holds this hand-off's row for {sub['id']}" + (f"; the file has problems: {'; '.join(errs)}" if errs else "")
+    changed = [k for k, v in expected.items() if k not in ("approved_by", "date") and row.get(k) != v] + sorted(k for k in row if k not in expected)
+    if changed:
+        return False, f"registry/approved.json's row for {sub['id']} carries this run's record but differs from the row it writes in {', '.join(changed)}: {paste}, replacing the old row, and change only approved_by"
+    if errs:
+        return False, f"registry/approved.json holds this hand-off's row for {sub['id']}, but the file has problems: {'; '.join(errs)}; fix them and run the hand-off again"
+    return True, f"registry/approved.json already holds this hand-off's row for {sub['id']}"
 
 
 def credit_lines(sub: dict, who: dict) -> list[str]:
@@ -305,7 +312,8 @@ def main() -> int:
         shutil.rmtree(out)
     for rel, text in family.items():
         write(out / rel, text)
-    write(out / "registry" / "approved-row.json", json.dumps(approved_row(sub, who, record), indent=2, ensure_ascii=False) + "\n")
+    expected = approved_row(sub, who, record)
+    write(out / "registry" / "approved-row.json", json.dumps(expected, indent=2, ensure_ascii=False) + "\n")
     for repo, text in pr_texts(sub, app, entry_rel, who, row).items():
         write(out / f"PR_BODY_{repo}.md", text)
 
@@ -313,7 +321,7 @@ def main() -> int:
     for p in sorted(out.rglob("*")):
         if p.is_file():
             print(f"  {p.relative_to(out).as_posix()}")
-    in_order, said = row_in_tree(sub, folder, record)
+    in_order, said = row_in_tree(sub, folder, record, expected)
     print(said if in_order else f"refused: {said}")
     status = 0 if in_order else 1
     if args.formcompiler:

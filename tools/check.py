@@ -178,6 +178,16 @@ def load_submission(ctx: Context) -> None:
         ctx.submission = doc
 
 
+ADDRESS_ADVICE = "write the repository's address as GitHub shows it, https://github.com/<owner>/<name>: https, no .git, no slash at the end, no query and no spaces"
+SCHEMA_ADVICE = {
+    "commit": "write the full commit, 40 lowercase hexadecimal characters, as git rev-parse HEAD prints it in the app's checkout; a branch, a tag or a short commit is not enough",
+    "repository": ADDRESS_ADVICE,
+    "origin.repository": ADDRESS_ADVICE,
+    "origin.fork": "write nodemode-dev/ and the submitted repository's name",
+    "origin.login": "write the GitHub login of the person who will maintain the app, without @",
+}
+
+
 @check(1)
 def check_shape(ctx: Context, out: Outcome) -> None:
     folder = ctx.folder
@@ -218,8 +228,13 @@ def check_shape(ctx: Context, out: Outcome) -> None:
         message = e.message
         extra = re.findall(r"'([^']+)'", message.rpartition("(")[2]) if e.validator == "additionalProperties" else []
         line_keys = keys + extra[:1]
+        dotted = ".".join(str(k) for k in keys)
         if keys == ["version"] and isinstance(ctx.submission.get("version"), str):
             message = f"version {ctx.submission['version']!r} breaks the family rule: {registry.version_advice(ctx.submission['version'])}"
+        elif dotted in SCHEMA_ADVICE and e.validator in ("pattern", "type"):
+            value = e.instance if isinstance(e.instance, str) else json.dumps(e.instance)
+            lower = f" (here, {value.lower()})" if dotted == "commit" and registry.COMMIT_RE.match(value.lower()) else ""
+            message = f"{dotted} is {value[:120]!r}; {SCHEMA_ADVICE[dotted]}{lower}"
         elif keys:
             message = f"{'.'.join(str(k) for k in keys)}: {message}"
         out.error("shape.schema", message, ctx.sub_file("submission.json"), json_line(ctx.text, *line_keys))
@@ -230,7 +245,10 @@ def check_shape(ctx: Context, out: Outcome) -> None:
         out.error("shape.folder", f"the folder is named {folder.name} but the id is {sub['id']}; they must be the same", ctx.sub_file("submission.json"), json_line(ctx.text, "id"))
     if not registry.version_ok(sub["version"]):
         out.error("shape.version", f"version {sub['version']!r} is a pre-release; the registry takes a released version, x.yy.z with no suffix", ctx.sub_file("submission.json"), json_line(ctx.text, "version"))
-    for key, message in registry.origin_problems(sub):
+    repository_problems = registry.repository_problems(sub)
+    for keys, message in repository_problems:
+        out.error("shape.repository", message, ctx.sub_file("submission.json"), json_line(ctx.text, *keys))
+    for key, message in [] if repository_problems else registry.origin_problems(sub):
         out.error("shape.origin", message, ctx.sub_file("submission.json"), json_line(ctx.text, "origin", key))
     ctx.valid = not out.errors or all(f.rule in ("shape.files", "shape.screenshot") for f in out.errors)
     check_readme(ctx, out)
@@ -244,7 +262,7 @@ def check_screenshot(ctx: Context, out: Outcome, path: Path) -> None:
     name = path.name
     size = path.lstat().st_size
     if size > registry.SCREENSHOT_MAX:
-        out.error("shape.screenshot", f"{name} is {size / (1 << 20):.1f} MiB; the screenshot is at most {registry.SCREENSHOT_MAX >> 20} MiB, so save it smaller or as JPEG or WebP", ctx.sub_file(name))
+        out.error("shape.screenshot", f"{name} is {size} bytes, over the {registry.SCREENSHOT_MAX >> 20} MiB ({registry.SCREENSHOT_MAX} bytes) a screenshot may be; save it smaller or as JPEG or WebP", ctx.sub_file(name))
     kind = registry.image_type(file_head(path))
     if kind is None:
         out.error("shape.screenshot", f"{name} is not a PNG, JPEG or WebP image by its first bytes, whatever its name says; save the screenshot as one of those", ctx.sub_file(name))
@@ -277,14 +295,45 @@ def check_readme(ctx: Context, out: Outcome) -> None:
         out.error("shape.readme", "README.md needs a section whose heading names the network, saying what the app sends over it, or that it sends nothing", ctx.sub_file("README.md"), 1)
 
 
+def markdown_headings(text: str) -> list[tuple[int, str]]:
+    lines = text.removeprefix("﻿").splitlines()
+    found: list[tuple[int, str]] = []
+    fence = ""
+    for n, line in enumerate(lines):
+        mark = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
+        if fence:
+            if mark and mark.group(1)[0] == fence[0] and len(mark.group(1)) >= len(fence) and not line.strip(" `~"):
+                fence = ""
+            continue
+        if mark:
+            fence = mark.group(1)
+            continue
+        atx = re.match(r"^ {0,3}#{1,6}(?:[ \t](.*))?$", line)
+        if atx:
+            found.append((n + 1, (atx.group(1) or "").rstrip(" \t#")))
+        elif line.strip() and n + 1 < len(lines) and re.match(r"^ {0,3}(?:=+|-+)[ \t]*$", lines[n + 1]) and not re.match(r"^ {0,3}(?:[-*+]|\d+[.)])(?:\s|$)", line):
+            found.append((n + 1, line.strip()))
+    return found
+
+
+VERSION_IN_TEXT = r"(?<![\w.])v?%s(?!\d|\.\d|-[0-9A-Za-z])"
+
+
 def check_changelog(ctx: Context, out: Outcome) -> None:
     path = ctx.folder / "CHANGELOG.md"
     text = read_text(path) if path.is_file() else None
     if text is None:
         return
     version = str(ctx.submission.get("version", ""))
-    if not re.search(r"^#{1,4}\s.*(?<![\d.])%s(?![\d.])" % re.escape(version), text, flags=re.M):
-        out.error("shape.changelog", f"CHANGELOG.md has no heading for the submitted version {version}", ctx.sub_file("CHANGELOG.md"), 1)
+    headings = markdown_headings(text)
+    if any(re.search(VERSION_IN_TEXT % re.escape(version), h) for _, h in headings):
+        return
+    named = [m.group(1) for _, h in headings for m in [re.search(r"(?<![\w.])v?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)", h)] if m]
+    seen = f"; its headings name {', '.join(dict.fromkeys(named[:3]))}" if named else "; it has no heading that names a version"
+    loose = re.search(VERSION_IN_TEXT % re.escape(version), text)
+    where = line_of(text, loose.start()) if loose else 1
+    also = f", and the first mention of {version}, on line {where}, is not in a heading" if loose else ""
+    out.error("shape.changelog", f"CHANGELOG.md needs a heading for the submitted version {version}, a line such as `## {version}` or `## v{version}` and its date, above that version's entry{seen}{also}", ctx.sub_file("CHANGELOG.md"), where)
 
 
 LICENCE_FILES = ("LICENSE", "LICENSE.md", "LICENSE.txt", "LICENCE", "LICENCE.md", "LICENCE.txt", "COPYING")
@@ -381,12 +430,12 @@ def repository_visibility(owner: str, repo: str) -> tuple[bool | None, str, str]
             data = json.loads(r.read())
     except urllib.error.HTTPError as e:
         if e.code == 404:
-            return None, "GitHub answers that it does not exist (or that it is private and this token cannot see it)", ""
-        return None, f"GitHub answered {e.code}", ""
+            return None, "it answered that the repository does not exist, which it also says of a private repository the request cannot see", ""
+        return None, f"it answered {e.code}", ""
     except (urllib.error.URLError, OSError, ValueError) as e:
-        return None, f"GitHub could not be asked: {e}", ""
+        return None, f"it could not be reached: {e}", ""
     if not isinstance(data, dict):
-        return None, "GitHub's answer was not an object", ""
+        return None, "its answer was not an object", ""
     account = data.get("owner") if isinstance(data.get("owner"), dict) else {}
     kind = {"Organization": "an organisation", "User": "a person's account"}.get(str(account.get("type")), "")
     return bool(data.get("private", True)), "", kind
@@ -473,12 +522,16 @@ def obtain_tree(ctx: Context, out: Outcome) -> None:
         private, problem, kind = repository_visibility(owner, repo)
         if kind:
             out.notes.append(f"{owner} is {kind} on GitHub; any account may submit, and the review checks who speaks for it (docs/REVIEWING.md)")
+        elif owner.lower() != registry.FORK_OWNER.lower():
+            out.notes.append(f"whether {owner} is a person's account or an organisation was not learned, since GitHub's API gave no answer to use ({problem}); the owners see it at https://github.com/{owner} before deciding who speaks for it")
         if kind == "an organisation" and sub["origin"]["login"].lower() == owner.lower():
             out.notes.append(f"origin.login is the organisation {owner}, which cannot be made a maintainer of {sub['origin']['fork']}; the owners ask it to name the people who will be")
-        if private is None:
-            out.notes.append(f"whether {owner}/{repo} is public is not known: {problem}")
+        if private is None and owner.lower() == registry.FORK_OWNER.lower():
+            out.notes.append(f"whether {owner}/{repo} is public is not known ({problem}); it is in {registry.FORK_OWNER}, which may keep it private until its release")
+        elif private is None:
+            out.decisions.append(f"whether {owner}/{repo} is public is not known: the commit was fetched, but GitHub's API gave no answer to use ({problem}), and a fetch alone does not prove a repository public when git has credentials; open https://github.com/{owner}/{repo} signed out, or run the check again, before approving")
         elif private and owner != registry.FORK_OWNER:
-            out.error("repository.public", f"{owner}/{repo} is private; a submission points at a public repository", ctx.sub_file("submission.json"), json_line(ctx.text, "repository"))
+            out.error("repository.public", f"{owner}/{repo} is private; a submission points at a public repository: make it public and run the check again", ctx.sub_file("submission.json"), json_line(ctx.text, "repository"))
         elif private:
             out.notes.append(f"{owner}/{repo} is private in {registry.FORK_OWNER}; it must be public before the release")
     count, skipped, problem = export_commit(gitdir, commit, dest, ctx.links)
@@ -519,7 +572,7 @@ def check_repository(ctx: Context, out: Outcome) -> None:
         return
     found = [n for n in LICENCE_FILES if (ctx.tree / n).is_file()]
     if not found:
-        out.error("repository.licence-file", f"no LICENSE at the root of the repository ({', '.join(LICENCE_FILES)})", ctx.tree_file("LICENSE"))
+        out.error("repository.licence-file", f"no LICENSE at the root of the repository ({', '.join(LICENCE_FILES)}): add the declared licence's own text as LICENSE", ctx.tree_file("LICENSE"))
         return
     text = read_text(ctx.tree / found[0]) or ""
     matched = registry.identify_licences(text, licences)
@@ -703,7 +756,7 @@ def run_formcompiler_check(ctx: Context, out: Outcome) -> None:
         return
     app = ctx.entry.get("app")
     if not isinstance(app, str) or not registry.APP_FILE_RE.match(app):
-        out.error("entry.formcompiler", f"app {app!r} must be a plain repository name", ctx.tree_file(ctx.entry_rel), json_line(ctx.entry_text, "app"))
+        out.error("entry.formcompiler", f"app {app!r} must be a plain repository name: write the repository's own name, with no slash, as {registry.fork_repository(ctx.submission['repository']).partition('/')[2]}", ctx.tree_file(ctx.entry_rel), json_line(ctx.entry_text, "app"))
         return
     if ctx.entry_rel != f"apps/{app}.json":
         out.error("entry.formcompiler", f"app is {app!r}, so the file must be apps/{app}.json", ctx.tree_file(ctx.entry_rel), json_line(ctx.entry_text, "app"))
@@ -836,14 +889,14 @@ def python_dependencies(ctx: Context, path: Path, out: Outcome) -> list[tuple[st
         if not line or line.startswith("#") or line.startswith(("-r ", "-c ", "--requirement", "--constraint")):
             continue
         if line.startswith("-"):
-            out.error("deps.pinned", f"the option {line.split()[0]} is not allowed in a requirements file", ctx.tree_file(rel), n)
+            out.error("deps.pinned", f"the option {line.split()[0]} is not allowed in a requirements file: list each package as name==version", ctx.tree_file(rel), n)
             continue
         m = REQUIREMENT.match(line)
         if not m:
             continue
         spec = m.group(3).split(";", 1)[0].strip()
         if not re.match(r"^===?\s*[A-Za-z0-9.+!-]+$", spec):
-            out.error("deps.pinned", f"{m.group(1)} is not pinned to one version with ==", ctx.tree_file(rel), n)
+            out.error("deps.pinned", f"{m.group(1)} is not pinned to one version with ==: write {m.group(1)}==<the version you use>", ctx.tree_file(rel), n)
         found.append((m.group(1), rel, n, "requirements"))
     return found
 
@@ -884,7 +937,7 @@ def check_dependencies(ctx: Context, out: Outcome) -> None:
     for p in package_jsons:
         lock = next((p.parent / n for n in ("package-lock.json", "npm-shrinkwrap.json") if (p.parent / n).is_file()), None)
         if lock is None:
-            out.error("deps.lockfile", "package.json has no package-lock.json beside it", ctx.tree_file(p.relative_to(tree).as_posix()))
+            out.error("deps.lockfile", "package.json has no package-lock.json beside it: commit the lock file npm install writes", ctx.tree_file(p.relative_to(tree).as_posix()))
         else:
             npm_flagged(ctx, lock, out)
         deps += npm_dependencies(ctx, p, out)
@@ -900,7 +953,7 @@ def check_dependencies(ctx: Context, out: Outcome) -> None:
         found, _ = cargo_dependencies(ctx, p, out)
         deps += found
         if not any((d / "Cargo.lock").is_file() for d in [p.parent, *p.parent.parents] if d.is_relative_to(tree)):
-            out.error("deps.lockfile", "Cargo.toml has no Cargo.lock beside it or above it", ctx.tree_file(p.relative_to(tree).as_posix()))
+            out.error("deps.lockfile", "Cargo.toml has no Cargo.lock beside it or above it: commit the lock file cargo writes", ctx.tree_file(p.relative_to(tree).as_posix()))
     if toolchain.get("rust") and not cargo_tomls:
         out.notes.append("the entry asks for Rust but the repository has no Cargo.toml")
     notice = tree / "NOTICE.md"
@@ -930,6 +983,10 @@ SOURCE_EXT = {
 BINARY_EXT = {
     ".exe", ".dll", ".so", ".dylib", ".a", ".lib", ".o", ".obj", ".node", ".wasm", ".jar", ".class", ".pyd", ".pyc",
     ".msi", ".dmg", ".pkg", ".deb", ".rpm", ".appimage", ".apk", ".ipa", ".bin", ".elf",
+}
+ARCHIVE_EXT = {
+    ".zip", ".tar", ".tgz", ".tbz", ".tbz2", ".txz", ".gz", ".bz2", ".xz", ".zst", ".lz", ".lzma", ".7z", ".rar", ".cab",
+    ".whl", ".egg", ".nupkg", ".vsix", ".crx", ".xpi",
 }
 MAGIC = [
     (b"\x7fELF", "an ELF executable or library"),
@@ -1014,9 +1071,12 @@ def check_refusals(ctx: Context, out: Outcome) -> None:
                 head = f.read(4096)
         except OSError:
             continue
+        if path.suffix.lower() in ARCHIVE_EXT:
+            found.append(Finding("refusals.archive", f"an archive ({path.suffix.lower()}); neither the checks nor the review read what an archive holds, so none is kept in the tree: commit the files it holds instead, or remove it", where))
+            continue
         kind = binary_kind(path, head)
         if kind:
-            found.append(Finding("refusals.binary", f"{kind}; prebuilt executables and libraries are not kept in the tree", where))
+            found.append(Finding("refusals.binary", f"{kind}; prebuilt executables and libraries are not kept in the tree: remove it, and let the app's build make it from source", where))
             continue
         if b"\0" in head:
             continue
@@ -1025,19 +1085,19 @@ def check_refusals(ctx: Context, out: Outcome) -> None:
             continue
         for pattern, what in SECRETS:
             for m in pattern.finditer(text):
-                found.append(Finding("refusals.secret", f"looks like {what}", where, line_of(text, m.start())))
+                found.append(Finding("refusals.secret", f"looks like {what}: remove it and revoke it, since the repository's history keeps it; if it is a placeholder, write it so it no longer looks like one", where, line_of(text, m.start())))
         if not is_source(path, text):
             continue
         long_lines = [(n, len(line)) for n, line in enumerate(text.splitlines(), 1) if len(line) > LONG_LINE]
         if long_lines:
             more = f"; {len(long_lines)} such lines, the longest {max(c for _, c in long_lines)} characters" if len(long_lines) > 1 else ""
-            found.append(Finding("refusals.long-line", f"a {long_lines[0][1]}-character line{more}; minified or generated source is refused", where, long_lines[0][0]))
+            found.append(Finding("refusals.long-line", f"a {long_lines[0][1]}-character line{more}; source lines over {LONG_LINE} characters are refused as minified or generated: commit the source it was made from, or break the line up", where, long_lines[0][0]))
         blobs = [(m.start(), f"an encoded blob of {len(m.group(0))} characters") for m in BLOB.finditer(text)]
         blobs += [(m.start(), "a long run of escaped characters") for m in ESCAPES.finditer(text)]
         if blobs:
             pos, what = min(blobs)
             more = f"; {len(blobs)} in this file" if len(blobs) > 1 else ""
-            found.append(Finding("refusals.blob", f"{what}{more}", where, line_of(text, pos)))
+            found.append(Finding("refusals.blob", f"{what}{more}; what is reviewed must be what runs: keep what it encodes as a file of its own, or remove it", where, line_of(text, pos)))
     counts: dict[str, int] = {}
     for f in found:
         counts[f.rule] = counts.get(f.rule, 0) + 1
