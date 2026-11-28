@@ -1,5 +1,22 @@
 # Changelog
 
+## v0.6.0 · 2026-11-27
+
+This version gets the registry ready for its first submission: an owner can check a private app from a local checkout and paste the report, the hand-off can be previewed, and the kit is copied again from FormAnything's 0.6.0 kit. The repository is still private until 13 December 2026 and holds no submission yet.
+
+- Checking from a local checkout: `tools/check.py <folder> --source <checkout>` now refuses a checkout that is not at the submitted commit or that has uncommitted changes to tracked files, and the report says the app was read from a local checkout, which one and at which commit. Untracked files only get a note.
+- When a repository cannot be fetched, check 2 says which case it was: the repository could not be read (it does not exist or is private), the commit is not in it, or the network failed. `docs/REVIEWING.md` has a section, "A private app", on what the workflows can and cannot do for one; no workflow gained a token or a permission.
+- A report names what judged it: the registry's commit, the kit copy by FormAnything's version and hash list, and the family checkouts' commits.
+- `--markdown` writes the report as markdown, with the home folder shown as `~`, ready to paste into a pull request. `verify` and `self-check` show it in their job summary.
+- Check 4 holds the proposed entry's and FormPortal row's minimum systems to the submission, and the hand-off gives FormPortal's row every minimum system the submission names (glibc 2.35 was missing).
+- Check 7 counts an in-organisation app's own entries in the family checkouts as its own, where it used to report its names as taken.
+- The hand-off: `tools/handoff.py --preview <folder>` writes the three family files into a folder and changes nothing else; a local checkout is held to the submitted commit; the pull request texts credit by name and login and say what each pull request holds and how it is checked.
+- `docs/REVIEWING.md` gains "The first submission", the order of the day on the registry's side. `POLICY.md`, `SUBMITTING.md`, the README and the pull request template are brought into step, and the README's Status says what the registry holds now.
+- The options `--preview`, `--folder`, `--source` and `--formcompiler`, the report's fields and the pull request template's line prefixes are called and filled by FormAnything's Submit step. They are recorded as an interface another repository depends on.
+- `kit/`: 269 files and `kit.sha256` taken whole from FormAnything 0.6.0's kit; the SHA-256 of `kit/kit.sha256` begins `21c249c98a7c`. The kit's checker gains `validate --explain` and an `explain` object per failed clause, nine clauses are worded more clearly with no new MUST, and the template's desktop shell, freeze and window have the fixes this version's builds turned up.
+- Run for this version: `tools/check_kit.py`, `tools/registry.py check` and `tools/check.py --all` here (all exit 0); the eight checks on a throwaway FormBlocks submission at FormBlocks' 0.6.0 release commit, read with `--source` and formcompiler, formadaptor and formportal checkouts (all eight pass); the whole registry side of a first submission in a scratch copy: the checks, the markdown report, the hand-off, formcompiler's own registry check ("38 valid"), formadaptor's `ids --check` and FormPortal's schema check on the written entries; hostile cases (a checkout at another commit, a changed tree, a submission from another owner crediting a nodemode-dev repository), each refused.
+- Not run for this version: the three workflows on GitHub by us (`candidate.yml` has not run and needs its environment); the account type read from GitHub's API (the address was not reachable from the build machine); a fetch of FormBlocks from GitHub, which is private until 13 December.
+
 ## v0.5.0 · 2026-11-27
 
 The fork rule now says what holds for an app that already lives in nodemode-dev, a bridge the kit made useless is gone, and the kit is copied again from FormAnything's 0.5.0 kit. The repository is still private until 13 December 2026 and holds no submission yet.
