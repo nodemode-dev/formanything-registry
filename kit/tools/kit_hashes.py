@@ -10,7 +10,8 @@ from pathlib import Path
 KIT = Path(__file__).resolve().parent.parent
 LIST_NAME = "kit.sha256"
 SKIPPED_DIRS = {"__pycache__", "node_modules", "venv", ".venv", "dist", "target", "dist-engine", ".vite", ".git"}
-SKIPPED_PATHS = {"template/src-tauri/engine", "template/src-tauri/gen", "template/src-tauri/permissions", "template/backend/build"}
+SKIPPED_PATHS = {"template/src-tauri/engine", "template/src-tauri/gen", "template/src-tauri/permissions", "template/backend/build", "template/src-tauri/binaries"}
+SKIPPED_NAMES = {"tauri.linux.conf.json", "tauri.macos.conf.json", "tauri.windows.conf.json", ".DS_Store"}
 
 
 def tracked_files(kit: Path) -> list[str] | None:
@@ -47,7 +48,7 @@ def walked_files(kit: Path) -> list[str]:
         for n in names:
             path = base / n
             rel = path.relative_to(kit).as_posix()
-            if rel == LIST_NAME or path.is_symlink() or not path.is_file() or n.endswith(".pyc"):
+            if rel == LIST_NAME or path.is_symlink() or not path.is_file() or n.endswith(".pyc") or n in SKIPPED_NAMES:
                 continue
             found.append(rel)
     return sorted(found)
