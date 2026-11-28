@@ -178,6 +178,16 @@ def load_submission(ctx: Context) -> None:
         ctx.submission = doc
 
 
+ADDRESS_ADVICE = "write the repository's address as GitHub shows it, https://github.com/<owner>/<name>: https, no .git, no slash at the end, no query and no spaces"
+SCHEMA_ADVICE = {
+    "commit": "write the full commit, 40 lowercase hexadecimal characters, as git rev-parse HEAD prints it in the app's checkout; a branch, a tag or a short commit is not enough",
+    "repository": ADDRESS_ADVICE,
+    "origin.repository": ADDRESS_ADVICE,
+    "origin.fork": "write nodemode-dev/ and the submitted repository's name",
+    "origin.login": "write the GitHub login of the person who will maintain the app, without @",
+}
+
+
 @check(1)
 def check_shape(ctx: Context, out: Outcome) -> None:
     folder = ctx.folder
@@ -218,8 +228,13 @@ def check_shape(ctx: Context, out: Outcome) -> None:
         message = e.message
         extra = re.findall(r"'([^']+)'", message.rpartition("(")[2]) if e.validator == "additionalProperties" else []
         line_keys = keys + extra[:1]
+        dotted = ".".join(str(k) for k in keys)
         if keys == ["version"] and isinstance(ctx.submission.get("version"), str):
             message = f"version {ctx.submission['version']!r} breaks the family rule: {registry.version_advice(ctx.submission['version'])}"
+        elif dotted in SCHEMA_ADVICE and e.validator in ("pattern", "type"):
+            value = e.instance if isinstance(e.instance, str) else json.dumps(e.instance)
+            lower = f" (here, {value.lower()})" if dotted == "commit" and registry.COMMIT_RE.match(value.lower()) else ""
+            message = f"{dotted} is {value[:120]!r}; {SCHEMA_ADVICE[dotted]}{lower}"
         elif keys:
             message = f"{'.'.join(str(k) for k in keys)}: {message}"
         out.error("shape.schema", message, ctx.sub_file("submission.json"), json_line(ctx.text, *line_keys))
@@ -230,7 +245,10 @@ def check_shape(ctx: Context, out: Outcome) -> None:
         out.error("shape.folder", f"the folder is named {folder.name} but the id is {sub['id']}; they must be the same", ctx.sub_file("submission.json"), json_line(ctx.text, "id"))
     if not registry.version_ok(sub["version"]):
         out.error("shape.version", f"version {sub['version']!r} is a pre-release; the registry takes a released version, x.yy.z with no suffix", ctx.sub_file("submission.json"), json_line(ctx.text, "version"))
-    for key, message in registry.origin_problems(sub):
+    repository_problems = registry.repository_problems(sub)
+    for keys, message in repository_problems:
+        out.error("shape.repository", message, ctx.sub_file("submission.json"), json_line(ctx.text, *keys))
+    for key, message in [] if repository_problems else registry.origin_problems(sub):
         out.error("shape.origin", message, ctx.sub_file("submission.json"), json_line(ctx.text, "origin", key))
     ctx.valid = not out.errors or all(f.rule in ("shape.files", "shape.screenshot") for f in out.errors)
     check_readme(ctx, out)

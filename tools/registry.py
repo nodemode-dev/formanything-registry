@@ -86,6 +86,17 @@ def in_organisation(url: str) -> bool:
     return bool(parsed) and parsed[0].lower() == FORK_OWNER.lower()
 
 
+def repository_problems(sub: dict) -> list[tuple[list[str], str]]:
+    problems: list[tuple[list[str], str]] = []
+    for keys, url in ((["repository"], sub["repository"]), (["origin", "repository"], sub["origin"]["repository"])):
+        name = str(url).rpartition("/")[2]
+        if name in (".", ".."):
+            problems.append((keys, f"{'.'.join(keys)} is {url}, and {name} is not a repository name; write the repository's own address, https://github.com/<owner>/<name>"))
+        elif name.lower().endswith(".git"):
+            problems.append((keys, f"{'.'.join(keys)} is {url}; write the address without .git, {url[:-4]}, as GitHub shows it"))
+    return problems
+
+
 def origin_problems(sub: dict) -> list[tuple[str, str]]:
     problems: list[tuple[str, str]] = []
     origin = sub["origin"]
@@ -366,7 +377,7 @@ def candidate(app_id: str, app_folder: str | None) -> int:
         print(f"::error::submissions/{app_id}/submission.json: {e}")
         return 1
     errors = list(validator().iter_errors(sub))
-    if errors or sub.get("id") != app_id:
+    if errors or sub.get("id") != app_id or repository_problems(sub):
         print(f"::error::submissions/{app_id}/submission.json does not pass Shape; run tools/check.py on it")
         return 1
     owner, repo = parse_repository(sub["repository"]) or ("", "")

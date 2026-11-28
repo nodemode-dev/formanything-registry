@@ -30,7 +30,7 @@ def load_submission(folder: Path) -> dict:
         raise SystemExit(f"{path} does not follow the schema: {errors[0].message}; run tools/check.py first")
     if sub["id"] != folder.name:
         raise SystemExit(f"{path}: the id {sub['id']} is not the folder name {folder.name}")
-    for _, message in registry.origin_problems(sub):
+    for _, message in registry.repository_problems(sub) + registry.origin_problems(sub):
         raise SystemExit(f"{path}: {message}; run tools/check.py first")
     return sub
 
