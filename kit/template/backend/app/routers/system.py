@@ -2,14 +2,14 @@ import sys
 
 from fastapi import APIRouter
 
-from app.core import config
+from app.core import config, runtime
 
 router = APIRouter(tags=["system"])
 
 
 @router.get("/health")
 def health() -> dict:
-    return {"ok": True, "app": config.APP_ID, "version": config.VERSION}
+    return {"ok": True, "app": config.APP_ID, "version": config.VERSION, "started": int(runtime.STARTED), "restart": runtime.code_changed(), "data": config.data_mark()}
 
 
 @router.get("/capabilities")

@@ -43,9 +43,16 @@ class Command:
     params: tuple[Param, ...] = ()
     read_only: bool = False
     extra: dict = field(default_factory=dict)
+    window_only: bool = False
 
     def entry(self) -> dict:
-        return {"name": self.name, "title": self.title, "summary": self.summary, "params": [p.entry() for p in self.params], "readOnly": self.read_only}
+        out = {"name": self.name, "title": self.title, "summary": self.summary, "params": [p.entry() for p in self.params], "readOnly": self.read_only}
+        if self.window_only:
+            out["windowOnly"] = True
+        return out
+
+    def window_only_refusal(self) -> str:
+        return "%s (%s) runs only from the FormStarter window, so nothing was asked and nothing changed: ask the person to run it there, from the menu or the command palette." % (self.title, self.name)
 
     def schema(self) -> dict:
         return {
@@ -82,9 +89,9 @@ class Command:
 COMMANDS: dict[str, Command] = {}
 
 
-def command(name: str, title: str, summary: str, params=(), read_only: bool = False):
+def command(name: str, title: str, summary: str, params=(), read_only: bool = False, window_only: bool = False):
     def wrap(fn):
-        COMMANDS[name] = Command(name, title, summary, fn, tuple(params), read_only)
+        COMMANDS[name] = Command(name, title, summary, fn, tuple(params), read_only, window_only=window_only)
         return fn
 
     return wrap

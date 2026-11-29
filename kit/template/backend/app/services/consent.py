@@ -22,18 +22,39 @@ class Refused(PermissionError):
     pass
 
 
+LINE_MAX = 200
+LINES_MAX = 8
+
+
+def plain_command(title: str, name: str) -> str:
+    return "run %s (%s)" % (title, name)
+
+
+def plain_arguments(params: dict) -> tuple:
+    lines = []
+    for key, value in list(params.items())[:LINES_MAX]:
+        shown = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+        line = "%s: %s" % (key, " ".join(str(shown).split()))
+        lines.append(line if len(line) <= LINE_MAX else line[: LINE_MAX - 3] + "...")
+    if len(params) > LINES_MAX:
+        lines.append("and %d more" % (len(params) - LINES_MAX))
+    return tuple(lines)
+
+
 class Question:
-    def __init__(self, client: str, tool: str) -> None:
+    def __init__(self, client: str, tool: str, what: str = "", lines: tuple = ()) -> None:
         self.id = uuid.uuid4().hex[:16]
         self.client = client
         self.tool = tool
+        self.what = what
+        self.lines = list(lines)
         self.asked = time.time()
         self.event = threading.Event()
         self.allowed = False
 
     def view(self) -> dict:
         left = max(0, int(self.asked + WAIT - time.time()))
-        return {"id": self.id, "tool": self.tool, "client": self.client, "wait": left}
+        return {"id": self.id, "tool": self.tool, "what": self.what, "lines": self.lines, "client": self.client, "wait": left}
 
 
 _lock = threading.Lock()
@@ -121,13 +142,13 @@ def _finish(question: Question, allowed: bool, reason: str) -> None:
     events.publish({"type": "consent_done", "id": question.id, "allowed": allowed, "reason": reason})
 
 
-def ask(client: str, tool: str) -> None:
+def ask(client: str, tool: str, what: str = "", lines: tuple = ()) -> None:
     standing = allowed_without_asking(client)
     if standing is True:
         return
     if standing is False:
         raise Refused("The person has blocked outside agents in FormStarter. Nothing was changed.")
-    question = Question(client[:NAME_MAX], tool)
+    question = Question(client[:NAME_MAX], tool, what, lines)
     with _lock:
         _waiting[question.id] = question
     events.publish({"type": "consent", **question.view()})

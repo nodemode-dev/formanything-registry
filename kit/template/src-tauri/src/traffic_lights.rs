@@ -3,7 +3,7 @@ use tauri::{Runtime, Window};
 #[cfg(target_os = "macos")]
 const LEFT: f64 = 14.0;
 #[cfg(target_os = "macos")]
-const ROW: f64 = 38.0;
+const ROW: f64 = 40.0;
 
 #[tauri::command]
 pub fn set_window_title<R: Runtime>(window: Window<R>, title: String) {

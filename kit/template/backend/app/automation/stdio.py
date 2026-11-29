@@ -33,12 +33,33 @@ def serve_headless() -> int:
     return 0
 
 
-def _answers(url: str) -> bool:
+class OtherFolder(RuntimeError):
+    pass
+
+
+def health(url: str) -> dict | None:
     try:
         with urllib.request.urlopen(url + "/api/health", timeout=PROBE) as res:
-            return json.loads(res.read().decode("utf-8")).get("app") == "formstarter"
-    except (OSError, ValueError, AttributeError):
-        return False
+            found = json.loads(res.read().decode("utf-8"))
+    except (OSError, ValueError):
+        return None
+    return found if isinstance(found, dict) and found.get("app") == "formstarter" else None
+
+
+def _answers(url: str) -> bool:
+    return health(url) is not None
+
+
+def same_folder(url: str) -> dict | None:
+    from app.core import config
+
+    found = health(url)
+    if found is not None and found.get("data") and found["data"] != config.data_mark():
+        raise OtherFolder("The FormStarter engine at %s serves another data folder, not %s: stop that engine, or start one for this folder on a port of its own with FORMSTARTER_PORT, then try again." % (url, config.data_dir()))
+    return found
+
+
+RESTART = "The running FormStarter engine started before its code last changed, so it still runs the old code: restart it (stop the app and start it again) to use the new code."
 
 
 def engine_url(connect: str = "") -> str:

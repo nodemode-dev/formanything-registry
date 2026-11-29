@@ -90,12 +90,14 @@ def t_execute(server, a):
 
 
 def t_undo(server, a):
-    server.gate("formstarter_undo")
-    return _result(runner.undo(int(a.get("steps", 1))))
+    steps = int(a.get("steps", 1))
+    server.gate("formstarter_undo", "undo the last change" if steps == 1 else "undo the last %d changes" % steps)
+    return _result(runner.undo(steps))
 
 
 def t_redo(server, a):
-    server.gate("formstarter_redo")
+    steps = int(a.get("steps", 1))
+    server.gate("formstarter_redo", "redo the last change that was undone" if steps == 1 else "redo the last %d changes that were undone" % steps)
     return _result(runner.redo(int(a.get("steps", 1))))
 
 
@@ -138,7 +140,7 @@ class Server:
         self.legacy = False
         self.handlers = {n: h for n, _, _, _, h in FIXED}
 
-    def gate(self, tool: str) -> None:
+    def gate(self, tool: str, what: str = "", lines: tuple = ()) -> None:
         if self.who == TAB:
             if consent.allowed_without_asking(self.client) is False:
                 raise consent.Refused("The person has blocked agents in FormStarter. Nothing was changed.")
@@ -150,14 +152,17 @@ class Server:
             if standing is False:
                 raise consent.Refused("The person has blocked outside agents in FormStarter. Nothing was changed.")
             raise consent.Refused("FormStarter is not open, so nobody can allow this change. Ask the person to start the app, then try again; reading works without it.")
-        consent.ask(self.client, tool)
+        consent.ask(self.client, tool, what, lines)
 
     def run_command(self, name: str, params, tool: str) -> dict:
         entry = registry.resolve(name)
         if entry is None:
             return _result({"ok": False, "error": "There is no command %s. formstarter_list_commands lists them." % name}, True)
+        if entry.window_only:
+            return _result({"ok": False, "error": entry.window_only_refusal(), "refused": True, "window_only": True}, True)
         if not entry.read_only:
-            self.gate(tool)
+            clean = entry.clean(params)
+            self.gate(tool, consent.plain_command(entry.title, entry.name), consent.plain_arguments(clean))
         r = runner.run(name, params)
         return _result(r, not r["ok"])
 
