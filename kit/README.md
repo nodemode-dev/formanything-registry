@@ -15,6 +15,7 @@ The kit is licensed under the Apache License 2.0 (`LICENSE` in this folder), alt
 | `schema/template.schema.json` | `template/TEMPLATE.json`, the template's identity and rename map (format `form-app-template`, version 1) |
 | `template/` | FormStarter, the smallest real Form app, which `formapp.py new` copies under a new app's names |
 | `template/TEMPLATE.json` | The template's identity and rename map: its tokens, what is copied byte for byte and what is never copied, and where it states its licence |
+| `fixes.json` | Faults of the template fixed after apps were made from it (format `form-app-kit-fixes`, version 1): per fix its id, the kit version that brought it, what a person sees without it, the template's files that do it, how an agent with only the app brings it in, and a probe that tells from an app's files that it is absent. An app that does a fix its own way writes `kit fix <id>` in a `HASHOUT_LOG.md` |
 | `licences/` | The standard texts of the licences `new` writes besides the template's own Apache-2.0 (MIT, BSD-2-Clause, BSD-3-Clause, ISC, MPL-2.0, GPL-3.0), the placeholder it writes for an unlisted licence, and `LICENCES.json`, the list of the registry's eight with their names; `HASHOUT_LOG.md` says where each text was taken from |
 | `tools/formapp.py` | The checker and the maker: `validate`, `entry`, `new`, `--version` |
 | `tools/kit_hashes.py` | Writes and checks `kit.sha256` |

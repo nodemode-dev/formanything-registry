@@ -44,6 +44,7 @@ function mountShell(appHost: HTMLElement): ShellHosts {
   if (appHost.childElementCount > 0) throw new Error('the shell is already mounted');
   appHost.innerHTML = SHELL;
   const root = q(appHost, '.ui-app');
+  if (document.documentElement.dataset.shell === 'mac') for (const part of ['.ui-topbar', '.ui-brand']) q(root, part).setAttribute('data-tauri-drag-region', '');
   return {
     root,
     topbar: q(root, '.ui-topbar'),

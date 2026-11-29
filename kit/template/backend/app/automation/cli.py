@@ -129,7 +129,16 @@ def call(url: str, method: str, path: str, body=None) -> dict:
 def engine() -> str | None:
     from app.automation import stdio
 
-    return stdio.running_engine()
+    url = stdio.running_engine()
+    if not url:
+        return None
+    try:
+        found = stdio.same_folder(url)
+    except stdio.OtherFolder as exc:
+        raise Failed(str(exc))
+    if found and found.get("restart"):
+        err(stdio.RESTART)
+    return url
 
 
 def cmd_commands(pos: list, opts: dict) -> dict:
@@ -148,10 +157,14 @@ def cmd_run(pos: list, opts: dict) -> dict:
     if not pos:
         raise Usage("run needs a command name.")
     name, params = pos[0], params_of(pos[1:])
+    from app.cmd import registry, runner
+
+    entry = registry.resolve(name)
+    if entry is not None and entry.window_only:
+        raise Failed(entry.window_only_refusal())
     url = engine()
     if url:
         return call(url, "POST", "/api/commands/run", {"name": name, "params": params})
-    from app.cmd import registry, runner
 
     try:
         return runner.run(name, params)
@@ -211,7 +224,7 @@ def cmd_mcp(pos: list, opts: dict) -> int:
         except RuntimeError as exc:
             raise Usage(str(exc))
         return stdio.serve_bridge(connect)
-    if not opts.get("--headless") and stdio.running_engine():
+    if not opts.get("--headless") and engine():
         return stdio.serve_bridge()
     return stdio.serve_headless()
 
@@ -244,8 +257,11 @@ def main(argv: list) -> int:
     except Usage as exc:
         err("formstarter-engine %s: %s" % (name, exc))
         return EXIT_USAGE
-    except Failed as exc:
-        out({"ok": False, "error": str(exc)}, True)
+    except (Failed, RuntimeError) as exc:
+        if name == "mcp":
+            err(str(exc))
+        else:
+            out({"ok": False, "error": str(exc)}, True)
         return EXIT_FAILED
     except KeyboardInterrupt:
         return 130

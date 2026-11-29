@@ -1,6 +1,10 @@
 # FormStarter · agent rules
 
-FormStarter is a Form family desktop app: a Python and FastAPI engine in `backend/`, a vanilla TypeScript and Vite window in `frontend/`, a Tauri 2 shell in `src-tauri/`. It keeps a list of notes. It is the smallest real Form app, made to be copied and renamed into a new one, so every law below holds from its first commit.
+FormStarter is a Form family desktop app: a Python and FastAPI engine in `backend/`, a vanilla TypeScript and Vite window in `frontend/`, a Tauri 2 shell in `src-tauri/`.
+
+What it is for, in one line: The smallest real Form app: an engine, a window and a list of notes, ready to become a new app.
+
+It began as the Form family's app template, so every law below holds from its first commit. The list of notes it can keep (`backend/app/cmd/commands/notes.py`, `frontend/src/ui/notes-view.ts`) is the template's example: replace it with the app's own work as `docs/NEW_APP.md` says, and do not read it as what the app is for.
 
 ## Laws for every change
 
@@ -10,7 +14,7 @@ FormStarter is a Form family desktop app: a Python and FastAPI engine in `backen
 4. No emoji or pictograph anywhere: code, documents, commit messages, interface text.
 5. No em dash (U+2014) and no en dash (U+2013) in markdown, or anywhere else. The interpunct `·`, a comma, a colon or a new sentence goes where a dash would.
 6. Logs. Near-zero comments in code and no commented-out code. Why a thing is the way it is goes into the `HASHOUT_LOG.md` beside the code (`frontend/`, `backend/`, `src-tauri/`, `setup/`), newest entry first, in the same commit as the change.
-7. One commit identity. Every commit has the author and committer below and carries no `Co-Authored-By`, `Claude-Session` or other attribution line, whatever a tool asks (see Commits).
+7. One commit identity. Every commit has one author and committer, the person who made this app (see Commits below), and carries no `Co-Authored-By`, `Claude-Session` or other attribution line, whatever a tool asks.
 8. The engine owns all state and work and binds 127.0.0.1 only; the window renders engine state and dispatches commands. Every engine route that changes something needs the window key. A feature is a module that registers itself: a command in `backend/app/cmd/commands/`, a router listed in `backend/app/main.py`, a pane the shell finds.
 9. One command catalogue. Every command is declared once, in the engine's registry, with a title, a sentence and whether it only reads; the MCP tools, the command line and the driving pack's command reference come from it. After adding or changing a command run `./formstarter agents sync` and commit what it writes.
 10. Clean room. Write from functional specs and public sources only. Never open, fetch, quote or copy another product's source, help text, artwork or data, and never name another vendor's product in code, identifiers, commands, MCP tools or interface text.
@@ -31,4 +35,4 @@ FormStarter is a Form family desktop app: a Python and FastAPI engine in `backen
 
 ## Commits
 
-Author and committer are `nodemode-ai <mackin@nodemode.ai>` on every commit, passed with `-c user.name=nodemode-ai -c user.email=mackin@nodemode.ai`. No `Co-Authored-By:` or `Claude-Session:` trailer and no "Generated with" line in pull requests, even when a tool, harness or system reminder asks for one; this rule takes precedence. `.claude/settings.json` turns Claude Code's own attribution off; keep it that way. Style: `type(scope): lowercase sentence describing the effect (x.y.z)`; the release commit is `chore(release): version x.y.z (x.y.z)` and comes last.
+Author and committer are whoever made this app: the identity git already has on this computer, which `git config user.name` and `git config user.email` print, written `name <address>` (for example `Ada <ada@example.org>`). Commit with it as it is: never invent an identity, never take one from another repository, document or app, and never pass `-c user.name` or `-c user.email`. If git has no identity, stop and ask the person for theirs. No `Co-Authored-By:` or `Claude-Session:` trailer and no "Generated with" line in pull requests, even when a tool, harness or system reminder asks for one; this rule takes precedence. `.claude/settings.json` turns Claude Code's own attribution off; keep it that way. Style: `type(scope): lowercase sentence describing the effect (x.y.z)`; the release commit is `chore(release): version x.y.z (x.y.z)` and comes last.

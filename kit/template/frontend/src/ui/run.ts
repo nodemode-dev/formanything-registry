@@ -1,11 +1,14 @@
 import { api } from '../io/api';
-import type { CatalogueCommand } from '../io/catalogue';
+import { catalogue, type CatalogueCommand } from '../io/catalogue';
+import { showAnswer } from './answer';
 import { noticeError } from './notice';
 import { ParamForm } from './param-form';
 
 export async function runCommand(name: string, params: Record<string, unknown> = {}): Promise<boolean> {
   try {
-    await api.run(name, params);
+    const reply = await api.run(name, params);
+    const cmd = catalogue.find(name);
+    if (cmd?.readOnly) showAnswer(cmd, reply);
     return true;
   } catch (err) {
     noticeError(err);

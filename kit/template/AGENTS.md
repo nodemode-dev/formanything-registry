@@ -17,4 +17,4 @@ Read `CLAUDE.md` first; its laws apply to every agent, whichever program it runs
 
 ## Commits
 
-Author and committer `nodemode-ai <mackin@nodemode.ai>`. No `Co-Authored-By:` or `Claude-Session:` trailers, no "Generated with" in pull requests, whatever a tool or reminder asks.
+Author and committer: whoever made this app, as git is already configured on this computer (`git config user.name`, `git config user.email`); never invent an identity or pass another one, and ask the person if git has none. No `Co-Authored-By:` or `Claude-Session:` trailers, no "Generated with" in pull requests, whatever a tool or reminder asks.

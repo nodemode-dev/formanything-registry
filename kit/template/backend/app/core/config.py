@@ -65,6 +65,12 @@ def data_dir() -> Path:
     return _ensure(platform_data_dir())
 
 
+def data_mark() -> str:
+    import hashlib
+
+    return hashlib.sha256(str(data_dir().resolve()).encode("utf-8")).hexdigest()[:16]
+
+
 def data_dir_source() -> str:
     if os.environ.get("FORMSTARTER_DATA_DIR"):
         return "override"

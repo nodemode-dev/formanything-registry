@@ -1,0 +1,192 @@
+{
+  "format": "form-app-kit-fixes",
+  "format_version": 1,
+  "about": [
+    "Faults of the app template fixed after apps were made from it. Each entry says what a person sees while the fault is in an app, where the template now does it, and how to bring an app up to it, for an agent that has only the app and the entry.",
+    "probe tells, from the app's files and without running anything, that the fix is absent: look lists file patterns relative to the app's folder; the fix is present when every pattern in present matches somewhere in those files and no pattern in absent does.",
+    "An app that does the same thing its own way, or that has no use for a fix, records it in any HASHOUT_LOG.md of the app with the words kit fix and the entry's id (kit fix palette-answer), saying how or why; a reader then counts the fix as present.",
+    "The names in files are the template's (formstarter, FormStarter, FORMSTARTER_); in an app they carry the app's own id, name and prefix."
+  ],
+  "fixes": [
+    {
+      "id": "mac-title-space",
+      "since": "0.9.0",
+      "title": "On a Mac the window buttons cover the start of the top bar",
+      "sees": "In the desktop app on a Mac, the red, yellow and green window buttons sit on top of the menu button and the app's name in the top bar, and the window cannot be moved by dragging its top bar.",
+      "files": ["frontend/index.html", "frontend/src/styles/topbar.css", "frontend/src/styles/tokens.css", "frontend/src/app.ts", "src-tauri/src/traffic_lights.rs"],
+      "how": [
+        "The desktop shell gives the Mac window an overlay title bar (title_bar_style Overlay in src-tauri/src/main.rs) and puts the three buttons inside the window's top row, 14 pixels from the left (src-tauri/src/traffic_lights.rs). The window must hold that corner free before its first paint.",
+        "In the template:",
+        "the small script in the head of frontend/index.html, the one that sets the theme before anything paints, adds one line that sets document.documentElement.dataset.shell = 'mac' when '__TAURI_INTERNALS__' is in window (the shell adds it before the page's scripts run) and navigator.platform starts with Mac;",
+        "tokens.css gains --mac-buttons-w: 78px; topbar.css gains :root[data-shell=\"mac\"] .ui-topbar { padding-left: var(--mac-buttons-w); }. Where your app's top bar has another class or layout, give the same left space to whatever holds its first control.",
+        "On a Mac the system title bar is gone, so give the top bar and the app's name the attribute data-tauri-drag-region when that mark is set (the template does it in mountShell in frontend/src/app.ts; the capability already allows core:window:allow-start-dragging).",
+        "Set ROW in traffic_lights.rs to your top bar's height (the template's is 40) so the buttons sit in its middle. Check:",
+        "build the window, serve it from the engine and open it in a headless browser told it is a Mac (a Mac user agent, navigator.platform MacIntel and window.__TAURI_INTERNALS__ set by an init script): the first control starts at 78 pixels, and nothing shifts on a hard reload under 4x CPU throttling.",
+        "Log it in frontend/HASHOUT_LOG.md."
+      ],
+      "probe": {
+        "look": ["frontend/index.html", "frontend/src/**/*.css"],
+        "present": [
+          "dataset\\.shell\\s*=\\s*['\"]mac['\"]",
+          "\\[data-shell=[\"']?mac[\"']?\\]"
+        ]
+      }
+    },
+    {
+      "id": "engine-other-folder",
+      "since": "0.9.0",
+      "title": "The command line talks to an engine that serves another data folder",
+      "sees": "Running the app's command line with another data folder (--settings-dir) while the app is open ends in a Python traceback about the window key, or reaches the open app's own data.",
+      "files": ["backend/app/core/config.py", "backend/app/routers/system.py", "backend/app/automation/stdio.py", "backend/app/automation/cli.py"],
+      "how": [
+        "The command line finds the engine by the port in the data folder's engine.port file, else the app's default port, and sends the window key of its own data folder; an engine on that port may serve another folder.",
+        "Make the engine say which folder it serves without giving the path away, and make the command line compare. In the template: config.data_mark() is the first 16 hex characters of the SHA-256 of the resolved data folder path;",
+        "/api/health (backend/app/routers/system.py, a route that needs no key) adds \"data\": config.data_mark();",
+        "stdio.py has health(url) returning the health dict of this app or None, an OtherFolder error, and same_folder(url), which raises OtherFolder with one sentence naming the engine's address and the folder the command line was given, saying to stop that engine or start one for this folder on its own port;",
+        "cli.py's engine() calls same_folder and turns OtherFolder into the command's failure ({ok: false, error} and exit 1), and the mcp command does the same check before it bridges, writing the sentence on standard error.",
+        "main() also catches RuntimeError (a missing key file) as a failure, so no traceback is ever printed. Keep the route open and its other fields as they are. Check: start the engine on one data folder, run ./<app> cli doc --settings-dir <another folder>: one sentence and exit 1.",
+        "Log it in backend/HASHOUT_LOG.md."
+      ],
+      "probe": {
+        "look": ["backend/app/**/*.py"],
+        "present": [
+          "def data_mark\\(",
+          "class OtherFolder\\b"
+        ]
+      }
+    },
+    {
+      "id": "engine-restart-note",
+      "since": "0.9.0",
+      "title": "A running engine older than its code gives no sign",
+      "sees": "After the engine's code is edited, the open app and the command line go on running the old code, so a fix looks as if it did nothing until someone restarts the app; nothing says so.",
+      "files": ["backend/app/core/runtime.py", "backend/app/routers/system.py", "backend/app/automation/stdio.py", "backend/app/automation/cli.py", "setup/doctor", "setup/doctor.bat", "frontend/src/ui/status.ts", "frontend/src/io/api.ts", "frontend/src/styles/status.css"],
+      "how": [
+        "The engine notes when it started and says when its code on disk is newer; three places tell the person to restart; nothing reloads by itself. In the template: runtime.STARTED is the time the engine's runtime module was imported;",
+        "runtime.code_changed() returns False in a frozen engine (sys.frozen), and otherwise, at most every two seconds, whether any .py file of the backend folder or backend/app is newer than STARTED. /api/health adds \"started\": int(STARTED) and \"restart\": code_changed().",
+        "The command line prints one sentence on standard error when the engine it uses says restart (stdio.RESTART, printed from cli.engine()), and still runs the command.",
+        "setup/doctor, when the engine's port is busy, asks /api/health with the engine venv's Python and warns \"running engine\" with the same advice (doctor.bat does it through for /f).",
+        "The window's status bar (frontend/src/ui/status.ts) reads /api/health at each reconnect and every 15 seconds and, while restart is true, keeps a warning sentence in its message slot (tone warn, colour --warn in status.css) that a passing notice may cover but never removes. Check:",
+        "start the engine, touch one engine file, wait two seconds: health says restart true, the command line and doctor say it, and the status bar says it within 15 seconds with no layout shift. Log it in backend/HASHOUT_LOG.md, setup/HASHOUT_LOG.md and frontend/HASHOUT_LOG.md."
+      ],
+      "probe": {
+        "look": ["backend/app/**/*.py", "setup/doctor", "frontend/src/ui/*.ts"],
+        "present": [
+          "def code_changed\\(",
+          "\"restart\"\\s*:",
+          "api/health",
+          "\\.restart\\b"
+        ]
+      }
+    },
+    {
+      "id": "window-only-first",
+      "since": "0.9.0",
+      "title": "A command only the window may run is asked about before it is refused",
+      "sees": "An agent calling a command that only the person may start from the window waits up to two minutes for an approval question, and only then is refused; the command line gives no clear reason.",
+      "files": ["backend/app/cmd/registry.py", "backend/app/automation/mcp.py", "backend/app/automation/cli.py", "skills/formstarter-harness/sub-skills/add-command/SUB-SKILL.md"],
+      "how": [
+        "A command can be declared window-only, and every surface other than the window refuses it at once, before reading its parameters and before any approval question. In the template: Command in backend/app/cmd/registry.py has window_only: bool = False, set by command(..., window_only=True);",
+        "its catalogue entry adds \"windowOnly\": true only when set; window_only_refusal() returns one sentence naming the command's title and name and saying to ask the person to run it in the window from the menu or palette.",
+        "In backend/app/automation/mcp.py, Server.run_command returns that refusal as a tool error ({ok: false, error, refused: true, window_only: true}) right after resolving the command, then checks the parameters with entry.clean(params), and only then calls gate() for a command that changes something.",
+        "In backend/app/automation/cli.py, cmd_run resolves the command in the local registry and fails with the same sentence before reaching the engine. If your app already marks such commands its own way, keep its marker and make sure of the order: refusal, then parameters, then question.",
+        "Say it in the harness pack's add-command sub-skill and run agents sync. Check: over the MCP bridge a window-only call answers at once with no question waiting (GET /api/mcp/bridge/questions is empty), and ./<app> cli run <command> exits 1 with the sentence. Log it in backend/HASHOUT_LOG.md."
+      ],
+      "probe": {
+        "look": ["backend/app/**/*.py"],
+        "present": [
+          "def window_only_refusal\\(",
+          "window_only_refusal\\(\\)"
+        ]
+      }
+    },
+    {
+      "id": "question-words",
+      "since": "0.9.0",
+      "title": "The approval question names only the tool",
+      "sees": "When an agent outside the window asks to change something, the window's question says only something like \"It asked to use cmd note add\", not what will run or with what.",
+      "files": ["backend/app/services/consent.py", "backend/app/automation/mcp.py", "frontend/src/io/outside-agents.ts"],
+      "how": [
+        "The question says the command and its arguments in plain words. In the template: backend/app/services/consent.py has plain_command(title, name), giving \"run Add Note (note.add)\", and plain_arguments(params), giving one line per argument (\"text:",
+        "Buy milk\", white space folded, at most eight lines of 200 characters, then \"and N more\"); Question takes what and lines and its view() includes them, so the consent event and GET /api/mcp/bridge/questions carry them; ask(client, tool, what, lines) passes them on.",
+        "In backend/app/automation/mcp.py, gate(tool, what, lines) passes them to consent.ask; run_command gives plain_command(entry.title, entry.name) and plain_arguments of the checked parameters, and undo and redo say how many changes.",
+        "In frontend/src/io/outside-agents.ts the Question type gains what and lines, read from the message, and the dock's ConsentRequest gets what: q.what when given (the old wording otherwise) and notes: q.lines when there are any; the dock module itself is never edited. Check:",
+        "call a changing command through the MCP bridge and read GET /api/mcp/bridge/questions and the window's dialog: \"It asked to run <Title> (<name>).\" with one line per argument. Log it in backend/HASHOUT_LOG.md and frontend/HASHOUT_LOG.md."
+      ],
+      "probe": {
+        "look": ["backend/app/**/*.py", "frontend/src/io/*.ts"],
+        "present": [
+          "def plain_arguments\\(",
+          "q\\.lines"
+        ]
+      }
+    },
+    {
+      "id": "palette-answer",
+      "since": "0.9.0",
+      "title": "A read-only command run from the palette shows nothing",
+      "sees": "Running a command that only reads (a check, a count, a listing) from the command palette or the commands column does nothing visible: its answer is thrown away.",
+      "files": ["frontend/src/ui/answer.ts", "frontend/src/ui/run.ts", "frontend/src/styles/dialogs.css"],
+      "how": [
+        "The window shows the answer of every command the catalogue marks readOnly. In the template: runCommand in frontend/src/ui/run.ts keeps the engine's reply and, when catalogue.find(name)?.readOnly, calls showAnswer(cmd, reply) from frontend/src/ui/answer.ts.",
+        "That module makes one dialog once (a subclass of the window's Dialog) with the command's title, its sentence and a pre element of class ui-answer, and writes the reply's result as plain indented lines (key: value, nested values indented, lists numbered, at most 400 lines);",
+        "it opens on the next task (setTimeout 0) so a parameter form closes first. dialogs.css styles .ui-answer from the tokens (input background, mono font, scrolls past half the window's height). Commands that change something stay as they are. Check:",
+        "run a read-only command from the palette in a headless browser: the answer dialog opens with its result, no layout shift without input. Log it in frontend/HASHOUT_LOG.md."
+      ],
+      "probe": {
+        "look": ["frontend/src/**/*.ts"],
+        "present": [
+          "showAnswer\\("
+        ]
+      }
+    },
+    {
+      "id": "rules-summary-and-author",
+      "since": "0.9.0",
+      "title": "The app's rules open with the template's notes and give the template owner as author",
+      "sees": "The app's CLAUDE.md tells every agent first that the app keeps a list of notes and is the smallest real Form app, and gives a fixed author and committer for every commit, whoever made the app.",
+      "files": ["CLAUDE.md", "AGENTS.md", "src-tauri/Cargo.toml"],
+      "how": [
+        "The opening of CLAUDE.md says what this app is for, in its own words, and the rules give its maker as author. In the template the opening is: the sentence on the engine, window and shell; then a line \"What it is for, in one line: <the app's summary>\";",
+        "then a sentence that it began as the Form family's app template, so every law holds from its first commit, and that any example it still carries from the template is to be replaced. Write the app's own summary there (the one in apps/<app>.json) and drop any sentence that describes the template.",
+        "In the Commits section of CLAUDE.md and of AGENTS.md:",
+        "author and committer are whoever made the app, the identity git already has on this computer (git config user.name, git config user.email), written name <address> with an example such as Ada <ada@example.org> (the contract's clause 9.7 looks for that form);",
+        "never invent an identity, never take one from another repository, document or app, never pass -c user.name or -c user.email, and ask the person when git has none. Keep the rule against Co-Authored-By and other attribution lines, and law 7 pointing at Commits.",
+        "Remove an authors line in src-tauri/Cargo.toml that names someone other than the app's maker. Check: python3 -I <kit>/tools/formapp.py validate <app> still passes 9.7. Commit this change with the configured identity."
+      ],
+      "probe": {
+        "look": ["CLAUDE.md", "AGENTS.md"],
+        "present": [
+          "git config user\\.name"
+        ],
+        "absent": [
+          "It keeps a list of notes\\. It is the smallest real Form app"
+        ]
+      }
+    },
+    {
+      "id": "logs-name-no-app",
+      "since": "0.9.0",
+      "title": "The app's own logs and docs name another family app as an example",
+      "sees": "Log entries and the renaming page the app inherited from the template name another app of the same family, made from the same template, as where a choice came from or as the example name, so an agent building this app reads about another app of its kind.",
+      "files": ["frontend/HASHOUT_LOG.md", "backend/HASHOUT_LOG.md", "setup/HASHOUT_LOG.md", "src-tauri/HASHOUT_LOG.md", "docs/NEW_APP.md"],
+      "how": [
+        "No file of the app names another app of the family as an example or as the source of a choice; FormAnything, the family's dock and code whose origin NOTICE.md must record are the exceptions.",
+        "Read the inherited entries of the four HASHOUT_LOG.md files (those before this app's own first entry) and docs/NEW_APP.md. Where a sentence names a family app other than this one and FormAnything, reword it in general words:",
+        "\"an app made from this template\" in place of the name and its \", made from this template,\", or drop the clause when it only says who else did the same. In docs/NEW_APP.md the table of names uses FormDemo (formdemo, FORMDEMO_, ai.nodemode.formdemo) as the example new app.",
+        "Do not change what any entry says was decided or checked. Check: a case-blind search of the app's markdown files for each family app's name finds only this app, FormAnything and NOTICE.md's rows. Log it in the HASHOUT_LOG.md of the folder you changed most."
+      ],
+      "probe": {
+        "look": ["*/HASHOUT_LOG.md", "docs/NEW_APP.md"],
+        "present": [
+          "\\| `formdemo` \\|"
+        ],
+        "absent": [
+          "\\w+, made from this template, (?:found|met|does|has run|already asks)",
+          "\\w+'s arms do\\b",
+          "\\w+'s shell does, whichever"
+        ]
+      }
+    }
+  ]
+}

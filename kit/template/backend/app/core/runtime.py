@@ -121,3 +121,25 @@ def release(data: Path) -> None:
                 held.unlink()
         except (OSError, ValueError, AttributeError):
             pass
+
+
+CODE_LOOK_EVERY = 2.0
+_code = {"looked": 0.0, "newer": False}
+
+
+def code_changed() -> bool:
+    if getattr(sys, "frozen", False):
+        return False
+    now = time.time()
+    if now - _code["looked"] < CODE_LOOK_EVERY:
+        return _code["newer"]
+    _code["looked"] = now
+    backend = Path(__file__).resolve().parents[2]
+    newest = 0.0
+    for path in [*backend.glob("*.py"), *(backend / "app").rglob("*.py")]:
+        try:
+            newest = max(newest, path.stat().st_mtime)
+        except OSError:
+            continue
+    _code["newer"] = newest > STARTED
+    return _code["newer"]

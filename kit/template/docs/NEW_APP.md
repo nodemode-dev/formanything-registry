@@ -8,10 +8,10 @@ Every name of the app is spelled one way everywhere, so each is a plain substitu
 
 | What | In FormStarter | Example in a new app |
 | --- | --- | --- |
-| Registry name, launcher, catalogue id | `formstarter` | `formblocks` |
-| Display name | `FormStarter` | `FormBlocks` |
-| Environment prefix | `FORMSTARTER_` | `FORMBLOCKS_` |
-| Identifier | `ai.nodemode.formstarter` | `ai.nodemode.formblocks` |
+| Registry name, launcher, catalogue id | `formstarter` | `formdemo` |
+| Display name | `FormStarter` | `FormDemo` |
+| Environment prefix | `FORMSTARTER_` | `FORMDEMO_` |
+| Identifier | `ai.nodemode.formstarter` | `ai.nodemode.formdemo` |
 | Window, preview and engine ports | 6280, 6281, 8280 | the new app's three |
 | Kind and summary | `starter` and its one sentence | the new app's |
 | Licence | `Apache-2.0` | the SPDX id chosen with `--licence`, such as `MIT` |

@@ -15,6 +15,10 @@ if exist src-tauri\icons\icon.ico ( echo   ok     desktop icons ) else ( echo   
 for %%p in (6280 6281 %FORMSTARTER_PORT%) do (
   netstat -an | findstr /r /c:"127.0.0.1:%%p .*LISTENING" >nul && ( echo   warn   port %%p already in use ) || ( echo   ok     port %%p free )
 )
+set "SAID="
+if exist backend\venv\Scripts\python.exe for /f "usebackq delims=" %%s in (`"backend\venv\Scripts\python.exe" -I -c "import json,urllib.request as u;h=json.load(u.urlopen('http://127.0.0.1:%FORMSTARTER_PORT%/api/health',timeout=2));print('restart' if h.get('app')=='formstarter' and h.get('restart') else 'current')" 2^>nul`) do set "SAID=%%s"
+if "%SAID%"=="restart" echo   warn   running engine, it started before its code last changed, so it runs the old code: restart it to use the new code
+if "%SAID%"=="current" echo   ok     running engine runs the code on disk
 if "%FORMSTARTER_PORT%"=="6280" set "FAIL=1"
 if "%FORMSTARTER_PORT%"=="6281" set "FAIL=1"
 if "%FORMSTARTER_PORT%"=="6280" echo   FAIL   engine port, FORMSTARTER_PORT is 6280, a port the window takes; unset it to use 8280, or set it to another free port

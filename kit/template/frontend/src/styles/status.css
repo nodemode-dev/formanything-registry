@@ -8,5 +8,6 @@
 .ui-status-message { color: var(--text-secondary); }
 .ui-status-message[data-tone="error"] { color: var(--danger-text); }
 .ui-status-message[data-tone="ok"] { color: var(--ok); }
+.ui-status-message[data-tone="warn"] { color: var(--warn); }
 .ui-status-rev, .ui-status-version { font-variant-numeric: tabular-nums; }
 .ui-status-rev { min-width: var(--status-rev-w); text-align: right; }

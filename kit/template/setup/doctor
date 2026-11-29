@@ -39,6 +39,10 @@ if [ -n "$(ls "$FORMSTARTER_ROOT/src-tauri/icons" 2>/dev/null)" ]; then ok "desk
 for port in "$FORMSTARTER_WINDOW_PORT" "$FORMSTARTER_PREVIEW_PORT" "$FORMSTARTER_PORT"; do
   if ! app_port_busy "$port"; then ok "port $port free"; else warn "port $port" "already in use"; fi
 done
+if [ -x "$venv_py" ] && app_port_busy "$FORMSTARTER_PORT"; then
+  said="$("$venv_py" -I -c "import json,sys,urllib.request as u;h=json.load(u.urlopen('http://127.0.0.1:%s/api/health' % sys.argv[1],timeout=2));print('restart' if h.get('app')=='formstarter' and h.get('restart') else 'current')" "$FORMSTARTER_PORT" 2>/dev/null)" || said=""
+  if [ "$said" = restart ]; then warn "running engine" "it started before its code last changed, so it runs the old code: restart it (stop the app, then ./formstarter) to use the new code"; elif [ "$said" = current ]; then ok "running engine runs the code on disk"; fi
+fi
 clash="$(app_engine_port_clash)"
 if [ -n "$clash" ]; then bad "engine port" "$clash"; fi
 if [ "$fail" = 0 ]; then app_say "ready"; else app_say "fix the FAIL lines above"; fi
