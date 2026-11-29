@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.9.0 · 2026-11-28
+
+The kit is copied again, from FormAnything 0.9.0, the version that came out of the first app made whole with FormAnything. Nothing else changes: the checks, the policy and the submission schema are as they were at 0.7.0. The version follows FormAnything's, whose kit it carries; there was no registry 0.8.0, because FormAnything 0.8.0 left the kit unchanged. The repository holds no submission yet.
+
+- The kit copy is FormAnything 0.9.0's: 272 files; the SHA-256 of `kit/kit.sha256` begins `aca420428362`. It brings the template's fixes: on a Mac the window keeps the corner of its buttons free from the first paint; the command line says so when the engine it reaches serves another data folder or is older than the code; a window-only command is refused before any question; the approval question names the command and its arguments; the palette shows a read-only command's answer; a made app's rules open with its own summary and use whoever made it as the author; the kit names no other app of the same kind.
+- New in the kit: `kit/fixes.json`, the template's fixes with what a person sees, how to bring an app up to each and a probe for its absence. The registry's checks do not read it.
+- The contract, its clauses, the checker, the schemas and the submission schema are unchanged; no MUST clause was added.
+- Run for this version: `tools/check_kit.py` (271 files match, the submission schema is the kit's), `tools/registry.py check` (0 problems), the tools compile, every JSON file of the registry is well formed, `tools/check.py --all` (no submission yet); `diff -rq` of the registry's `kit/` against FormAnything 0.9.0's committed kit (identical); the new kit's checker on FormBlocks 0.7.0 and on an app made with FormAnything 0.7.0, each 0 MUST failed.
+- Not run for this version: any workflow on GitHub, the candidate build, and any real answer from GitHub's API.
+
 ## v0.7.0 · 2026-11-28
 
 The version the first submission meets. Every refusal now ends with what to do, the checks read a long changelog the way markdown does, and the kit is copied again from FormAnything's 0.7.0 kit. The repository holds no submission yet.
