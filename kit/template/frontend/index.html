@@ -20,6 +20,7 @@
 try {
   if (localStorage.getItem('formstarter.theme') === 'light') document.documentElement.dataset.theme = 'light';
 } catch (e) {}
+if ('__TAURI_INTERNALS__' in window && /^Mac/.test(navigator.platform || '')) document.documentElement.dataset.shell = 'mac';
   </script>
   <link rel="stylesheet" href="/src/styles/fonts.css">
   <link rel="stylesheet" href="/src/styles/tokens.css">

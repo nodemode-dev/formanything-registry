@@ -1,6 +1,6 @@
 export interface Note { id: string; text: string }
 export interface NotesDoc { notes: Note[]; revision: number }
-export interface Health { ok: boolean; version?: string }
+export interface Health { ok: boolean; version?: string; started?: number; restart?: boolean }
 
 export class ApiError extends Error {
   readonly status: number;
