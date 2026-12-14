@@ -1267,7 +1267,7 @@ def check_family(app: App, r: Report) -> None:
     if "--accent-contrast" not in styles:
         r.fail("4.19", "no --accent-contrast: text on the accent is not chosen for the accent", "frontend/src/styles")
     window = styles + "\n" + html
-    for word, what in ((r"menubar", "a menu bar"), (r"by nodemode\.ai", "the brand's by nodemode.ai"), (r"Preferences", "Preferences"), (r"\bHelp\b", "Help")):
+    for word, what in ((r"menubar", "menu bar"), (r"by nodemode\.ai", "brand line saying by nodemode.ai"), (r"Preferences", "Preferences"), (r"\bHelp\b", "Help")):
         if not re.search(word, window):
             r.fail("4.23", f"the window has no {what}", "frontend/src")
     rust = "\n".join(app.text(f) or "" for f in app.files() if f.startswith("src-tauri/src/") and f.endswith(".rs"))
