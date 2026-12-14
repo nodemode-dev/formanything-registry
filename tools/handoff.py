@@ -258,11 +258,14 @@ def formcompiler_accepts(fc: Path, app: str, entry: dict) -> tuple[bool, str]:
         copy = Path(tmp)
         (copy / "scripts").mkdir()
         shutil.copytree(fc / "apps", copy / "apps")
-        shutil.copyfile(fc / "scripts" / "registry.py", copy / "scripts" / "registry.py")
+        for p in sorted((fc / "scripts").glob("*.py")):
+            shutil.copyfile(p, copy / "scripts" / p.name)
         (copy / "apps" / f"{app}.json").write_text(json.dumps(entry, indent=2) + "\n", encoding="utf-8")
         done = subprocess.run([sys.executable, "-I", str(copy / "scripts" / "registry.py"), "check"], capture_output=True, text=True, cwd=copy)
         ours = [line for line in done.stdout.splitlines() if line.startswith(f"apps/{app}.json:")]
         last = done.stdout.strip().splitlines()[-1] if done.stdout.strip() else done.stderr.strip()
+        if "Traceback (most recent call last)" in done.stderr:
+            return False, f"the check did not run: {done.stderr.strip().splitlines()[-1]}"
         return not ours, "; ".join(ours) or last
 
 
