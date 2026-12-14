@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.11.1 · 2026-12-14
+
+A fix to check 4 and the hand-off, FormAnything 0.11.1's kit, and the README laid out as form.ext-registry's.
+
+- Check 4 and the hand-off ran formcompiler's own registry check on a copy holding only `scripts/registry.py`, which since formcompiler 0.33 imports `stage` from beside it: the check stopped at an import error while check 4 passed and the hand-off said it accepts. Both now copy every `.py` of formcompiler's `scripts/`, and a check that crashes fails check 4 and refuses in the hand-off.
+- The kit copy is FormAnything 0.11.1's: the template's README in the family's structure, and `new` choosing the hue from every free colour by the id. The SHA-256 of `kit/kit.sha256` now begins `992d5bc6b237`. No clause changed.
+- The README follows form.ext-registry's, with the registry's icon at its head (FormAnything's art, dark and light, in `assets/`, named in `NOTICE.md`), and says the registry is open for submissions.
+- Run for this version: `tools/check_kit.py` (291 files match), `tools/registry.py check` (0 problems), the tools compile, `tools/check.py --all`, every JSON file well formed, the dash scan; and an app made with FormAnything's 0.11 kit taken through its Submit step against these tools, with formcompiler and FormPortal beside it: all eight checks passed, check 4 ran formcompiler's check, and the hand-off's preview wrote its four files.
+
 ## v0.11.0 · 2026-12-14
 
 The kit is copied again, from FormAnything 0.11.0, the studio's first release: apps made from its template now look and work like the family's from their first boot, and the checks learn the one new field a made app proposes, its hue. The version follows FormAnything's; there was no registry 0.10.0, because FormAnything 0.10.0's kit reached this repository only as part of 0.11.0's. The repository holds no submission yet.
