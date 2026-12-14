@@ -31,7 +31,7 @@ Set them in the shell. A `backend/.env` file is read with `setdefault`, so a rea
 | `FORMSTARTER_API_DOCS` | engine | `1` turns on the generated API pages. |
 | `FORMSTARTER_LOG_LEVEL`, `FORMSTARTER_LOG_BYTES` | engine | The log's level and size before it rotates. |
 | `FORMSTARTER_WINDOW_KEY_STDOUT` | engine guard | Set by the desktop shell: the window key is handed over on standard output instead of in the page. |
-| `FORMSTARTER_CLAUDE_BIN`, `FORMSTARTER_CODEX_BIN`, `FORMSTARTER_CURSOR_BIN`, `FORMSTARTER_ANTIGRAVITY_BIN` | the dock's agent programs | A program path to use instead of the one found on `PATH`. |
+| `FORMSTARTER_CLAUDE_BIN`, `FORMSTARTER_CODEX_BIN`, `FORMSTARTER_CURSOR_BIN`, `FORMSTARTER_ANTIGRAVITY_BIN`, `FORMSTARTER_GROK_BIN` | the dock's agent programs | A program path to use instead of the one found on `PATH`. |
 | `FORMSTARTER_ENGINE_URL`, `FORMSTARTER_MCP_URL`, `FORMSTARTER_TAB_TOKEN`, `FORMSTARTER_TERMINAL`, `FORMSTARTER_TERMINAL_DIR` | set by the engine in a dock tab | How a program in a dock tab reaches this engine; not set by hand. |
 | `FORMSTARTER_PYI_ARCH`, `FORMSTARTER_RUST_TOOLCHAIN` | `setup/freeze_backend`, `setup/lib.sh` | Build only: PyInstaller's architecture, the Rust toolchain. |
 
@@ -40,8 +40,8 @@ Set them in the shell. A `backend/.env` file is read with `setdefault`, so a rea
 | File | Purpose |
 | --- | --- |
 | `notes.json` | The document: format `formstarter-notes`, its revision, the next id and the notes. Written whole and moved into place, so a crash never leaves half a file. |
-| `session.token` | The window key of this start, mode 0600; sent as the header `x-formstarter-token`. |
+| `agent.token` | The outside agents' key of this start, mode 0600, sent as the header `x-formstarter-token` by the stdio bridge and `cli`. It is good only for `/mcp`; the window key is never written to disk. |
 | `engine.lock` | The pid of the engine that holds the folder, so a second engine on the same folder refuses to start. |
 | `engine.port` | The running engine's pid and port; the stdio MCP server and `cli` read it to bridge to that engine. |
-| `agents.json`, `agents.key` | The person's standing choice for outside agents (ask, allowed, blocked, and the programs always allowed), sealed with the key so a hand edit is noticed and falls back to asking. |
+| `agents.json`, `agents.key` | The person's standing choice for outside agents (ask, allowed, blocked, and the tools always allowed), sealed with the key so a hand edit is noticed and falls back to asking. No agent is ever trusted by the name it gives. |
 | `Logs/formstarter-engine.log` | The engine's log, rotated by size. |

@@ -38,7 +38,7 @@ After booting, `python3 skills/formstarter-harness/scripts/health_probe.py --wai
 
 The engine keeps its state in `FORMSTARTER_DATA_DIR`, else beside the app with `FORMSTARTER_PORTABLE=1`, else the platform's app data folder under `FormStarter`. For a throwaway run set `FORMSTARTER_DATA_DIR` to a temporary folder; never point a trial at the owner's real data folder.
 
-Every route that changes something needs the window key, sent as a header; only `/api/health` is open. The window gets the key from the engine at start; an outside agent never needs it, because it comes in through MCP. A probe that gets 401 or 403 on a write route is the guard working, not a bug. `references/ports-and-env.md` lists every variable and file.
+Every route that changes something needs the window key, sent as a header; only `/api/health` is open. The window gets the key from the engine once per engine run (the desktop shell over standard output; in a browser, the page opened from the address `./formstarter` or `./formstarter serve` prints, whose `#claim=` code the page sends to `POST /api/window/key`, which answers nobody else); it lives only in memory. An outside agent never holds it: the stdio bridge and `cli` send the key in `agent.token`, which only `/mcp` accepts. A probe that gets 401 or 403 on a write route is the guard working, not a bug. `references/ports-and-env.md` lists every variable and file.
 
 ## Common failures
 

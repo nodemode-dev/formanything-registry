@@ -8,6 +8,7 @@
   "identifier": "ai.nodemode.formstarter",
   "repository": "https://github.com/nodemode-dev/formstarter",
   "licence": "Apache-2.0",
+  "hue": "#b5c99a",
   "project_extensions": [],
   "minimum_os": {
     "macos": "macOS 14"

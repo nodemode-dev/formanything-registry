@@ -11,7 +11,7 @@ Written by `./formstarter agents sync` from the engine's command catalogue; neve
 
 | Tool | Reads only | What it does |
 | --- | --- | --- |
-| `formstarter_execute` | no | Run any command by name with a JSON object of its parameters, for example {command: 'note.add', params: {text: 'Buy milk'}}. formstarter_list_commands gives the names and parameters. Returns {ok, command, result, revision}. |
+| `formstarter_execute` | no | Run any command by name with a JSON object of its parameters, for example {command: 'note.add', params: {text: 'Buy milk'}}. formstarter_list_commands gives the names and parameters. Returns {ok, command, result, revision}. Prefer the command's own cmd_* tool, whose hints say what it changes. |
 | `formstarter_get_doc` | yes | Read the document: {notes: [{id, text}], revision}. The revision rises by one with every change, undo and redo included. |
 | `formstarter_list_commands` | yes | List the command catalogue: each command's name, title, one-sentence summary, typed parameters, whether it only reads, and the cmd_* tool that runs it. An optional filter keeps the commands whose name, title or summary contains the word. |
 | `formstarter_redo` | no | Redo changes that formstarter_undo took back, one step each. A new change after an undo empties what can be redone. Returns {revision, labels, label}. |
