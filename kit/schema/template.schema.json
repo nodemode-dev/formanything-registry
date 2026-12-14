@@ -30,7 +30,8 @@
         "version": {"type": "string", "pattern": "^[0-9]\\.(0|[1-9][0-9]?)\\.[0-9]$", "description": "The template app's own version, which a new app starts from."},
         "kind": {"type": "string", "pattern": "^[a-z][a-z-]{1,23}$", "description": "The catalogue kind."},
         "summary": {"type": "string", "minLength": 1, "maxLength": 160, "description": "The one-line catalogue summary."},
-        "licence": {"type": "string", "minLength": 1, "description": "The SPDX id of the template's licence."}
+        "licence": {"type": "string", "minLength": 1, "description": "The SPDX id of the template's licence."},
+        "hue": {"type": "string", "pattern": "^#[0-9a-f]{6}$", "description": "The template's hue, its accent colour: new replaces it with the new app's own (kit/family.json lists the family's)."}
       }
     },
     "tokens": {
@@ -43,7 +44,7 @@
         "required": ["token", "field", "match"],
         "properties": {
           "token": {"type": "string", "minLength": 1, "description": "The text as the template spells it."},
-          "field": {"enum": ["id", "name", "env", "identifier", "kind", "summary", "licence", "window_port", "preview_port", "engine_port"], "description": "Which of the new app's values replaces it; env is the new id in capitals."},
+          "field": {"enum": ["id", "name", "env", "identifier", "kind", "summary", "licence", "window_port", "preview_port", "engine_port", "hue", "hue_page"], "description": "Which of the new app's values replaces it; env is the new id in capitals, hue the new app's #rrggbb, and hue_page the hue with the black or white text that reads on it, as the shell's own page writes them."},
           "match": {"enum": ["text", "number", "keyed"], "description": "text: anywhere; number: not next to another digit; keyed: only as the quoted value of one of keys."},
           "keys": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1, "description": "For keyed tokens, the JSON or TOML keys whose value it is."},
           "locks": {"type": "boolean", "description": "True when the token is also replaced in the lock files; every other token leaves them alone."}

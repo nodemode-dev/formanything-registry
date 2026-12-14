@@ -2,6 +2,24 @@
 
 Why the Form App Contract and its tools are the way they are. Newest entry first.
 
+## The template's window is the family's shell, and clause 4.23 asks for it · 0.11.0 (template/frontend/, CONTRACT.md, tools/formapp.py, fixes.json)
+
+An app made from the template opened as a test harness (a menu button, a list of commands, a box of notes) and looked like no Form app, so every app FormAnything made had to be redrawn by hand before it could join the family. The template now carries the family's shell (top bar with mark, name, menu bar, page title and tool buttons; sidebar with the brand, pages, Create, Preferences and Help; Home in the family's layout; Commands, Help and About; the family's primary button) and a page system (`addPage`) so an app adds its work as pages inside it. Clause 4.23 (SHOULD, as version 1 allows) and the kit fix family-shell check for it; the look itself stays a matter for review under 1.3.
+
+## family.json, and new picks a hue, ports and a kind of the app's own · 0.11.0 (family.json, tools/formapp.py, schema/, template/TEMPLATE.json, template/apps/products-row.json)
+
+Apps made from the template kept the template's ports (6280, 6281 and 8280, and 8280 is FormPublisher's engine), its kind `starter`, which then reached the registry, and its accent, which was FormCAD's hue. `family.json` (format form-family 1) lists every family app's id, name, hue and default ports, read from the apps' own files and FormPortal's hues on 14 December 2026, and the reserved ports (the template's own, and Ollama's, ComfyUI's and LM Studio's). An owner adds each approved app to it in the pull request that releases it. `new` now refuses an id, a port or a hue (within 12 of a channel) a family app has; with no ports it takes the first block from 6300 and 8300, in steps of ten, that none uses, as FormAnything's New does; with no hue it walks the colour wheel from a point the id chooses until it is at least 40 from every family hue; with no kind it takes the id without `form` (formdemo is demo), never `starter`. The template's hue is a token (`#b5c99a`, and `hue_page`, the shell's own crash page with the black or white text that reads on it), and the products row carries `hue` (an optional field the schema now names) so the owners know the colour for FormPortal.
+
+Contract version 1 takes only new SHOULD clauses, so the suite's checks are new clauses, not a stricter 6.15: 1.6 (kind not `starter`), 1.7 (hue and ports not another family app's, the template itself exempt), 4.19 (the family's themes, FORM-DARK, `--accent-contrast`), 4.20 (interface size), 4.21 (Wayland and the desktop entry), 4.22 (the installer hooks), 6.21 (dock 2.3.1 and finder 1.2.0) and 6.22 (Grok). A family app not made from the template passes 1.7 on its row in `family.json`.
+
+## fixes.json: the FormAI suite release, one fix at a time · 0.11.0 (fixes.json, template/)
+
+Between 7 and 14 December 2026 every live Form app took the family's suite release: the finder 1.2.0, the dock 2.3.1 with Grok and Install buttons, the Windows launch rules and engine lifetime, the AppImage on Wayland and in the applications menu, interface size, the 26 themes with FORM-DARK, the Live README and ports no two apps share. Apps made from the template since then were made from a template that had none of it, and had to be found and fixed by hand. The template now carries each of them, and each is a fix in `fixes.json` with the same id the template's logs name (`kit fix <id>`), so an app made before is told what it lacks and an agent can bring it up one fix at a time. The order of the entries is the order to make them in.
+
+## fixes.json: window-authority · 0.11.0 (fixes.json, template/backend, template/frontend)
+
+The template's window and its stdio bridge shared one key on disk, so an outside agent held the window's authority. The template now keeps the window key in memory and gives outside agents their own key, good only for `/mcp`; consent no longer trusts a self-reported name, and the MCP hints come from a helper that refuses a missing or contradictory hint. Apps made before carry the old guard, so the fix has an entry; its probe looks for the agent key in the guard and the bridge, and for the old key file name.
+
 ## fixes.json: the template's fixes, for apps made before them · 0.9.0 (fixes.json, README.md)
 
 An app copies the template once; a fault fixed in the template later stays in every app made before, and nothing told their authors. `fixes.json` lists each such fix: its id, the kit version that brought it, what a person sees without it, the template files that do it, `how` (plain words for an agent that has only the app and the entry, saying what to achieve and where the template does it, since the app's code has moved on and a patch would not apply), and a `probe` that a reader runs on the app's files without running the app: the files to look at, patterns that must all be found, patterns that must not be.

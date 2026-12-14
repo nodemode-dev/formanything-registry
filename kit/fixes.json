@@ -187,6 +187,324 @@
           "\\w+'s shell does, whichever"
         ]
       }
+    },
+    {
+      "id": "window-authority",
+      "since": "0.11.0",
+      "title": "An outside agent holds the window's key",
+      "sees": "Nothing visible: an agent connected through the app's MCP server reads the same key file as the window, so it can change the standing choice for outside agents, answer its own question in the window, open a terminal, or call any engine route without being asked. A question also trusts an agent by the name it gives itself, and waits two minutes.",
+      "files": ["backend/app/core/guard.py", "backend/app/core/runtime.py", "backend/app/routers/system.py", "backend/app/main.py", "backend/app/automation/stdio.py", "backend/app/automation/cli.py", "backend/app/services/consent.py", "backend/app/routers/agents.py", "backend/app/automation/forms.py", "backend/app/automation/mcp.py", "backend/app/cmd/registry.py", "backend/<app>_engine.py", "frontend/vite.config.ts", "frontend/src/io/outside-agents.ts", "frontend/src/io/api.ts", "frontend/src/main.ts", "frontend/src/styles/dock-tokens.css", "backend/app/services/terminal.py", "setup/boot_all", "setup/boot_all.bat", "setup/serve", "setup/serve.bat", "backend/requirements-dev.txt", "backend/tests/test_window_authority.py", ".github/workflows/ci.yml"],
+      "how": [
+        "Two keys, both new at each start. In core/guard.py the window key (WINDOW_KEY) is never written to disk: it goes to the desktop shell on standard output, else once per engine run to POST /api/window/key (a route in routers/system.py, not on the guard's open list: the guard lets it through only with the header x-<app>-claim equal to <APP>_WINDOW_CLAIM, compared in constant time, and no token header; 409 once given). <APP>_WINDOW_CLAIM is a one-time code made by setup/boot_all and setup/serve (and their .bat twins), passed to the engine only, popped from the engine's environment at import and listed in services/terminal.py ENGINE_SECRETS; the launcher prints the window's address with #claim=<code>, and frontend/src/io/api.ts claimKey() sends it from the address fragment before startApp (main.ts), then removes it from the address. The engine no longer writes the key into a page it serves (main.py Frontend).",
+        "The outside agents' key (AGENT_KEY) is written to agent.token, mode 0600, in place of session.token (remove an old session.token at start); the guard accepts it on /mcp only and answers 403 with its own sentence anywhere else, marking the caller as an agent.",
+        "automation/stdio.py reads agent.token (agent_key in place of window_key); automation/cli.py sends a running engine's calls as tools/call to /mcp with that key (run as <app>_execute, doc as <app>_get_doc, undo and redo as their tools), never to /api.",
+        "frontend/vite.config.ts stops reading the key file, stops stamping the proxy and has no key plugin: the page claims the key itself as above, and frontend/src/io/api.ts falls back to session storage on a reload. automation/stdio.py sends the agent key through an opener with no proxy and no redirects.",
+        "services/consent.py: WAIT is 90 seconds; allowed_without_asking(tool) takes no name; answering always adds that tool to tools in agents.json (sealed only when not empty, so an older file still verifies) and keeps no names; offers_always refuses tools whose name says execute, run, terminal or shell, and Question.always says whether it is offered; plain_arguments shows every argument in full and refuses what is too long; set_choice ask clears the tools; set_policy and POST /api/agents/policy go; outside-agents.ts offers always only when the question says so, with a note that it covers this tool only.",
+        "automation/forms.py gains hints(*, title, read_only, destructive, idempotent, open_world), all required, booleans only, refusing read-only with destructive; every fixed tool in mcp.py declares its title and four hints through it; undo and redo are not destructive, <app>_execute is. Commands may declare destructive and idempotent in registry.command; an undeclared change is destructive.",
+        "mcp.py returns an unknown or wrong-typed argument as a tool result with isError and the words This tool takes ..., not a JSON-RPC error. Then run ./<app> agents sync.",
+        "core/runtime.py adds a logging filter to the engine log's file handler that hides token= values, because the server logs websocket paths with their query. routers/agents.py makes choice, blocked and result async so the window's answer never waits for a worker thread, and services/consent.py refuses a question when four already wait (MAX_WAITING).",
+        "Check: with the engine running, POST /api/agents/choice with the key in agent.token answers 403, /mcp with it answers, the window key appears in no file of the data folder, POST /api/window/key without the launcher's code answers 401, and a second claim with it answers 409. Log it in backend/HASHOUT_LOG.md and frontend/HASHOUT_LOG.md."
+      ],
+      "probe": {
+        "look": ["backend/app/core/guard.py", "backend/app/automation/stdio.py"],
+        "present": [
+          "AGENT_KEY",
+          "agent\\.token",
+          "CLAIM_SECRET"
+        ],
+        "absent": [
+          "TOKEN_FILE = \"session\\.token\""
+        ]
+      }
+    },
+    {
+      "id": "finder-1-2-0",
+      "since": "0.11.0",
+      "title": "Windows passes an agent program's words through the command interpreter unchecked",
+      "sees": "On Windows, a dock tab, Chat or an arm that starts Claude Code, Codex, Cursor or Antigravity installed as a .cmd file can start it with words the command interpreter changed or acted on, or refuse to start a program whose folder has a space in its path; Grok is never found.",
+      "files": [
+        "backend/app/services/agent_lookup.py"
+      ],
+      "how": [
+        "Copy the family finder 1.2.0 into backend/app/services/agent_lookup.py byte for byte, from the template or from any live family app (SHA-256 83cce4f6826747d70ade7f0340e69602187ca27b8e386e0f913ac06b5bfd911b). Never edit it in the app.",
+        "What it brings: Grok in its table with its install lines and folders, Cursor's Windows install line, install_argv (an install line as words: PowerShell -Command on Windows, the login shell -l -c elsewhere), cmd_safe (no & | < > ^ ( ) ! % \" or control character in a word that would reach cmd.exe), 8.3 short names when a spaced program path meets another spaced word, and npm, pnpm and bun .cmd shims started as node plus script.",
+        "A test that expects CommandLineRefused for a spaced program path followed by another spaced or empty word now gets the started words with the short name on a real Windows runner: give it both branches (short = agent_lookup.short_name(path); refused when short == path, otherwise the words with short).",
+        "Check: python -c \"import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())\" backend/app/services/agent_lookup.py prints the hash above. Log it in backend/HASHOUT_LOG.md."
+      ],
+      "probe": {
+        "look": ["backend/app/services/agent_lookup.py"],
+        "present": [
+          "VERSION = \"1\\.2\\.\\d+\"",
+          "def install_argv\\("
+        ]
+      }
+    },
+    {
+      "id": "dock-2-3-1",
+      "since": "0.11.0",
+      "title": "The agent dock has no Grok, no Install buttons, and opens a shell before Claude Code",
+      "sees": "The dock lists four agent programs, a program that is not installed shows only its install line to copy, and a first open shows a shell even when Claude Code is installed.",
+      "files": [
+        "frontend/src/dock/",
+        "backend/app/services/agent_programs.py",
+        "setup/agents.py",
+        "agents/manifest.json"
+      ],
+      "how": [
+        "Replace frontend/src/dock/ with the dock module 2.3.1, every file byte for byte with its MANIFEST.json, from the template or from FormVis. Never edit inside it.",
+        "Set the engine's dock contract to 2.3.1 (CONTRACT in backend/app/services/agent_programs.py in the template) and add grok to the dock tabs your agents script writes into the manifest (DOCK in setup/agents.py), then run ./<app> agents sync.",
+        "2.3.1 gives the Install buttons both classes.button and classes.primaryButton: an app whose primary class is only a modifier (primary on btn) needs 2.3.1, not 2.3.0.",
+        "The module's new words (grok, install, installing, installed) and changed ones (programMissing, notInstalled, tourInstalledBody, tourReadyBody) go into every language table your adapter's t() reads.",
+        "The fixes grok and install-buttons give the adapter and the engine what 2.3.1 offers. Check: ./<app> agents check passes. Log it in frontend/HASHOUT_LOG.md."
+      ],
+      "probe": {
+        "look": ["frontend/src/dock/MANIFEST.json"],
+        "present": [
+          "\"version\": \"2\\.(?:3\\.[1-9]|[4-9]\\.\\d+)\""
+        ]
+      }
+    },
+    {
+      "id": "grok",
+      "since": "0.11.0",
+      "title": "Grok is not one of the app's agent programs",
+      "sees": "Grok, xAI's grok program, has no tab in the dock, no ./<app> grok arm, and agents install does not register the app's server for it.",
+      "files": [
+        "backend/app/services/agent_programs.py",
+        "backend/app/services/terminal.py",
+        "backend/app/routers/terminal.py",
+        "frontend/src/dock-adapter.ts",
+        "frontend/src/io/terminal-api.ts",
+        "frontend/src/dock-outside.ts",
+        "setup/agent_launch.py",
+        "setup/agents.py",
+        "setup/grok",
+        "setup/grok.bat",
+        "<app>",
+        "<app>.bat",
+        "AGENTS.md"
+      ],
+      "how": [
+        "Grok reads a folder's .mcp.json in Claude Code's format and the user file ~/.grok/config.toml under [mcp_servers.<name>]. Register grok wherever codex, cursor and antigravity are registered.",
+        "In the engine (as the template does): KINDS, OVERRIDES (<APP>_GROK_BIN) and TITLES in agent_programs.py gain grok; a Grok tab works in a folder of its own under the data folder (OWN_FOLDER), whose .mcp.json (TAB_FILES) gets the <app>_tab entry as {type: http, url, headers} with the tab's token, mode 0600, other entries kept, and taken out when the tab closes; terminal.py's RESTARTABLE and the terminal route's kinds gain grok; a first message is typed into Grok's tab once it is ready, as Grok takes none on its command line.",
+        "In the window: the adapter's Extra type and ALL list gain grok, offered when the engine's contract is 2.3 or later (GROK_FROM); terminal-api's kinds and its status gain grok; the outside agents dialog names five programs.",
+        "In the launcher: setup/grok and setup/grok.bat (copies of the antigravity arm with grok), the launcher's case and the .bat's own test \"%CMD%\"==\"grok\", agent_launch.py's KINDS, OVERRIDES and FILES (grok: the folder's .mcp.json, lent and given back), and agents.py's install writes [mcp_servers.<app>] into ~/.grok/config.toml with the backup and merge rules of Codex's config.toml; status reports Grok.",
+        "Every line of the README, AGENTS.md, CLAUDE.md and the packs that lists four programs lists five: Claude Code, Codex, Cursor, Antigravity, Grok. Check: ./<app> agents check passes, and ./<app> agents install --dry-run grok shows the config.toml line. Log it in backend/HASHOUT_LOG.md and setup/HASHOUT_LOG.md."
+      ],
+      "probe": {
+        "look": ["backend/app/services/agent_programs.py", "setup/agent_launch.py"],
+        "present": [
+          "\"grok\"",
+          "GROK_BIN"
+        ]
+      }
+    },
+    {
+      "id": "install-buttons",
+      "since": "0.11.0",
+      "title": "A missing agent program has only an install line to copy",
+      "sees": "The dock shows a program that is not installed with its install command to copy into a terminal; there is no Install button and no Install command in the palette.",
+      "files": [
+        "backend/app/routers/terminal.py",
+        "backend/app/services/agent_programs.py",
+        "frontend/src/dock-adapter.ts",
+        "frontend/src/io/terminal-api.ts"
+      ],
+      "how": [
+        "The engine: POST /api/agents/install {kind, cols, rows} (window key only) opens a shell-kind tab titled Install <Program> in the home folder running agent_lookup.install_argv(kind), answers the running tab on a second click, refuses a kind with no install line for this system (404), and forgets the finder's answers and the status cache when the tab ends (install_tab in agent_programs.py in the template).",
+        "The window: the adapter's install(kind, {cols, rows}) posts it and returns the tab, which turns on the dock's Install buttons (dock 2.3.1 or later); the palette gains Install Claude Code, Codex, Cursor, Antigravity and Grok.",
+        "Never run a real installer in a test or in CI. Check: with a stand-in install line, an Install button opens one visible tab and the program's row turns installed when it ends. Log it in backend/HASHOUT_LOG.md and frontend/HASHOUT_LOG.md."
+      ],
+      "probe": {
+        "look": ["frontend/src/dock-adapter.ts", "backend/app/**/*.py"],
+        "present": [
+          "install:\\s*async",
+          "install_argv\\("
+        ]
+      }
+    },
+    {
+      "id": "windows-starts",
+      "since": "0.11.0",
+      "title": "On Windows a refused command line stops a program from starting",
+      "sees": "On Windows, Claude Code in the dock, Chat or ./<app> claude does not start, or starts without its settings, when the connection settings, the note or the first message hold a character the command interpreter would read, or a path holds a space; Codex does not start at all.",
+      "files": [
+        "backend/app/services/agent_programs.py",
+        "backend/app/services/chat.py",
+        "backend/app/services/batch_words.py",
+        "setup/agent_launch.py",
+        "setup/agents.py"
+      ],
+      "how": [
+        "Every start goes through the finder 1.2.0's start_argv (kit fix finder-1-2-0); a module of the app's own that judged batch files (batch_words.py in the template before 0.11.0) is removed.",
+        "Connection settings that were inline JSON go in a private file, mode 0600, named by --mcp-config, written for each tab and Chat and removed when they close; a restarted tab keeps its token and its file.",
+        "The note goes to --append-system-prompt-file when its words would be refused, and both files are copied beside the working folder when even that is refused; a first message that would be refused is typed into the tab once it is ready, as a bracketed paste. Codex's -c values are TOML literal strings, and Codex starts without its note when its line is still refused.",
+        "agents install runs claude mcp get and add through the finder. Check: with the platform set to Windows and a folder whose path has a space, every start is either started words or a sentence that says what to do, never a bare refusal. Log it in backend/HASHOUT_LOG.md and setup/HASHOUT_LOG.md."
+      ],
+      "probe": {
+        "look": ["backend/app/services/*.py", "setup/agent_launch.py"],
+        "present": [
+          "append-system-prompt-file"
+        ],
+        "absent": [
+          "import batch_words|batch_words\\."
+        ]
+      }
+    },
+    {
+      "id": "windows-shell-tab",
+      "since": "0.11.0",
+      "title": "A Windows terminal tab may start nothing",
+      "sees": "On Windows a new shell tab of the dock ends at once when COMSPEC names no file, and starts the command interpreter even where PowerShell is the person's shell.",
+      "files": ["backend/app/services/terminal.py"],
+      "how": [
+        "The shell tab starts COMSPEC only when it names a file that exists, else PowerShell (-NoLogo) found on the path, else cmd.exe, with the tab's folder as the process's working folder and no words of the app's on its line. Log it in backend/HASHOUT_LOG.md."
+      ],
+      "probe": {
+        "look": ["backend/app/services/terminal.py"],
+        "present": ["powershell\\.exe"]
+      }
+    },
+    {
+      "id": "installer-engine-stop",
+      "since": "0.11.0",
+      "title": "The Windows installer stops on an engine that is still running",
+      "sees": "Installing a new version over a running copy on Windows, or uninstalling it, stops with Error opening file for writing on <app>-engine.exe.",
+      "files": ["src-tauri/windows/hooks.nsh", "src-tauri/tauri.conf.json"],
+      "how": [
+        "Add src-tauri/windows/hooks.nsh with NSIS_HOOK_PREINSTALL and NSIS_HOOK_PREUNINSTALL macros that run nsExec::Exec '\"$SYSDIR\\taskkill.exe\" /F /T /IM <app>-engine.exe', then Pop $0 and Sleep 800 (the template's file, with the app's id), and name it in tauri.conf.json as bundle.windows.nsis.installerHooks: \"windows/hooks.nsh\".",
+        "Log it in src-tauri/HASHOUT_LOG.md. Not testable off Windows: say so in the pull request."
+      ],
+      "probe": {
+        "look": ["src-tauri/tauri.conf.json"],
+        "present": ["\"installerHooks\""]
+      }
+    },
+    {
+      "id": "engine-lifetime-windows",
+      "since": "0.11.0",
+      "title": "On Windows a closed window can leave its engine running, which blocks the next start",
+      "sees": "On Windows, closing the app and starting it again is refused with already running (engine process N), and the engine of a closed window keeps running.",
+      "files": ["backend/app/core/runtime.py", "backend/<app>_engine.py"],
+      "how": [
+        "Take the template's engine lock whole (backend/app/core/runtime.py's _alive, born, claim, write_lock and leave_with_shell, and the engine's call to them): a process is running only when a wait on its SYNCHRONIZE handle times out; engine.lock records pid, started, born, shell (<APP>_SHELL_PID, which the shell passes) and shellBorn; claim treats a gone engine or a creation time that differs as free, refuses an engine whose shell still runs, ends one whose shell has ended and takes the folder; the lock is written to a temporary name and moved into place; on Windows the engine waits on the shell's handle in a daemon thread and leaves with it.",
+        "Check on any system: no lock, a live engine with a live shell (refused), the same with the shell gone (ended and taken over), a reused id (free). Log it in backend/HASHOUT_LOG.md."
+      ],
+      "probe": {
+        "look": ["backend/app/core/runtime.py"],
+        "present": ["SYNCHRONIZE", "shellBorn"]
+      }
+    },
+    {
+      "id": "wayland-appimage",
+      "since": "0.11.0",
+      "title": "The Linux AppImage does not open on a newer Wayland desktop",
+      "sees": "On a newer Linux desktop the AppImage stops before its window shows, with Could not create default EGL display: EGL_BAD_PARAMETER in its output.",
+      "files": ["src-tauri/src/system_wayland.rs", "src-tauri/src/main.rs"],
+      "how": [
+        "Copy the template's src-tauri/src/system_wayland.rs with the app's names (the <APP>_BUNDLED_WAYLAND switch and the app's prefix in its messages), add mod system_wayland; to main.rs and call system_wayland::use_system_wayland() first in main() on Linux, before anything else runs: inside an AppImage it starts the shell once more with the system's libwayland copies in LD_PRELOAD.",
+        "Log it in src-tauri/HASHOUT_LOG.md. The deb and rpm are not affected."
+      ],
+      "probe": {
+        "look": ["src-tauri/src/*.rs"],
+        "present": ["BUNDLED_WAYLAND"]
+      }
+    },
+    {
+      "id": "desktop-entry",
+      "since": "0.11.0",
+      "title": "The Linux AppImage is not in the applications menu",
+      "sees": "On Linux the AppImage runs but never shows in the desktop's applications menu, so it can only be started from its file.",
+      "files": [
+        "src-tauri/src/desktop_entry.rs",
+        "src-tauri/src/main.rs",
+        "src-tauri/build.rs",
+        "src-tauri/capabilities/default.json",
+        "src-tauri/Cargo.toml",
+        "frontend/src/ui/desktop-entry.ts",
+        "frontend/src/ui/prefs.ts"
+      ],
+      "how": [
+        "Copy the template's src-tauri/src/desktop_entry.rs byte for byte (the family's file, never edited). In main.rs: mod desktop_entry; a DESKTOP Spec with the app's identifier, name, summary and freedesktop.org categories (Utility; in the template); the commands desktop_entry_status and desktop_entry_set, with stand-ins answering {outcome: none, appimage: false, enabled: false, path: \"\"} off Linux; the managed state on Linux; desktop_entry::sync in setup, after the Wayland restart; both commands in invoke_handler. List them in build.rs's APP_COMMANDS and allow allow-desktop-entry-status and allow-desktop-entry-set in the capability. Cargo.toml needs serde with derive.",
+        "In the window: when the status's outcome is added, a notice says the app was added to the applications menu, with Remove and Keep; Preferences has the switch, shown only when appimage is true. Log it in src-tauri/HASHOUT_LOG.md and frontend/HASHOUT_LOG.md."
+      ],
+      "probe": {
+        "look": ["src-tauri/src/*.rs"],
+        "present": ["desktop_entry_status"]
+      }
+    },
+    {
+      "id": "interface-size",
+      "since": "0.11.0",
+      "title": "The interface cannot be made larger or smaller",
+      "sees": "There is no way to make the whole window's text and controls larger or smaller; Ctrl or Cmd and plus does nothing, or zooms the browser tab out of its layout.",
+      "files": [
+        "src-tauri/src/ui_scale.rs",
+        "src-tauri/src/main.rs",
+        "src-tauri/build.rs",
+        "src-tauri/capabilities/default.json",
+        "frontend/src/ui/ui-scale.ts",
+        "frontend/src/ui/boot-scale.ts",
+        "frontend/src/ui/interface-size.ts",
+        "frontend/src/main.ts"
+      ],
+      "how": [
+        "Copy the template's src-tauri/src/ui_scale.rs and frontend/src/ui/ui-scale.ts byte for byte (the family's files). In main.rs: mod ui_scale; ui_scale::apply from the main window's on_page_load, before its other work; ui_scale_get and ui_scale_set in invoke_handler, build.rs's APP_COMMANDS and the capability with allow-ui-scale-get, allow-ui-scale-set and core:webview:allow-set-webview-zoom.",
+        "In the window: boot-scale.ts as the first import of main.ts; in a browser tab it also writes the scale to --ui-zoom, and every length sized from 100vw or 100vh (the app's root, dialogs, menus, the dock's limits) is divided by var(--ui-zoom, 1), or the zoomed page overflows. Zoom In, Zoom Out and Actual Size as window commands with Ctrl or Cmd and =, - and 0 (interface-size.ts), and Preferences' presets (75% to 150%) and a custom size (50% to 200%).",
+        "Check at 75%, 100% and 150%, in the desktop shell and in a browser tab, that nothing scrolls or leaves a gap. Log it in src-tauri/HASHOUT_LOG.md and frontend/HASHOUT_LOG.md."
+      ],
+      "probe": {
+        "look": ["frontend/src/**/*.ts"],
+        "present": ["formai:ui-scale"]
+      }
+    },
+    {
+      "id": "family-themes",
+      "since": "0.11.0",
+      "title": "The app has its own few themes, not the family's 26 with FORM-DARK",
+      "sees": "The app opens in a theme of its own instead of FORM-DARK, offers only dark and light (or its own list) instead of the family's 26 themes, has no accent colour of the person's choosing, or shows white text on a light accent.",
+      "files": [
+        "frontend/src/styles/themes.css",
+        "frontend/src/styles/tokens.css",
+        "frontend/src/ui/themes.ts",
+        "frontend/index.html",
+        "frontend/public/splash.html"
+      ],
+      "how": [
+        "Take the template's themes.css (the 26 profiles as :root[data-profile] blocks, then the app's own variables derived from them, then the data-oled true black rules), link it after tokens.css, and map any variable of the app's own that the profiles do not set. FORM-DARK is the default and is true black (data-oled), as is AMOLED Black.",
+        "The head script of index.html sets data-profile, data-theme, data-oled, the first background and the accent before the first paint (the template's script, with the app's storage keys and hue); themes.ts sets them on every later change and keeps the choice. A saved value from the app's old theme list maps to the nearest family theme.",
+        "The accent is the app's hue (--app-hue, the app's row in FormPortal's app-hues.json), shaded toward black on light themes, or a colour the person picks in Preferences. --accent-contrast is black or white by the accent's luminance and is what text on the accent uses; a primary button's hover keeps that text colour. The splash and any page the shell draws itself use FORM-DARK's colours. Log it in frontend/HASHOUT_LOG.md."
+      ],
+      "probe": {
+        "look": ["frontend/src/**/*.css", "frontend/src/**/*.ts"],
+        "present": ["[\"']form-dark[\"']", "[\"']amoled[\"']"]
+      }
+    },
+    {
+      "id": "family-shell",
+      "since": "0.11.0",
+      "title": "The window does not look like a Form app",
+      "sees": "The window has a menu button and a plain list instead of the family's shell: no menu bar, no sidebar with the app's mark and by nodemode.ai, no Home page, no Preferences and Help at the sidebar's foot, or a coloured primary button instead of the family's.",
+      "files": [
+        "frontend/src/app.ts",
+        "frontend/src/ui/pages.ts",
+        "frontend/src/ui/menubar.ts",
+        "frontend/src/ui/home.ts",
+        "frontend/src/ui/help.ts",
+        "frontend/src/styles/topbar.css",
+        "frontend/src/styles/sidebar.css",
+        "frontend/src/styles/pages.css",
+        "frontend/public/mark.svg"
+      ],
+      "how": [
+        "Take the template's shell: SHELL in app.ts (the top bar with the mark, name, menu bar, page title and tool buttons; the sidebar with the brand, the pages, Create and the foot; the main area; the status bar), ui/pages.ts, ui/menubar.ts, ui/help.ts with About, and the styles topbar.css, sidebar.css, pages.css and the primary button in controls.css.",
+        "Move each view of the app into a page with addPage, Home first: the brand, a greeting, the app's summary, the dashed hero with the primary button, stat cards and recent items for the app's own work. Put the engine's catalogue under the app's own menu (ENGINE_MENU). Give the app its mark (frontend/public/mark.svg, from its icon art).",
+        "Check at 1400 by 875 against a family app's screenshot, in FORM-DARK and Light, and under 4x CPU throttling that nothing moves on first paint. Log it in frontend/HASHOUT_LOG.md."
+      ],
+      "probe": {
+        "look": ["frontend/src/**/*.ts"],
+        "present": ["by nodemode\\.ai", "menubar"]
+      }
     }
   ]
 }
