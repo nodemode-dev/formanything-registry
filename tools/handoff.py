@@ -4,6 +4,7 @@ import argparse
 import datetime
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -15,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import check  # noqa: E402
 import registry  # noqa: E402
 
+HUE_RE = re.compile(r"^#[0-9a-f]{6}\Z")
 ROW_ORDER = ("id", "name", "alt_of", "note", "group", "status", "kind", "summary", "identifier", "repository", "licence", "project_extensions", "minimum_os")
 NOTE_MAX = 80
 
@@ -101,7 +103,18 @@ def products_row(sub: dict, tree: Path, who: dict) -> dict:
         row["note"] = note if len(note) <= NOTE_MAX else f"Forked build of {who['origin']}"[:NOTE_MAX]
     if not row.get("alt_of"):
         row.pop("alt_of", None)
+    row.pop("hue", None)
     return {k: row[k] for k in ROW_ORDER if k in row} | {k: v for k, v in row.items() if k not in ROW_ORDER}
+
+
+def app_hue(tree: Path) -> str | None:
+    path = tree / "apps" / "products-row.json"
+    try:
+        row = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    except ValueError:
+        return None
+    hue = row.get("hue") if isinstance(row, dict) else None
+    return hue if isinstance(hue, str) and HUE_RE.match(hue) else None
 
 
 def ids_row(sub: dict, app: str, who: dict) -> dict:
@@ -168,7 +181,7 @@ def credit_lines(sub: dict, who: dict) -> list[str]:
     ]
 
 
-def pr_texts(sub: dict, app: str, entry_rel: str, who: dict, row: dict) -> dict[str, str]:
+def pr_texts(sub: dict, app: str, entry_rel: str, who: dict, row: dict, hue: str | None = None) -> dict[str, str]:
     systems = row.get("minimum_os") or {}
     labels = {"macos": "macOS", "windows": "Windows", "linux": "Linux"}
     oldest = " and ".join(v if v.lower().startswith(k) else f"{labels.get(k, k)} {v}" for k, v in systems.items()) or "none given"
@@ -215,6 +228,7 @@ def pr_texts(sub: dict, app: str, entry_rel: str, who: dict, row: dict) -> dict[
             "",
             f"- `catalog/products.json`: one row for `{sub['id']}`, with `repository` `https://github.com/{who['fork']}`" + (" and a `note` that credits the original repository and author." if who["credited"] else ", the repository itself: it is already in the organisation, so the row carries no forked build's `note`."),
             f"- The row's kind is `{row.get('kind')}`, its identifier `{row.get('identifier')}`, its oldest systems {oldest}, its group `{row.get('group')}` and its status `{row.get('status')}`, which the owners change at release.",
+            (f"- `design/app-hues.json`: `\"{sub['id']}\": \"{hue}\"`, the app's own hue from its products row (the hand-off's `formportal/design/app-hue.json`)." if hue else "- `design/app-hues.json`: the app's products row names no hue; ask the author for one no family app has before the row is added."),
             "",
             "## Checks",
             "",
@@ -282,6 +296,7 @@ def main() -> int:
         if problem or entry is None:
             raise SystemExit(f"{entry_rel}: {problem}")
         row = products_row(sub, tree, who)
+        hue = app_hue(tree)
     app = str(entry.get("app"))
     if not registry.APP_FILE_RE.match(app):
         raise SystemExit(f"{entry_rel}: app {app!r} is not a plain repository name")
@@ -294,6 +309,8 @@ def main() -> int:
         "formportal/catalog/products-row.json": json.dumps(row, indent=2, ensure_ascii=False) + "\n",
         "formadaptor/spec/ids-row.json": json.dumps(ids_row(sub, app, who), ensure_ascii=False) + "\n",
     }
+    if hue:
+        family["formportal/design/app-hue.json"] = json.dumps({sub["id"]: hue}, ensure_ascii=False) + "\n"
     record = handoff_record(sub, family)
     if args.preview:
         dest = args.preview.resolve()
@@ -314,7 +331,7 @@ def main() -> int:
         write(out / rel, text)
     expected = approved_row(sub, who, record)
     write(out / "registry" / "approved-row.json", json.dumps(expected, indent=2, ensure_ascii=False) + "\n")
-    for repo, text in pr_texts(sub, app, entry_rel, who, row).items():
+    for repo, text in pr_texts(sub, app, entry_rel, who, row, hue).items():
         write(out / f"PR_BODY_{repo}.md", text)
 
     print(f"hand-off for {sub['id']} {sub['version']} written to {registry.display(out)}, record {record[:12]}")

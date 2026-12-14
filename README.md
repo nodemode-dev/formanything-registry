@@ -22,8 +22,9 @@ is built and released. This repository records what was proposed, what was check
    an owner starts the `candidate` workflow, which builds the pinned commit unsigned with the app's own launcher on
    macOS, Windows and Linux, with no secrets, and keeps the installers for seven days.
 5. An owner approves. Before merging, on the pull request's branch, the owner runs `tools/handoff.py <id>`, which
-   writes the three files the family needs (the app's entry for formcompiler's `apps/`, its row for FormPortal's
-   catalogue and its row for formadaptor's `spec/ids.json`) and the app's approved row. The owner adds that row to
+   writes the files the family needs (the app's entry for formcompiler's `apps/`, its row for FormPortal's
+   catalogue, its hue for FormPortal's `design/app-hues.json` when its products row names one, and its row for
+   formadaptor's `spec/ids.json`) and the app's approved row. The owner adds that row to
    `registry/approved.json` in the same pull request: the id, the fork in nodemode-dev, the original repository
    and author it credits, the commit, the version, who approved it, the date and the hand-off's record. Then the
    owner merges.
@@ -90,8 +91,8 @@ F="--formcompiler ../formcompiler --formadaptor ../formadaptor --formportal ../f
 python3 tools/check.py $F submissions/<id>    # one submission
 python3 tools/check.py $F --changed           # what this branch changes against origin/main (--base to change)
 python3 tools/check.py $F --all               # every submission
-python3 tools/handoff.py <id>                 # dist/handoff/<id>/: the three files, the approved row, three pull request texts
-python3 tools/handoff.py <id> --preview <dir> # only the three files, into a new or empty <dir>; nothing else
+python3 tools/handoff.py <id>                 # dist/handoff/<id>/: the family's files, the approved row, three pull request texts
+python3 tools/handoff.py <id> --preview <dir> # only the family's files, into a new or empty <dir>; nothing else
 ```
 
 `--markdown <file>` writes the report as markdown as well, which `verify` puts in its job summary and an owner can
