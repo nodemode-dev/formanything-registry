@@ -546,6 +546,16 @@ def obtain_tree(ctx: Context, out: Outcome) -> None:
         out.notes.append(f"not read: {shown}")
 
 
+def template_holder() -> str:
+    try:
+        data = json.loads((registry.KIT / "template" / "TEMPLATE.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ""
+    block = data.get("licence") if isinstance(data, dict) else None
+    holder = block.get("holder") if isinstance(block, dict) else None
+    return holder.strip() if isinstance(holder, str) else ""
+
+
 @check(2)
 def check_repository(ctx: Context, out: Outcome) -> None:
     sub = ctx.submission
@@ -559,6 +569,10 @@ def check_repository(ctx: Context, out: Outcome) -> None:
     origin_owner = (registry.parse_repository(origin) or ("", ""))[0]
     if origin_owner.lower() != sub["origin"]["login"].lower():
         out.notes.append(f"origin.login is {sub['origin']['login']} and {origin} belongs to {origin_owner}: the owners confirm that {sub['origin']['login']} speaks for {origin_owner} before maintainer access to {kept} goes to {sub['origin']['login']}")
+    holder = template_holder()
+    credited = {str(sub["author"]).strip().casefold(), str(sub["origin"]["author"]).strip().casefold()}
+    if holder and holder.casefold() in credited and not registry.in_organisation(sub["repository"]):
+        out.notes.append(f"for the owners' review: the credit names {holder}, the name the kit's template is written with, and {sub['repository']} is not in {registry.FORK_OWNER}; ask the submitter who made the app before the fork credits it")
     licences, _ = registry.load_licences()
     spdx = sub["licence"]
     row = registry.licence_row(licences, spdx)

@@ -2,6 +2,18 @@
 
 Why the registry's tools, schemas, data files and workflows are the way they are. Newest entry first.
 
+## Check 2 notes a credit that still names the template's holder · 0.12.1 (check.py, ../docs/REVIEWING.md, ../SUBMITTING.md)
+
+An app made with FormAnything's New starts with the kit template's notice, whose copyright line names NodeAgentc, Inc., and Submit read the author from it. A person outside nodemode-dev who changed nothing there submitted `"author": "NodeAgentc, Inc."`, in `author` and in `origin.author`, and all eight checks passed: no check can know who made an app, and none said the credit looked like the template's. Found by taking an app made with New, in a repository of `example-person`, through FormAnything's Submit against these tools with formcompiler, formadaptor and FormPortal beside them.
+
+`check_repository` now adds a note for the owners' review when the holder in `kit/template/TEMPLATE.json` (`licence.holder`, read by `template_holder`; an unreadable file gives no note) is the submission's `author` or `origin.author` and the repository is not in nodemode-dev. It is a note and not a failure: the family's own apps are credited that way rightly, an outside app might be too, and who made an app is for the owners to ask, not for a tool to decide. Nothing a submission passed before fails now, the report's shape (`--json`, `--markdown`) is unchanged, and FormAnything's Submit shows the note with check 2's others.
+
+`template_holder` sits above `check_repository`'s `@check(2)` line. A first edit put it under the decorator, which made the helper check 2; the run on the example submission stopped at once with a TypeError and showed it.
+
+FormAnything 0.12.1 asks for the name in its Submit step, so the note is for submissions made by hand or with an older FormAnything. The reviewing guide tells the owners what to do with it, and the submitting guide's `author` row says to give your own name.
+
+Run: `check.py` on the example submission in a scratch clone, with the template's name (all eight pass, the note is there) and with a person's name (all eight pass, no note), `--json` read back as before, `check_kit.py`, `registry.py check`, the tools compile, and the self-check workflow's steps.
+
 ## formcompiler's check runs with the modules it imports · 0.11.0 (check.py, handoff.py)
 
 Check 4 and the hand-off run formcompiler's `scripts/registry.py check` in a temporary copy, and copied only that one file. Since formcompiler 0.33 (8 December) `registry.py` imports `stage` from beside it, so in the copy it stopped at an import error: check 4 kept its PASS with the traceback's last line as a note ("failed on other entries, not on this one"), and the hand-off said formcompiler "accepts" the entry. Found by taking an app made with FormAnything 0.11.0 through Submit against a clone of this branch. Both now copy every `.py` file of formcompiler's `scripts/`; a run that ends in a traceback is an error in check 4 (a check that does not run does not pass) and "refuses" in the hand-off, with the line that says why. Run here: the made app's submission, check 4 with formcompiler 0.34.6 ("48 entries, 48 valid"), and the hand-off's preview, which writes the four files and says "accepts".

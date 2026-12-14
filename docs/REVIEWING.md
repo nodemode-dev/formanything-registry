@@ -25,7 +25,10 @@ rule, the file and the line.
 - [ ] The repository's history agrees: no imported blocks of foreign code, no assets that look lifted, no file
       names, strings or formats that only make sense copied from another product.
 - [ ] Other products are named only in `alt_of`, in `PROVENANCE.md` or as a file format.
-- [ ] `origin` credits the right repository and author, especially when the submitted repository is a fork.
+- [ ] `origin` credits the right repository and author, especially when the submitted repository is a fork. An app
+      made with FormAnything's New starts with the template's notice, which names NodeAgentc, Inc.: when the credit
+      still says so and the repository is not in nodemode-dev, check 2 notes it for this review. Ask the submitter
+      who made the app, and have the name put right in `submission.json` before approving.
 - [ ] Any account may submit, organisations included. When the pull request's author, the repository's owner and
       `origin.login` are not the same account (check 2 notes it, and whether the owner is an organisation), the
       author shows they may speak for the owner (a member of the organisation, or a word from the owner in the
