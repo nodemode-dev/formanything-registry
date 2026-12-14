@@ -41,7 +41,7 @@ rule, the file and the line.
 - [ ] It starts, does its main job, saves and opens its files, and closes cleanly with nothing left running.
 - [ ] Every network call is named in the README's Network section; first-run downloads ask first.
 - [ ] No tracking, telemetry, advertising or updater of its own.
-- [ ] It looks like the family: dark by default, tokens, inline icons, no flash on start, plain words.
+- [ ] It looks like the family: dark by default, tokens, inline icons, no flash on start, plain words. From the kit of FormAnything 0.11.0, check 3's notes say it plainly: 4.23 (the family's shell: menu bar, sidebar with the brand, Home, Preferences and Help), 4.19 (the 26 themes with FORM-DARK, the accent with readable text), 4.20 (interface size), 1.7 (a hue and ports of its own, not another app's), 6.21 and 6.22 (dock 2.3.1, finder 1.2.0, Grok). A note on any of these is a question for the author before approval; the app's screens beside a family app's settle the rest.
 - [ ] Its skills, MCP server and agent manifest describe what it really does.
 
 ## 4. Licence
