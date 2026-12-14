@@ -780,7 +780,8 @@ def run_formcompiler_check(ctx: Context, out: Outcome) -> None:
     copy = ctx.work / "formcompiler"
     (copy / "scripts").mkdir(parents=True)
     (copy / "apps").mkdir()
-    shutil.copyfile(script, copy / "scripts" / "registry.py")
+    for p in sorted((fc / "scripts").glob("*.py")):
+        shutil.copyfile(p, copy / "scripts" / p.name)
     for p in sorted((fc / "apps").glob("*.json")):
         shutil.copyfile(p, copy / "apps" / p.name)
     proposed = registry.proposed_entry(ctx.entry, ctx.submission)
@@ -795,7 +796,9 @@ def run_formcompiler_check(ctx: Context, out: Outcome) -> None:
         out.error("entry.formcompiler", f"{problem} (formcompiler's scripts/registry.py check, with repository {proposed['repository']})", ctx.tree_file(ctx.entry_rel), json_line(ctx.entry_text, *keys))
     summary = lines[-1] if lines else f"exited {done.returncode}"
     out.notes.append(f"formcompiler's scripts/registry.py check on the proposed entry, with repository {proposed['repository']}: {summary}")
-    if done.returncode != 0 and not ours:
+    if done.returncode != 0 and not ours and "Traceback (most recent call last)" in done.stderr:
+        out.error("entry.formcompiler", f"formcompiler's scripts/registry.py check did not run ({summary}), and a check that does not run does not pass: make --formcompiler a whole, current checkout of formcompiler and run again")
+    elif done.returncode != 0 and not ours:
         out.notes.append("formcompiler's check failed on other entries, not on this one")
 
 

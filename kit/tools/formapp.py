@@ -2211,17 +2211,19 @@ def pick_hue(given: str | None, app_id: str, family: dict) -> str:
         if near:
             raise NewError(f"the hue {hue} is {near[0][0]}'s ({near[0][1]}) or too close to it: choose another")
         return hue
-    start = sum(ord(c) * (i + 1) for i, c in enumerate(app_id)) % 360
+    seed = sum(ord(c) * (i + 1) for i, c in enumerate(app_id))
+    free: list[str] = []
     best, gap = "", -1
     for step in range(72):
-        for light in (0.66, 0.6, 0.72):
-            hue = hsl_hex(((start + step * 5) % 360) / 360, 0.72, light)
-            far = min((hue_distance(hue, h) for _, h in hues), default=255)
-            if far >= 40:
-                return hue
-            if far > gap:
-                best, gap = hue, far
-    return best
+        for sat in (0.72, 0.55):
+            for light in (0.66, 0.6, 0.72):
+                hue = hsl_hex((step * 5) / 360, sat, light)
+                far = min((hue_distance(hue, h) for _, h in hues), default=255)
+                if far >= 40:
+                    free.append(hue)
+                if far > gap:
+                    best, gap = hue, far
+    return free[seed % len(free)] if free else best
 
 
 def new_values(args: argparse.Namespace, data: dict, taken: set[str], family: dict) -> dict[str, str]:

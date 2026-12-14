@@ -2,6 +2,10 @@
 
 Why the registry's tools, schemas, data files and workflows are the way they are. Newest entry first.
 
+## formcompiler's check runs with the modules it imports · 0.11.0 (check.py, handoff.py)
+
+Check 4 and the hand-off run formcompiler's `scripts/registry.py check` in a temporary copy, and copied only that one file. Since formcompiler 0.33 (8 December) `registry.py` imports `stage` from beside it, so in the copy it stopped at an import error: check 4 kept its PASS with the traceback's last line as a note ("failed on other entries, not on this one"), and the hand-off said formcompiler "accepts" the entry. Found by taking an app made with FormAnything 0.11.0 through Submit against a clone of this branch. Both now copy every `.py` file of formcompiler's `scripts/`; a run that ends in a traceback is an error in check 4 (a check that does not run does not pass) and "refuses" in the hand-off, with the line that says why. Run here: the made app's submission, check 4 with formcompiler 0.34.6 ("48 entries, 48 valid"), and the hand-off's preview, which writes the four files and says "accepts".
+
 ## Check 4 reads the products row's hue apart from FormPortal's schema · 0.11.0 (check.py, ../POLICY.md)
 
 An app made with the kit of FormAnything 0.11.0 has `hue` in `apps/products-row.json`, and FormPortal's products schema, which check 4 runs the row through, has no such field (hues live in `design/app-hues.json`), so every such app would have failed. `check_products_row` takes `hue` out of the row before the schema reads it, and `check_hue` refuses a hue that is not `#rrggbb` in lower case (FormPortal's `markup.ts` takes nothing else) and marks for the owners one that another app already has in FormPortal's file. A taken hue is not refused: which app keeps a colour is the owners' call, as a licence off the list is.
