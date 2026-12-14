@@ -2,6 +2,14 @@
 
 Why the registry's tools, schemas, data files and workflows are the way they are. Newest entry first.
 
+## Check 4 reads the products row's hue apart from FormPortal's schema · 0.11.0 (check.py, ../POLICY.md)
+
+An app made with the kit of FormAnything 0.11.0 has `hue` in `apps/products-row.json`, and FormPortal's products schema, which check 4 runs the row through, has no such field (hues live in `design/app-hues.json`), so every such app would have failed. `check_products_row` takes `hue` out of the row before the schema reads it, and `check_hue` refuses a hue that is not `#rrggbb` in lower case (FormPortal's `markup.ts` takes nothing else) and marks for the owners one that another app already has in FormPortal's file. A taken hue is not refused: which app keeps a colour is the owners' call, as a licence off the list is.
+
+## The hand-off carries the app's hue to FormPortal, and keeps it out of the products row · 0.11.0 (handoff.py)
+
+FormAnything 0.11.0's kit gives every new app a hue of its own (its accent, and its colour in FormPortal) and writes it into `apps/products-row.json` as `hue`, a field the kit's row schema now names. FormPortal keeps hues apart from its products list, in `design/app-hues.json` (only `#rrggbb`), and its products schema has no `hue`, so a row carrying one would be refused there. `products_row` now drops `hue`, and when the row names a well-formed one the hand-off writes a fourth file, `formportal/design/app-hue.json` (`{"<id>": "#rrggbb"}`), which the FormPortal pull request text names as the line to add. The file is part of the hand-off's record, as the other three are. A row with no hue gets a line in that text asking the author for one no family app has.
+
 ## The security page names the archive refusal and the candidate environment · 0.7.0 (SECURITY.md)
 
 `SECURITY.md` says what the registry guards, and two things belong there: an archive in the app is now refused unopened, and `candidate`'s guard by an owner's approval holds only once its environment exists, which it does not yet. The page now says the environment, with both owners as required reviewers, is made before the workflow first runs and that the workflow is not started until then. Read by hand against `candidate.yml`: its `resolve` job names `environment: candidate`, `build` needs `resolve`, both jobs carry the repository guard, and the workflow's token is `contents: read`.

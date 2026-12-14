@@ -1,7 +1,17 @@
 .ui-topbar { position: relative; z-index: var(--z-chrome); display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-3); min-width: 0; padding: 0 var(--space-2); border-bottom: var(--line-w) solid var(--line-0); background: var(--surface-1); }
 :root[data-shell="mac"] .ui-topbar { padding-left: var(--mac-buttons-w); }
-.ui-brand { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); font-size: var(--fs-13); font-weight: var(--fw-bold); }
-.ui-topbar-tools { display: flex; align-items: center; gap: var(--space-1); }
+.ui-top-l { display: flex; align-items: center; gap: var(--space-1); min-width: 0; height: 100%; }
+.ui-wordmark { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); height: var(--ctl-md); padding: 0 var(--space-2); border: 0; border-radius: var(--radius); background: transparent; color: var(--text-primary); font-size: var(--fs-13); font-weight: var(--fw-bold); white-space: nowrap; cursor: pointer; }
+.ui-wordmark:hover { background: var(--bg-hover); }
+.ui-mark { flex: none; width: var(--icon-lg); height: var(--icon-lg); }
+.ui-menubar { display: flex; align-items: center; gap: var(--space-hair); min-width: 0; height: 100%; }
+.ui-menubar-btn { flex: none; height: var(--ctl-md); padding: 0 var(--space-2); border: 0; border-radius: var(--radius); background: transparent; color: var(--text-secondary); font: inherit; font-size: var(--fs-13); white-space: nowrap; cursor: default; }
+.ui-menubar-btn:hover, .ui-menubar-btn[aria-expanded="true"] { background: var(--bg-tertiary); color: var(--text-primary); }
+.ui-top-mid { position: absolute; top: 0; bottom: 0; left: 50%; display: flex; align-items: center; max-width: 30%; transform: translateX(-50%); pointer-events: none; }
+.ui-top-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); font-size: var(--fs-13); }
+.ui-topbar-tools { grid-column: 3; display: flex; align-items: center; gap: var(--space-1); }
+.ui-topbar-tools .ui-icon-btn { border-color: var(--line-2); background: var(--surface-0); color: var(--text-primary); }
+.ui-topbar-tools .ui-icon-btn:hover { background: var(--bg-tertiary); }
 .ui-topbar-gap { width: var(--space-2); }
 .ui-menu-wrap { position: relative; display: flex; }
-.ui-menu-btn[aria-expanded="true"] { background: var(--bg-hover); color: var(--text-primary); }
+@media (max-width: 860px) { .ui-menubar { display: none; } .ui-top-mid { display: none; } }

@@ -3,6 +3,7 @@ import json
 import subprocess
 import threading
 import time
+from pathlib import Path
 
 from app.core import guard
 from app.services import agent_lookup, agent_programs, terminal
@@ -232,6 +233,7 @@ def _drain(proc: subprocess.Popen, gen: int) -> None:
 def _drop_token() -> None:
     if CHAT.token:
         guard.revoke_run_token(CHAT.token)
+        agent_programs.drop_files(CHAT.token)
         CHAT.token = ""
 
 
@@ -251,13 +253,11 @@ def start(mode: str = "ask", fresh: bool = False, port: int | None = None) -> di
             CHAT.log.clear()
         publish({"type": "reset"}, keep=False)
     CHAT.mode = mode
-    url = agent_programs.mcp_url(port or terminal.note_port(None))
-    config_json = json.dumps({"mcpServers": {agent_programs.SERVER: {"type": "http", "url": url, "headers": {agent_programs.HEADER: "${" + agent_programs.TOKEN_VAR + "}"}}}})
-    args = [found.path, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-            "--permission-prompt-tool", "stdio", "--permission-mode", MODES[mode], "--mcp-config", config_json, "--strict-mcp-config",
-            "--allowedTools", f"mcp__{agent_programs.SERVER}", "--append-system-prompt", NOTE]
-    if CHAT.session:
-        args += ["--resume", CHAT.session]
+    port = port or terminal.note_port(None)
+    url = agent_programs.mcp_url(port)
+    before = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+              "--permission-prompt-tool", "stdio", "--permission-mode", MODES[mode], "--strict-mcp-config"]
+    after = ["--resume", CHAT.session] if CHAT.session else []
     CHAT.gen += 1
     gen = CHAT.gen
     CHAT.stderr_tail.clear()
@@ -265,9 +265,11 @@ def start(mode: str = "ask", fresh: bool = False, port: int | None = None) -> di
     set_state("starting")
     CHAT.token = guard.issue_run_token(agent_programs.SCOPE, "chat")
     env = agent_lookup.child_env(found.path, base=terminal.base_env(), extra={agent_programs.TOKEN_VAR: CHAT.token, agent_programs.MCP_URL_VAR: url}, shell_timeout=agent_programs.SHELL_WAIT)
+    folder = terminal.workdir()
     try:
-        proc = subprocess.Popen(agent_programs.start_words(args), cwd=terminal.workdir(), env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1)
-    except (OSError, LookupError) as exc:
+        argv = agent_programs.claude_argv(found.path, before, after, port, CHAT.token, NOTE, Path(folder), env)
+        proc = subprocess.Popen(argv, cwd=folder, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1)
+    except (OSError, ValueError) as exc:
         _drop_token()
         set_state("exited")
         raise RuntimeError(f"Claude Code could not start: {exc}")

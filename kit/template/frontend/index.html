@@ -1,33 +1,57 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="dark" data-profile="form-dark" data-oled>
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="dark light">
   <title>FormStarter</title>
-  <link rel="icon" href="data:,">
+  <link rel="icon" type="image/svg+xml" href="/mark.svg">
   <link rel="preload" href="/fonts/inter/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/inter/inter-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="/fonts/inter/inter-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
   <style>
-    :root { background: #111111; }
-    :root[data-theme="light"] { background: #ecebe6; }
+    :root { background: var(--ui-first, #000000); }
     html, body { height: 100%; margin: 0; overflow: hidden; }
     #app { visibility: hidden; }
     body.app-ready #app { visibility: visible; }
   </style>
   <script>
-try {
-  if (localStorage.getItem('formstarter.theme') === 'light') document.documentElement.dataset.theme = 'light';
-} catch (e) {}
+(function () {
+  var grounds = { 'form-dark': '#000000', 'studio': '#111111', 'nodemode-dark': '#0a0a0a', 'light': '#ecebe6', 'harbor-dark': '#0d1117', 'midnight': '#0b1020', 'forest': '#0c130e', 'ember': '#140d0a', 'violet': '#100b1c', 'slate': '#101418', 'mono': '#0e0e0e', 'sand': '#efe8da', 'ocean': '#06131c', 'rose': '#170b10', 'terminal': '#050d05', 'contrast': '#000000', 'amoled': '#000000', 'paper': '#f4f4f2', 'mist': '#e6eaef', 'sage': '#e5ebe2', 'blossom': '#f1e6e8', 'graphite': '#16171a', 'dusk': '#15121c', 'fjord': '#1b212b', 'aurora': '#0a1716', 'cocoa': '#1a1411' };
+  var lights = { 'light': 1, 'sand': 1, 'paper': 1, 'mist': 1, 'sage': 1, 'blossom': 1 };
+  var oleds = { 'form-dark': 1, 'amoled': 1 };
+  var hue = '#b5c99a', profile = 'form-dark', accent = null;
+  try {
+    var saved = localStorage.getItem('formstarter.theme');
+    if (saved === 'dark') saved = 'studio';
+    if (saved && grounds[saved]) profile = saved;
+    var tint = localStorage.getItem('formstarter.accent');
+    if (tint && /^#[0-9a-fA-F]{6}$/.test(tint)) accent = tint.toLowerCase();
+  } catch (e) {}
+  var mode = lights[profile] ? 'light' : 'dark';
+  var root = document.documentElement;
+  root.setAttribute('data-profile', profile);
+  root.setAttribute('data-theme', mode);
+  if (oleds[profile]) root.setAttribute('data-oled', '');
+  else root.removeAttribute('data-oled');
+  root.style.colorScheme = mode;
+  root.style.setProperty('--ui-first', grounds[profile]);
+  var n = parseInt((accent || hue).slice(1), 16), k = accent || mode === 'dark' ? 1 : 0.62;
+  var lin = function (c) { var s = Math.round(c * k) / 255; return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4); };
+  var lum = 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
+  if (accent) root.style.setProperty('--accent-color', accent);
+  root.style.setProperty('--accent-contrast', (lum + 0.05) / 0.05 >= 1.05 / (lum + 0.05) ? '#000000' : '#ffffff');
+})();
 if ('__TAURI_INTERNALS__' in window && /^Mac/.test(navigator.platform || '')) document.documentElement.dataset.shell = 'mac';
   </script>
   <link rel="stylesheet" href="/src/styles/fonts.css">
   <link rel="stylesheet" href="/src/styles/tokens.css">
+  <link rel="stylesheet" href="/src/styles/themes.css">
   <link rel="stylesheet" href="/src/styles/shell.css">
   <link rel="stylesheet" href="/src/styles/topbar.css">
   <link rel="stylesheet" href="/src/styles/menu.css">
-  <link rel="stylesheet" href="/src/styles/panel.css">
+  <link rel="stylesheet" href="/src/styles/sidebar.css">
+  <link rel="stylesheet" href="/src/styles/pages.css">
   <link rel="stylesheet" href="/src/styles/notes.css">
   <link rel="stylesheet" href="/src/styles/status.css">
   <link rel="stylesheet" href="/src/styles/scrollbars.css">
@@ -36,6 +60,7 @@ if ('__TAURI_INTERNALS__' in window && /^Mac/.test(navigator.platform || '')) do
   <link rel="stylesheet" href="/src/styles/controls.css">
   <link rel="stylesheet" href="/src/styles/dialogs.css">
   <link rel="stylesheet" href="/src/styles/palette.css">
+  <link rel="stylesheet" href="/src/styles/prefs.css">
 </head>
 <body>
   <div id="app"></div>

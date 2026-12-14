@@ -93,6 +93,10 @@ export function store(key: string, value: string): void {
   try { localStorage.setItem(key, value); } catch { return; }
 }
 
+export function unstore(key: string): void {
+  try { localStorage.removeItem(key); } catch { return; }
+}
+
 export function revealApp(): void {
   if (document.body.classList.contains('app-ready')) return;
   requestAnimationFrame(() => requestAnimationFrame(() => {

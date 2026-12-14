@@ -2,6 +2,26 @@
 
 Living record of decisions and removed context for the desktop shell, newest first. Read before editing.
 
+## The window's first colour is FORM-DARK's, and the crash page uses the app's hue · kit fix family-themes (src/reveal.rs, src/window_state.rs)
+
+FORM-DARK is the family's default theme, so the window's background before the page paints (`reveal::BACKGROUND`) is true black, as the splash and the page's head script are; Studio Dark's #111111 showed for a frame before. The page the shell draws itself when the web view stops working uses FORM-DARK's colours and the app's hue, with the text on its button black or white by the hue's luminance (`formapp new` writes both).
+
+## Interface size is the web view's own zoom · kit fix interface-size (src/ui_scale.rs, src/main.rs, build.rs, capabilities/default.json)
+
+`ui_scale.rs` is the family's file, copied whole: the scale (0.5 to 2) is kept in `ui-scale.json` in the config folder and applied with the web view's page zoom from the main window's `on_page_load`, before its other work there, so a start or a reload draws at the kept size from the first frame and text stays sharp. `ui_scale_get` and `ui_scale_set` are app commands, so they are in `build.rs`'s manifest and allowed in the capability with `core:webview:allow-set-webview-zoom`. The minimum window size stays as it is whatever the scale (the family's known limit).
+
+## The AppImage adds itself to the applications menu · kit fix desktop-entry (src/desktop_entry.rs, src/main.rs, build.rs, capabilities/default.json)
+
+`desktop_entry.rs` is the family's file, copied whole and never edited. On Linux, inside an AppImage only (`APPIMAGE` set), `sync` writes `~/.local/share/applications/ai.nodemode.formstarter.desktop` with `Exec` and `TryExec` at the AppImage, the hicolor icons copied out of it, the `DESKTOP` spec's `Categories` (`Utility;` here: an app made from the template sets its own, from freedesktop.org's registered categories) and `StartupWMClass`, and rewrites it when the AppImage has moved. It runs in `setup`, after the Wayland restart, and remembers what it did for the window. The file `desktop-entry-off` in the config folder turns it off. `desktop_entry_status` and `desktop_entry_set(on)` are in `invoke_handler`, `build.rs`'s `APP_COMMANDS` and the capability; on macOS and Windows they answer `{ "outcome": "none", "appimage": false, "enabled": false, "path": "" }`.
+
+## The AppImage uses the system's Wayland libraries · kit fix wayland-appimage (src/system_wayland.rs, src/main.rs)
+
+An AppImage carries libwayland from the machine it was built on, and on a newer desktop the system's Mesa EGL driver then fails with "Could not create default EGL display: EGL_BAD_PARAMETER" before the window shows. `system_wayland.rs` is the family's file with FormStarter's names: inside an AppImage it finds the system's libwayland copies and starts the shell once more with them in `LD_PRELOAD`, which the web view's processes and the engine inherit; it is the first thing `main()` does on Linux, so nothing runs twice. `FORMSTARTER_BUNDLED_WAYLAND=1` keeps the AppImage's own copies. The deb and rpm are not affected.
+
+## The Windows installer ends a running engine first · kit fix installer-engine-stop (windows/hooks.nsh, tauri.conf.json)
+
+The engine is the frozen one-folder program in the `engine` resource, `formstarter-engine.exe`, which the installer replaces. Installing over a running copy, or uninstalling it, met that file in use and stopped with "Error opening file for writing". `windows/hooks.nsh` gives NSIS a `NSIS_HOOK_PREINSTALL` and a `NSIS_HOOK_PREUNINSTALL` that run `"$SYSDIR\taskkill.exe" /F /T /IM formstarter-engine.exe` (the full path, so no other `taskkill` on the PATH is used), drop its exit code (`Pop $0`) and wait 800 ms for Windows to let go of the files; `bundle.windows.nsis.installerHooks` names the file. The MSI is not changed.
+
 ## The Mac window buttons sit in the middle of the window's 40 pixel top bar · 0.9.0 (src/traffic_lights.rs)
 
 `traffic_lights.rs` centred the buttons in a 38 pixel row, the height of the title bar of the app the module came from, while this window's top bar is `--topbar-h`, 40 pixels: the buttons sat a pixel above the middle of the bar beside them. `ROW` is now 40. The window holds the buttons' corner free itself (see `frontend/HASHOUT_LOG.md`); the shell is otherwise unchanged. Read, not run: no Mac is available here, and no lane builds the shell.

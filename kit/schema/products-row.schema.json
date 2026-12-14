@@ -18,6 +18,7 @@
     "identifier": {"type": "string", "pattern": "^[a-z0-9]+(\\.[a-z0-9-]+)+$", "description": "The bundle identifier, the same as in src-tauri/tauri.conf.json."},
     "repository": {"type": "string", "pattern": "^https://github\\.com/[^/]+/[^/]+$", "description": "The repository FormPortal links to: https://github.com/nodemode-dev/<repo> for an approved app."},
     "licence": {"type": "string", "minLength": 1, "description": "The SPDX id of the app's licence."},
+    "hue": {"type": "string", "pattern": "^(#[0-9a-f]{6}|spectrum)$", "description": "The app's hue: its accent and its colour in FormPortal (FormPortal's app-hues.json), #rrggbb in lower case, or spectrum for the family's gradient. No other family app's (kit/family.json)."},
     "project_extensions": {"type": "array", "uniqueItems": true, "items": {"type": "string", "pattern": "^\\.[a-z0-9]+$"}, "description": "The file extensions of the app's own project files."},
     "minimum_os": {
       "type": "object",

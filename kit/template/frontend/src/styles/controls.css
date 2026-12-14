@@ -4,8 +4,13 @@
 .ui-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); height: var(--ctl-md); padding: 0 var(--space-3); border: var(--line-w) solid var(--line-2); border-radius: var(--radius); background: var(--surface-1); color: var(--text-primary); font: inherit; font-size: var(--fs-12); white-space: nowrap; cursor: pointer; }
 .ui-btn:hover { background: var(--surface-raised); }
 .ui-btn:disabled { opacity: 0.45; cursor: default; }
-.ui-btn-primary { border-color: var(--accent-color); background: var(--accent-color); color: var(--text-on-accent); }
-.ui-btn-primary:hover { background: var(--accent-ink); }
+.ui-btn-primary { border-color: var(--text-primary); background: var(--text-primary); color: var(--bg-primary); font-weight: var(--fw-medium); }
+.ui-btn-primary:hover { border-color: var(--text-secondary); background: var(--text-secondary); color: var(--bg-primary); }
+.ui-btn-accent { border-color: var(--accent-color); background: var(--accent-color); color: var(--text-on-accent); }
+.ui-btn-accent:hover { background: var(--accent-color); color: var(--text-on-accent); filter: brightness(1.12); }
+.ui-btn-wide { justify-content: flex-start; width: 100%; height: var(--ctl); padding: 0 var(--space-4); font-size: var(--fs-13); }
+.ui-link-row { display: flex; align-items: center; justify-content: space-between; width: 100%; height: var(--ctl); padding: 0 var(--space-2); border: 0; border-radius: var(--radius); background: transparent; color: var(--text-secondary); font: inherit; font-size: var(--fs-12); cursor: pointer; }
+.ui-link-row:hover { background: var(--bg-hover); color: var(--text-primary); }
 
 .ui-icon-btn { display: inline-grid; place-items: center; width: var(--ctl-md); height: var(--ctl-md); padding: 0; border: var(--line-w) solid transparent; border-radius: var(--radius); background: transparent; color: var(--text-secondary); cursor: pointer; }
 .ui-icon-btn:hover { background: var(--bg-hover); color: var(--text-primary); }

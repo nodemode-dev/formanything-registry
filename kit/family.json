@@ -1,0 +1,305 @@
+{
+  "format": "form-family",
+  "format_version": 1,
+  "about": "The Form family's apps as the kit knows them: each app's catalogue id, display name, hue (its colour in FormPortal and its accent, #rrggbb, or spectrum for the family's gradient) and the ports it listens on by default. formapp new refuses an id, hue or port listed here and picks free ones by default; formapp validate warns (clause 1.7) when an app's own hue or ports are another app's. An owner adds each approved app in the pull request that releases it.",
+  "reserved_ports": {
+    "note": "Ports no new app takes: the template's own and the outside programs family apps talk to.",
+    "ports": [6280, 6281, 8280, 11434, 8188, 1234]
+  },
+  "apps": [
+    {
+      "id": "formanything",
+      "name": "FormAnything",
+      "hue": "spectrum",
+      "ports": [6269, 6270, 8269]
+    },
+    {
+      "id": "format",
+      "name": "FormAT",
+      "hue": "#e6c34a",
+      "ports": [5490, 8490]
+    },
+    {
+      "id": "formavatar",
+      "name": "FormAvatar",
+      "hue": "#ff52a8",
+      "ports": [6320, 8420]
+    },
+    {
+      "id": "formbench",
+      "name": "FormBench",
+      "hue": "#5ee0e0",
+      "ports": []
+    },
+    {
+      "id": "formblocks",
+      "name": "FormBlocks",
+      "hue": "#ffa040",
+      "ports": [5410, 8410]
+    },
+    {
+      "id": "formcad",
+      "name": "FormCAD",
+      "hue": "#9a7bd8",
+      "ports": [5290, 5291, 8290]
+    },
+    {
+      "id": "formcel",
+      "name": "FormCel",
+      "hue": "#3ecf8e",
+      "ports": [5199, 8199]
+    },
+    {
+      "id": "formchem",
+      "name": "FormChem",
+      "hue": "#f57e95",
+      "ports": [5220, 8220]
+    },
+    {
+      "id": "formcite",
+      "name": "FormCite",
+      "hue": "#ff7f66",
+      "ports": [5330, 8330]
+    },
+    {
+      "id": "formcompiler",
+      "name": "FormCompiler",
+      "ports": [],
+      "hue": "#9aa6b8"
+    },
+    {
+      "id": "formcraft",
+      "name": "FormCraft",
+      "hue": "#9f75e7",
+      "ports": [5400, 8400]
+    },
+    {
+      "id": "formcut",
+      "name": "FormCut",
+      "hue": "#ffae2b",
+      "ports": [3040, 8040]
+    },
+    {
+      "id": "formdam",
+      "name": "FormDAM",
+      "hue": "#7fdc6a",
+      "ports": [5173, 8000]
+    },
+    {
+      "id": "formdeck",
+      "name": "FormDeck",
+      "hue": "#c8ee4f",
+      "ports": [5197, 8197]
+    },
+    {
+      "id": "formdepth",
+      "name": "FormDepth",
+      "hue": "#ff5e3d",
+      "ports": [5294, 8294]
+    },
+    {
+      "id": "formdesign",
+      "name": "FormDesign",
+      "hue": "#ff6fae",
+      "ports": [5196, 8196]
+    },
+    {
+      "id": "formencoder",
+      "name": "FormEncoder",
+      "hue": "#f2545b",
+      "ports": [5270, 8270]
+    },
+    {
+      "id": "formext",
+      "name": "Form.ext",
+      "hue": "#4f6bff",
+      "ports": [5640, 8640]
+    },
+    {
+      "id": "formfabric",
+      "name": "FormFabric",
+      "hue": "#eda146",
+      "ports": [5380, 8380]
+    },
+    {
+      "id": "formledger",
+      "name": "FormLedger",
+      "hue": "#9a8cff",
+      "ports": [5340, 8340]
+    },
+    {
+      "id": "formlingo",
+      "name": "FormLingo",
+      "hue": "#9af04c",
+      "ports": [5430, 5431, 8430]
+    },
+    {
+      "id": "formlit",
+      "name": "FormLit",
+      "hue": "#5cb8ff",
+      "ports": [5390, 8390]
+    },
+    {
+      "id": "formmark",
+      "name": "FormMark",
+      "hue": "#e8b546",
+      "ports": []
+    },
+    {
+      "id": "formmcp",
+      "name": "FormMCP",
+      "hue": "#9fe7ff",
+      "ports": [5620, 5625]
+    },
+    {
+      "id": "formmd",
+      "name": "Form.md",
+      "hue": "#d8d2c4",
+      "ports": [5750, 8750]
+    },
+    {
+      "id": "formmorpheus",
+      "name": "FormMorpheus",
+      "hue": "#857cf3",
+      "ports": [5194, 9494]
+    },
+    {
+      "id": "formnet",
+      "name": "FormNET",
+      "hue": "#8681dd",
+      "ports": [5186, 8760, 8761]
+    },
+    {
+      "id": "formpath",
+      "name": "FormPath",
+      "hue": "#ff8a4c",
+      "ports": [5230, 8230]
+    },
+    {
+      "id": "formpdf",
+      "name": "FormPDF",
+      "hue": "#ff5d7a",
+      "ports": [5198, 8198]
+    },
+    {
+      "id": "formportal",
+      "name": "FormPortal",
+      "hue": "#eef0f4",
+      "ports": [3250]
+    },
+    {
+      "id": "formpromo",
+      "name": "FormPromo",
+      "hue": "#ff4f7a",
+      "ports": [8350]
+    },
+    {
+      "id": "formpublisher",
+      "name": "FormPublisher",
+      "hue": "#5fe07a",
+      "ports": [5280, 8280]
+    },
+    {
+      "id": "formrec",
+      "name": "FormREC",
+      "hue": "#b06cf0",
+      "ports": [8770, 8776]
+    },
+    {
+      "id": "formref",
+      "name": "FormRef",
+      "hue": "#c9a27a",
+      "ports": [5320, 8320]
+    },
+    {
+      "id": "formrig",
+      "name": "FormRig",
+      "hue": "#de72ba",
+      "ports": [5370, 8370]
+    },
+    {
+      "id": "formsculpt",
+      "name": "FormSculpt",
+      "hue": "#f7d08a",
+      "ports": [5260, 8260]
+    },
+    {
+      "id": "formshot",
+      "name": "FormShot",
+      "hue": "#6687ff",
+      "ports": [5300, 8300]
+    },
+    {
+      "id": "formskills",
+      "name": "FormSkills",
+      "hue": "#ffc069",
+      "ports": [5630]
+    },
+    {
+      "id": "formslot",
+      "name": "FormSlot",
+      "hue": "#aa75d2",
+      "ports": []
+    },
+    {
+      "id": "formsocial",
+      "name": "FormSocial",
+      "hue": "#4aa3ff",
+      "ports": [5760, 8790]
+    },
+    {
+      "id": "formsubstrate",
+      "name": "FormSubstrate",
+      "hue": "#a077e0",
+      "ports": [5650, 5655, 8761]
+    },
+    {
+      "id": "formsurface",
+      "name": "FormSurface",
+      "hue": "#f58f7c",
+      "ports": [5176, 8766]
+    },
+    {
+      "id": "formtools",
+      "name": "FormTools",
+      "hue": "#de6c94",
+      "ports": [5360, 8360]
+    },
+    {
+      "id": "formtray",
+      "name": "FormTray",
+      "hue": "#e08bd8",
+      "ports": [5610]
+    },
+    {
+      "id": "formtxt",
+      "name": "FormTxt",
+      "hue": "#7aa2ff",
+      "ports": [5210, 8210]
+    },
+    {
+      "id": "formvfx",
+      "name": "FormVFX",
+      "hue": "#d86bff",
+      "ports": [5250, 8250]
+    },
+    {
+      "id": "formvis",
+      "name": "FormVis",
+      "hue": "#a98bf0",
+      "ports": [5190, 8190]
+    },
+    {
+      "id": "formwav",
+      "name": "FormWav",
+      "hue": "#1fe5c0",
+      "ports": [3060, 8060]
+    },
+    {
+      "id": "formweb",
+      "name": "FormWeb",
+      "hue": "#36d3f5",
+      "ports": [5240, 8240]
+    }
+  ]
+}

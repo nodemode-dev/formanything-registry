@@ -14,11 +14,6 @@ class BlockedBody(BaseModel):
     blocked: bool
 
 
-class PolicyBody(BaseModel):
-    client: str = Field(min_length=1, max_length=consent.NAME_MAX)
-    policy: str = Field(max_length=20)
-
-
 class Result(BaseModel):
     allowed: bool
     once: bool = True
@@ -35,7 +30,7 @@ def read() -> dict:
 
 
 @router.post("/agents/choice")
-def choice(body: ChoiceBody) -> dict:
+async def choice(body: ChoiceBody) -> dict:
     try:
         return consent.set_choice(body.value)
     except ValueError as exc:
@@ -43,19 +38,11 @@ def choice(body: ChoiceBody) -> dict:
 
 
 @router.post("/agents/blocked")
-def blocked(body: BlockedBody) -> dict:
+async def blocked(body: BlockedBody) -> dict:
     current = consent.state()["choice"]
     if body.blocked:
         return consent.set_choice("blocked")
     return consent.set_choice("ask") if current == "blocked" else consent.state()
-
-
-@router.post("/agents/policy")
-def policy(body: PolicyBody) -> dict:
-    try:
-        return consent.set_policy(body.client, body.policy)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc))
 
 
 @router.get("/mcp/bridge/questions")
@@ -64,7 +51,7 @@ def questions() -> dict:
 
 
 @router.post("/mcp/bridge/result")
-def result(body: ResultBody) -> dict:
+async def result(body: ResultBody) -> dict:
     if not consent.answer(body.id, body.result.allowed, body.result.allowed and not body.result.once):
         raise HTTPException(status_code=404, detail="That question is no longer waiting: it was answered, withdrawn or timed out.")
     return {"ok": True}

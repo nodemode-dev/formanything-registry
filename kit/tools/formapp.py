@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import colorsys
 import json
 import os
 import re
@@ -22,6 +23,8 @@ CLAUSES: list[tuple[str, str, str, str]] = [
     ("1.3", "MUST", "review", "one kind of work, network use said plainly, no tracking, looks like the family"),
     ("1.4", "MUST", "review", "built from its own public source by formcompiler in contract mode on three systems"),
     ("1.5", "SHOULD", "tool", "an app made from the template keeps none of the template's names"),
+    ("1.6", "SHOULD", "tool", "the kind is the app's own, not the template's starter"),
+    ("1.7", "SHOULD", "tool", "the hue and the ports are the app's own: no other family app uses them"),
     ("2.1", "MUST", "tool", "the launcher is at the root, executable, with a bash shebang"),
     ("2.2", "MUST", "tool", "the launcher handles boot, install, install-desktop, desktop dev and build, doctor, mcp, agents, help"),
     ("2.3", "SHOULD", "tool", "the launcher handles backend, frontend, build, serve, freeze, clean, version"),
@@ -61,6 +64,11 @@ CLAUSES: list[tuple[str, str, str, str]] = [
     ("4.16", "SHOULD", "tool", "no raw colour literal in CSS outside a custom property and the dock module"),
     ("4.17", "SHOULD", "tool", "the frozen engine entry answers --selfcheck"),
     ("4.18", "SHOULD", "tool", "the preview port is the window port plus one"),
+    ("4.19", "SHOULD", "tool", "the family's 26 themes, FORM-DARK the default and true black, and the accent with readable text on it"),
+    ("4.20", "SHOULD", "tool", "interface size: the shell's page zoom, Zoom In, Zoom Out and Actual Size"),
+    ("4.21", "SHOULD", "tool", "the Linux AppImage uses the system's Wayland and adds itself to the applications menu"),
+    ("4.22", "SHOULD", "tool", "the Windows installer stops a running engine first"),
+    ("4.23", "SHOULD", "tool", "the window is the family's shell: menu bar, sidebar with the brand, Home, Preferences and Help"),
     ("5.1", "MUST", "review", "one command catalogue feeds palette, MCP tools, command line and skill references"),
     ("5.2", "MUST", "review", "every command has a title, a description and a read-only flag"),
     ("5.3", "MUST", "tool", "an MCP server lists tools and a pack carries the generated tool or command reference"),
@@ -85,6 +93,8 @@ CLAUSES: list[tuple[str, str, str, str]] = [
     ("6.18", "SHOULD", "tool", "launcher arms for the four agent programs and agents status"),
     ("6.19", "SHOULD", "tool", "the dock offers Claude Code, Codex, Cursor and Antigravity"),
     ("6.20", "SHOULD", "review", "each program's tab gets the address and its own token without touching the repository"),
+    ("6.21", "SHOULD", "tool", "dock module 2.3.1 or later and the agent finder 1.2.0 or later"),
+    ("6.22", "SHOULD", "tool", "Grok is the fifth agent program: a launcher arm, agents install and a dock tab"),
     ("7.1", "MUST", "tool", "the version keeps x.yy.z"),
     ("7.2", "MUST", "tool", "every version site holds the same version"),
     ("7.3", "SHOULD", "tool", "CHANGELOG.md has a section for the current version"),
@@ -217,6 +227,15 @@ LOOKS_AND_CHANGE: dict[str, tuple[str, str]] = {
     "11.6": ("the keys and values of catalog in apps/<app>.json, and identifier in tauri.conf.json", "Fill catalog by the patterns of the clause; catalog.identifier is the identifier in tauri.conf.json."),
     "11.7": ("apps/products-row.json, against schema/products-row.schema.json and the entry's catalog", "Write the row's id, kind, identifier, licence and project_extensions as the entry's catalog has them, and correct the field the finding names."),
     "12.2": ("apps/form-app.json, when it is there, for its version", "Set its version to the app's version, or remove the copy."),
+    "1.6": ("catalog.kind in apps/<app>.json and kind in apps/products-row.json", "Write one word of your own for the kind of work the app does (editor, viewer, audio, notes), the same in both files."),
+    "1.7": ("the hue in apps/products-row.json or --app-hue in frontend/src/styles/tokens.css, the window and preview ports in frontend/vite.config.ts and the engine port in backend/app/core/config.py, against kit/family.json", "Choose a hue and ports no family app uses (formapp new picks free ones), and write them at every place the template wrote its own."),
+    "4.19": ("frontend/src for the family's theme ids, FORM-DARK the default and data-oled, and --accent-contrast", "Take the template's themes.css, the head script of its index.html and its ui/themes.ts (kit fix family-themes)."),
+    "4.20": ("src-tauri/src/ui_scale.rs and frontend/src for the formai:ui-scale event and the zoom commands", "Take the template's ui_scale.rs, ui-scale.ts, boot-scale.ts and interface-size.ts (kit fix interface-size)."),
+    "4.21": ("src-tauri/src for system_wayland.rs and desktop_entry.rs, and their calls", "Take the template's two files and their calls in main.rs (kit fixes wayland-appimage and desktop-entry)."),
+    "4.22": ("src-tauri/tauri.conf.json for bundle.windows.nsis.installerHooks and the file it names", "Take the template's src-tauri/windows/hooks.nsh with the app's engine name and name it in tauri.conf.json (kit fix installer-engine-stop)."),
+    "4.23": ("frontend/index.html and frontend/src for a menu bar and the words by nodemode.ai, Preferences and Help", "Take the template's shell: app.ts, ui/pages.ts, ui/menubar.ts, ui/home.ts, ui/help.ts and their styles (kit fix family-shell)."),
+    "6.21": ("frontend/src/dock/MANIFEST.json's version and backend/app/services/agent_lookup.py's VERSION", "Copy the dock module 2.3.1 and the finder 1.2.0 from the template whole (kit fixes dock-2-3-1 and finder-1-2-0)."),
+    "6.22": ("the launcher and its .bat twin for a grok arm, setup/agents.py for Grok's config.toml, the manifest's dock tabs and frontend/src/dock-adapter.ts for grok", "Repeat what the template does for Grok (kit fix grok)."),
 }
 
 
@@ -1149,6 +1168,149 @@ def check_programs(app: App, r: Report) -> None:
             r.fail("6.19", f"frontend/src/dock-adapter.ts does not offer {', '.join(absent)}", "frontend/src/dock-adapter.ts")
 
 
+FAMILY_FILE = Path(__file__).resolve().parent.parent / "family.json"
+HUE_RE = re.compile(r"^#[0-9a-f]{6}\Z")
+TEMPLATE_KIND = "starter"
+THEME_IDS = ("form-dark", "amoled")
+FINDER_MIN = (1, 2, 0)
+FAMILY_DOCK_MIN = (2, 3, 1)
+
+
+def load_family(path: Path = FAMILY_FILE) -> dict:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"apps": [], "reserved": set()}
+    if not isinstance(data, dict) or data.get("format") != "form-family" or not isinstance(data.get("apps"), list):
+        return {"apps": [], "reserved": set()}
+    apps = []
+    for a in data["apps"]:
+        if isinstance(a, dict) and isinstance(a.get("id"), str):
+            ports = [p for p in a.get("ports") or [] if isinstance(p, int)]
+            hue = a.get("hue") if isinstance(a.get("hue"), str) else None
+            apps.append({"id": a["id"].lower(), "name": str(a.get("name") or a["id"]), "hue": hue.lower() if hue else None, "ports": ports})
+    reserved = data.get("reserved_ports", {}).get("ports", []) if isinstance(data.get("reserved_ports"), dict) else []
+    return {"apps": apps, "reserved": {p for p in reserved if isinstance(p, int)}}
+
+
+def hue_distance(a: str, b: str) -> int:
+    x, y = int(a[1:], 16), int(b[1:], 16)
+    return max(abs(((x >> s) & 255) - ((y >> s) & 255)) for s in (16, 8, 0))
+
+
+def app_ports(app: App) -> dict[str, int]:
+    found: dict[str, int] = {}
+    vite_rel = next((f"frontend/vite.config.{x}" for x in ("ts", "mts", "js", "mjs") if app.is_file(f"frontend/vite.config.{x}")), None)
+    vite = app.text(vite_rel) if vite_rel else None
+    if vite:
+        for block in ("server", "preview"):
+            got = top_level_block(vite, block)
+            port = re.search(r"\bport\s*:\s*([^,\n}]+)", got[0]) if got else None
+            n = port_number(vite, port.group(1).strip()) if port else None
+            if n is not None:
+                found["window" if block == "server" else "preview"] = n
+    config = app.text("backend/app/core/config.py") or ""
+    m = re.search(r"^[A-Z_]*PORT[A-Z_]*\s*=\s*(?:int\([^)]*?)?([0-9]{4,5})\b", config, re.MULTILINE)
+    if m:
+        found["engine"] = int(m.group(1))
+    return found
+
+
+def app_hue(app: App) -> str | None:
+    row = app.json("apps/products-row.json")
+    if isinstance(row, dict) and isinstance(row.get("hue"), str):
+        return row["hue"].lower()
+    m = re.search(r"--app-hue\s*:\s*(#[0-9a-fA-F]{6})\b", app.text("frontend/src/styles/tokens.css") or "")
+    return m.group(1).lower() if m else None
+
+
+def finder_version(app: App) -> tuple[int, ...] | None:
+    m = re.search(r"^VERSION\s*=\s*[\"']([0-9.]+)[\"']", app.text("backend/app/services/agent_lookup.py") or "", re.MULTILINE)
+    return version_tuple(m.group(1)) if m else None
+
+
+def check_family(app: App, r: Report) -> None:
+    r.check("1.6", "1.7", "4.19", "4.20", "4.21", "4.22", "4.23", "6.21", "6.22")
+    lid = (app.name or "").lower()
+    entry_rel = f"apps/{app.name}.json"
+    entry = app.json(entry_rel) if app.name else None
+    cat = entry.get("catalog") if isinstance(entry, dict) and isinstance(entry.get("catalog"), dict) else {}
+    row = app.json("apps/products-row.json")
+    for rel, value, text in ((entry_rel, cat.get("kind"), app.text(entry_rel)), ("apps/products-row.json", row.get("kind") if isinstance(row, dict) else None, app.text("apps/products-row.json"))):
+        if value == TEMPLATE_KIND and lid != "formstarter":
+            r.fail("1.6", f"the kind is still the template's {TEMPLATE_KIND!r}", rel, json_line(text, "kind"))
+    family = load_family()
+    others = [a for a in family["apps"] if a["id"] != lid]
+    hue = app_hue(app) or next((a["hue"] for a in family["apps"] if a["id"] == lid and a["hue"]), None)
+    if hue is None:
+        r.fail("1.7", "no hue: neither apps/products-row.json's hue nor --app-hue in the tokens file", "apps/products-row.json")
+    elif not HUE_RE.match(hue) and hue != "spectrum":
+        r.fail("1.7", f"the hue {hue} is not #rrggbb", "apps/products-row.json", json_line(app.text("apps/products-row.json"), "hue"))
+    elif HUE_RE.match(hue):
+        near = [a for a in others if a["hue"] and HUE_RE.match(a["hue"]) and hue_distance(hue, a["hue"]) < 12]
+        if near:
+            r.fail("1.7", f"the hue {hue} is {near[0]['name']}'s ({near[0]['hue']}) or too close to it", "apps/products-row.json", json_line(app.text("apps/products-row.json"), "hue"))
+    if lid != "formstarter":
+        taken = {p: a["name"] for a in others for p in a["ports"]}
+        for role, port in sorted(app_ports(app).items()):
+            if port in taken:
+                r.fail("1.7", f"the {role} port {port} is {taken[port]}'s", "frontend/vite.config.ts" if role != "engine" else "backend/app/core/config.py")
+            elif port in family["reserved"]:
+                r.fail("1.7", f"the {role} port {port} is reserved in kit/family.json (the template's own, or an outside program's)", "frontend/vite.config.ts" if role != "engine" else "backend/app/core/config.py")
+    styles = "\n".join(app.text(f) or "" for f in app.files() if f.startswith("frontend/src/") and f.endswith((".css", ".ts")) and not f.startswith("frontend/src/dock/"))
+    html = app.text("frontend/index.html") or ""
+    for theme in THEME_IDS:
+        if not re.search(r"[\"']" + theme + r"[\"']", styles):
+            r.fail("4.19", f"the window does not offer the family theme {theme}", "frontend/src")
+    if not re.search(r"form-dark", html):
+        r.fail("4.19", "index.html's head script does not start in FORM-DARK", "frontend/index.html", line_of(html, r"<script>"))
+    if "--accent-contrast" not in styles:
+        r.fail("4.19", "no --accent-contrast: text on the accent is not chosen for the accent", "frontend/src/styles")
+    window = styles + "\n" + html
+    for word, what in ((r"menubar", "menu bar"), (r"by nodemode\.ai", "brand line saying by nodemode.ai"), (r"Preferences", "Preferences"), (r"\bHelp\b", "Help")):
+        if not re.search(word, window):
+            r.fail("4.23", f"the window has no {what}", "frontend/src")
+    rust = "\n".join(app.text(f) or "" for f in app.files() if f.startswith("src-tauri/src/") and f.endswith(".rs"))
+    if not app.is_file("src-tauri/src/ui_scale.rs") or "ui_scale_set" not in rust:
+        r.fail("4.20", "the shell has no ui_scale.rs with ui_scale_set registered", "src-tauri/src/ui_scale.rs")
+    if "formai:ui-scale" not in styles:
+        r.fail("4.20", "the window has no ui-scale.ts (event formai:ui-scale)", "frontend/src")
+    if not re.search(r"Actual Size", styles):
+        r.fail("4.20", "no Actual Size command (Ctrl or Cmd and 0)", "frontend/src")
+    if "BUNDLED_WAYLAND" not in rust:
+        r.fail("4.21", "the shell does not use the system's Wayland in the AppImage (system_wayland.rs)", "src-tauri/src")
+    if "desktop_entry_status" not in rust:
+        r.fail("4.21", "the shell does not add the AppImage to the applications menu (desktop_entry.rs)", "src-tauri/src")
+    conf = app.json("src-tauri/tauri.conf.json")
+    hooks = (((conf.get("bundle") or {}).get("windows") or {}).get("nsis") or {}).get("installerHooks") if isinstance(conf, dict) else None
+    if not isinstance(hooks, str) or not app.is_file(f"src-tauri/{hooks}"):
+        r.fail("4.22", "bundle.windows.nsis.installerHooks names no hooks file that stops the engine", "src-tauri/tauri.conf.json")
+    elif "taskkill" not in (app.text(f"src-tauri/{hooks}") or ""):
+        r.fail("4.22", "the installer hooks do not end the engine with taskkill", f"src-tauri/{hooks}")
+    dm = app.json("frontend/src/dock/MANIFEST.json")
+    dock_v = version_tuple(dm.get("version")) if isinstance(dm, dict) else None
+    if dock_v is not None and dock_v < FAMILY_DOCK_MIN:
+        r.fail("6.21", f"the dock module is {dm.get('version')}, older than 2.3.1", "frontend/src/dock/MANIFEST.json", json_line(app.text("frontend/src/dock/MANIFEST.json"), "version"))
+    finder = finder_version(app)
+    if app.is_file("backend/app/services/agent_lookup.py") and (finder is None or finder < FINDER_MIN):
+        r.fail("6.21", "the agent finder is older than 1.2.0", "backend/app/services/agent_lookup.py", line_of(app.text("backend/app/services/agent_lookup.py"), r"^VERSION"))
+    if app.name:
+        if "grok" not in launcher_arms(app.text(app.name) or ""):
+            r.fail("6.22", "the launcher has no grok arm", app.name)
+        twin = app.text(f"{app.name}.bat")
+        if twin is not None and not re.search(r'"%CMD%"=="grok"', twin, re.IGNORECASE):
+            r.fail("6.22", "the batch twin has no grok arm", f"{app.name}.bat")
+    if not re.search(r"\.grok", app.text("setup/agents.py") or ""):
+        r.fail("6.22", "agents install does not register the server in Grok's ~/.grok/config.toml", "setup/agents.py")
+    man = app.json("agents/manifest.json")
+    dock = man.get("dock") if isinstance(man, dict) else None
+    if isinstance(dock, dict) and dock.get("present") is True:
+        if "grok" not in (dock.get("tabs") or []):
+            r.fail("6.22", "the manifest's dock tabs do not name grok", "agents/manifest.json", json_line(app.text("agents/manifest.json"), "tabs"))
+        if "'grok'" not in (app.text("frontend/src/dock-adapter.ts") or ""):
+            r.fail("6.22", "frontend/src/dock-adapter.ts does not offer grok", "frontend/src/dock-adapter.ts")
+
+
 FAMILY_VERSION_RE = re.compile(r"^[0-9]\.(?:0|[1-9][0-9]?)\.[0-9](?:-(?:beta|rc)\.[0-9]+)?\Z")
 
 
@@ -1598,7 +1760,7 @@ def check_entry(app: App, r: Report) -> None:
         r.fail("12.2", f"version is {fa.get('version')!r}, not {r.version}", "apps/form-app.json", json_line(app.text("apps/form-app.json"), "version"))
 
 
-CHECKS = [check_name, check_template_names, check_launcher, check_layout, check_engine_window, check_agents, check_skills_dock, check_programs, check_versions, check_licences, check_laws, check_entry]
+CHECKS = [check_name, check_template_names, check_launcher, check_layout, check_engine_window, check_agents, check_skills_dock, check_programs, check_family, check_versions, check_licences, check_laws, check_entry]
 
 
 def validate(folder: Path, shown: str) -> dict:
@@ -1735,7 +1897,7 @@ def cmd_entry(args: argparse.Namespace) -> int:
 
 TEMPLATE_DIR = Path(__file__).resolve().parent.parent / "template"
 TEMPLATE_MAP = "TEMPLATE.json"
-TEMPLATE_FIELDS = ["id", "name", "env_prefix", "identifier", "window_port", "preview_port", "engine_port", "version", "kind", "summary", "licence"]
+TEMPLATE_FIELDS = ["id", "name", "env_prefix", "identifier", "window_port", "preview_port", "engine_port", "version", "kind", "summary", "licence", "hue"]
 TOKEN_MATCHES = {"text", "number", "keyed"}
 
 
@@ -2006,7 +2168,63 @@ def port_value(label: str, value: int) -> int:
     return value
 
 
-def new_values(args: argparse.Namespace, data: dict, taken: set[str]) -> dict[str, str]:
+FIRST_WINDOW, FIRST_ENGINE, PORT_STEP, PORT_TRIES = 6300, 8300, 10, 160
+
+
+def own_kind(app_id: str) -> str:
+    rest = app_id[4:] if app_id.startswith("form") else app_id
+    rest = re.sub(r"[0-9]", "", rest)
+    return rest if KIND_RE.match(rest) and rest != TEMPLATE_KIND else "app"
+
+
+def free_ports(taken: set[int]) -> tuple[int, int]:
+    for n in range(PORT_TRIES):
+        window, engine = FIRST_WINDOW + n * PORT_STEP, FIRST_ENGINE + n * PORT_STEP
+        if not {window, window + 1, engine} & taken:
+            return window, engine
+    raise NewError("no free block of ports was found from 6300 to 7900: give --window-port and --engine-port")
+
+
+def hue_ink(hue: str) -> str:
+    n = int(hue[1:], 16)
+
+    def lin(c: int) -> float:
+        s = c / 255
+        return s / 12.92 if s <= 0.03928 else ((s + 0.055) / 1.055) ** 2.4
+
+    lum = 0.2126 * lin((n >> 16) & 255) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255)
+    return "#000000" if (lum + 0.05) / 0.05 >= 1.05 / (lum + 0.05) else "#ffffff"
+
+
+def hsl_hex(h: float, s: float, l: float) -> str:
+    r, g, b = colorsys.hls_to_rgb(h, l, s)
+    return "#%02x%02x%02x" % (round(r * 255), round(g * 255), round(b * 255))
+
+
+def pick_hue(given: str | None, app_id: str, family: dict) -> str:
+    hues = [(a["name"], a["hue"]) for a in family["apps"] if a["hue"] and HUE_RE.match(a["hue"])]
+    if given is not None:
+        hue = given.lower()
+        if not HUE_RE.match(hue):
+            raise NewError(f"the hue {given!r} is not a colour written #rrggbb")
+        near = [(name, h) for name, h in hues if hue_distance(hue, h) < 12]
+        if near:
+            raise NewError(f"the hue {hue} is {near[0][0]}'s ({near[0][1]}) or too close to it: choose another")
+        return hue
+    start = sum(ord(c) * (i + 1) for i, c in enumerate(app_id)) % 360
+    best, gap = "", -1
+    for step in range(72):
+        for light in (0.66, 0.6, 0.72):
+            hue = hsl_hex(((start + step * 5) % 360) / 360, 0.72, light)
+            far = min((hue_distance(hue, h) for _, h in hues), default=255)
+            if far >= 40:
+                return hue
+            if far > gap:
+                best, gap = hue, far
+    return best
+
+
+def new_values(args: argparse.Namespace, data: dict, taken: set[str], family: dict) -> dict[str, str]:
     base = data["template"]
     app_id = args.id
     if not NEW_NAME_RE.match(app_id):
@@ -2027,21 +2245,37 @@ def new_values(args: argparse.Namespace, data: dict, taken: set[str]) -> dict[st
         raise NewError(f"the identifier {identifier!r} does not match ^[a-z0-9]+(\\.[a-z0-9-]+)+$")
     if identifier == base["identifier"]:
         raise NewError(f"the identifier {identifier!r} is the template's own")
-    kind = args.kind or str(base["kind"])
+    kind = args.kind or own_kind(app_id)
     if not KIND_RE.match(kind):
         raise NewError(f"the kind {kind!r} does not match ^[a-z][a-z-]{{1,23}}$")
+    if kind == str(base["kind"]):
+        raise NewError(f"the kind {kind!r} is the template's own: give one word for the kind of work the app does, such as editor, viewer or audio")
     summary = str(base["summary"]) if args.summary is None else args.summary
     if not 1 <= len(summary) <= 160 or not summary.isprintable() or SUMMARY_BANNED.intersection(summary) or PICTOGRAPH_RE.search(summary):
         raise NewError("the summary is one printable line of 1 to 160 characters, without quotes, backslashes, <, >, &, `, $, dashes U+2013 or U+2014, or pictographs")
     licence = args.licence or str(base["licence"])
     if not SPDX_ID_RE.match(licence):
         raise NewError(f"the licence {licence!r} is not an SPDX id as the registry's submission takes one: a letter or digit, then 1 to 40 letters, digits, dots, plus signs and hyphens (MIT, GPL-3.0-only, EUPL-1.2)")
-    window = port_value("window", int(base["window_port"]) if args.window_port is None else args.window_port)
+    taken_ports = {p: a["name"] for a in family["apps"] for p in a["ports"]}
+    reserved = family["reserved"] | {int(base["window_port"]), int(base["preview_port"]), int(base["engine_port"])}
+    given = {p for p in (args.window_port, args.window_port + 1 if args.window_port else None, args.engine_port) if p}
+    free_window, free_engine = free_ports(set(taken_ports) | reserved | given)
+    window = free_window if args.window_port is None else args.window_port
+    engine = free_engine if args.engine_port is None else args.engine_port
+    window = port_value("window", window)
     preview = port_value("preview", window + 1)
-    engine = port_value("engine", int(base["engine_port"]) if args.engine_port is None else args.engine_port)
+    engine = port_value("engine", engine)
     if engine in (window, preview):
         raise NewError(f"the engine port {engine} is the window port {window} or the preview port {preview}")
+    for label, port in (("window", window), ("preview", preview), ("engine", engine)):
+        if port in taken_ports:
+            raise NewError(f"the {label} port {port} is {taken_ports[port]}'s: leave the ports out and new picks free ones, or give others")
+        if port in reserved:
+            raise NewError(f"the {label} port {port} is reserved (the template's own, or an outside program's): leave the ports out and new picks free ones, or give others")
+    hue = pick_hue(args.hue, app_id, family)
     return {
+        "hue": hue,
+        "hue_page": f"--accent-color:{hue};--text-on-accent:{hue_ink(hue)}",
         "id": app_id,
         "name": name,
         "env": app_id.upper(),
@@ -2172,8 +2406,9 @@ def cmd_new(args: argparse.Namespace) -> int:
     template = Path(args.template) if args.template else TEMPLATE_DIR
     try:
         data = load_template(template)
-        taken = family_ids(Path(args.family_ids)) if args.family_ids else set()
-        values = new_values(args, data, taken)
+        family = load_family()
+        taken = (family_ids(Path(args.family_ids)) if args.family_ids else set()) | {a["id"] for a in family["apps"]}
+        values = new_values(args, data, taken, family)
         licences = load_licences(LICENCES_DIR)
         chosen = licence_plan(template, data, values, licences, LICENCES_DIR)
         overrides, licence_row = chosen["overrides"], chosen["row"]
@@ -2192,10 +2427,10 @@ def cmd_new(args: argparse.Namespace) -> int:
         return 1
     notes = licence_notes(values["licence"], licence_row)
     if args.json:
-        print(json.dumps({"path": str(root), "id": values["id"], "name": values["name"], "files": files, "licence": values["licence"], "notes": notes}, indent=2, ensure_ascii=False))
+        print(json.dumps({"path": str(root), "id": values["id"], "name": values["name"], "files": files, "licence": values["licence"], "kind": values["kind"], "hue": values["hue"], "ports": {"window": int(values["window_port"]), "preview": int(values["preview_port"]), "engine": int(values["engine_port"])}, "notes": notes}, indent=2, ensure_ascii=False))
         return 0
     print(f"made {root}: {values['name']} ({values['id']}) from the {data['template']['name']} template")
-    print(f"  identifier {values['identifier']} · window {values['window_port']} · preview {values['preview_port']} · engine {values['engine_port']} · kind {values['kind']} · licence {values['licence']}")
+    print(f"  identifier {values['identifier']} · window {values['window_port']} · preview {values['preview_port']} · engine {values['engine_port']} · kind {values['kind']} · hue {values['hue']} · licence {values['licence']}")
     print(f"  {len(files)} files; nothing was installed, built or regenerated")
     for note in notes:
         print(f"note: {note}")
@@ -2220,12 +2455,13 @@ def main(argv: list[str] | None = None) -> int:
     n.add_argument("--id", required=True, help="the catalogue id, launcher and registry name: lower-case letters and digits")
     n.add_argument("--name", required=True, help="the display name, one word: FormDemo")
     n.add_argument("--identifier", help="the bundle identifier (default ai.nodemode.<id>)")
-    n.add_argument("--kind", help="the catalogue kind (default the template's)")
+    n.add_argument("--kind", help="the catalogue kind, one word for the kind of work (default the id without form, or app; never the template's starter)")
+    n.add_argument("--hue", help="the app's hue, its accent and its colour in FormPortal, #rrggbb (default one chosen from the id, far from every family app's hue in kit/family.json)")
     n.add_argument("--summary", help="the one-line catalogue summary (default the template's)")
     n.add_argument("--licence", "--license", dest="licence", help="the SPDX id of the app's licence (default the template's, Apache-2.0); the kit writes the text of Apache-2.0, MIT, BSD-2-Clause, BSD-3-Clause, ISC, MPL-2.0, GPL-3.0-only and GPL-3.0-or-later, and for any other id a placeholder LICENSE the author replaces")
-    n.add_argument("--window-port", type=int, help="the window's port; the preview takes the next one (default the template's)")
-    n.add_argument("--engine-port", type=int, help="the engine's port (default the template's)")
-    n.add_argument("--family-ids", help="a file of ids the family's apps already use: one per line, or JSON (a list of ids, or of objects with id or app, or an object with apps)")
+    n.add_argument("--window-port", type=int, help="the window's port; the preview takes the next one (default, with the engine's: the first block from 6300 and 8300, in steps of ten, that no family app in kit/family.json uses)")
+    n.add_argument("--engine-port", type=int, help="the engine's port (default as for the window's)")
+    n.add_argument("--family-ids", help="a file of more ids the family's apps already use, beside kit/family.json's: one per line, or JSON (a list of ids, or of objects with id or app, or an object with apps)")
     n.add_argument("--json", action="store_true", help="print {path, id, name, files, licence, notes} as JSON, or {error} when nothing was made")
     n.add_argument("--template", help=argparse.SUPPRESS)
     n.set_defaults(fn=cmd_new)

@@ -41,8 +41,8 @@
   --dock-term-font-size: var(--fs-13);
 }
 
-:root[data-ft-dock="open"]:not([data-ft-dock-side="right"]) .ui-app { --ui-dock-h: min(var(--ft-dock-size, 280px), 70vh); }
-:root[data-ft-dock="open"][data-ft-dock-side="right"] .ui-app { --ui-dock-w: min(var(--ft-dock-wsize, 440px), 60vw); }
+:root[data-ft-dock="open"]:not([data-ft-dock-side="right"]) .ui-app { --ui-dock-h: min(var(--ft-dock-size, 280px), 70vh / var(--ui-zoom, 1)); }
+:root[data-ft-dock="open"][data-ft-dock-side="right"] .ui-app { --ui-dock-w: min(var(--ft-dock-wsize, 440px), 60vw / var(--ui-zoom, 1)); }
 
 .ui-app > .ft-dock { grid-area: 3 / 1 / 4 / 3; min-width: 0; min-height: 0; }
 :root[data-ft-dock-side="right"] .ui-app > .ui-panel { grid-area: 2 / 1 / 4 / 2; }
@@ -67,3 +67,4 @@
 .ft-dock .ft-dock-menu-row { max-width: 100%; }
 .ft-dock .ft-dock-stage > .ft-term[hidden] { display: block; position: absolute; top: var(--dock-space-1); left: var(--dock-space-2); right: var(--dock-space-2); bottom: 0; height: auto; visibility: hidden; pointer-events: none; }
 .ft-dock .ft-dock-menu-how, .ft-dock .ft-dock-menu-cmd { max-width: 100%; overflow-wrap: anywhere; }
+.ft-consent .ft-consent-notes { max-height: 50vh; overflow-y: auto; overflow-wrap: anywhere; overscroll-behavior: contain; }

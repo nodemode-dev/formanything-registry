@@ -36,6 +36,8 @@ FormStarter keeps a list of notes. You add a note, remove one or clear the list,
   </tr>
 </table>
 
+It looks like every Form app from its first boot: the mark, the name and the menus (File, Edit, View, Notes, Window, Help) in the top bar with the page's title and the square tool buttons; a sidebar with the brand, Home, Notes and Commands, Create, and Preferences and Help at its foot; Home with a greeting, the hero card, stat cards and recent notes; the family's 26 themes with FORM-DARK first and its own hue as accent; interface size from 50% to 200%; and the agent dock with Claude Code, Codex, Cursor, Antigravity and Grok.
+
 ## Quick start
 
 **Requires:** Node 22.12 or newer and Python 3.12 or newer; Rust only for the desktop app.
@@ -62,15 +64,15 @@ The desktop app: `./formstarter install-desktop`, then `./formstarter desktop de
 ```sh
 ./formstarter mcp                       # the MCP server on stdio
 ./formstarter cli help                  # the command line over the same catalogue
-./formstarter agents install [--dry-run]   # register the server with Claude Code, Codex, Cursor and Antigravity
+./formstarter agents install [--dry-run]   # register the server with Claude Code, Codex, Cursor, Antigravity and Grok
 ./formstarter agents sync | check       # write or check agents/manifest.json, the command reference and the mirrors
 ```
 
-A checkout already names the server for Claude Code ([`.mcp.json`](.mcp.json)), Cursor ([`.cursor/mcp.json`](.cursor/mcp.json)) and Codex ([`.codex/config.toml`](.codex/config.toml)). Two skill packs live in [`skills/`](skills): `formstarter-harness`, for changing this code, and `formstarter-driving`, for using the running app; its `references/command-catalogue.md` lists every tool and command and is written by `agents sync`. The agent dock in the window runs a terminal and the agent programs beside the notes, each tab connected to this engine.
+A checkout already names the server for Claude Code and Grok ([`.mcp.json`](.mcp.json)), Antigravity ([`.agents/mcp_config.json`](.agents/mcp_config.json)), Cursor ([`.cursor/mcp.json`](.cursor/mcp.json)) and Codex ([`.codex/config.toml`](.codex/config.toml)). Two skill packs live in [`skills/`](skills): `formstarter-harness`, for changing this code, and `formstarter-driving`, for using the running app; its `references/command-catalogue.md` lists every tool and command and is written by `agents sync`. The agent dock in the window runs a terminal and the five agent programs beside the notes, each tab connected to this engine, and `./formstarter claude`, `codex`, `cursor`, `antigravity` or `grok` starts one in any folder with FormStarter attached.
 
 ## What FormStarter sends over the network
 
-Nothing. It has no account, no telemetry and no update check, and the engine listens on 127.0.0.1 only. When an agent program is missing, the dock shows the line that installs it and never runs it.
+Nothing. It has no account, no telemetry and no update check, and the engine listens on 127.0.0.1 only. When an agent program is missing, the dock shows its maker's install line and runs it in a visible tab only when you press Install.
 
 ## Under the hood
 

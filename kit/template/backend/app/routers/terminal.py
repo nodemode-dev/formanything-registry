@@ -19,11 +19,17 @@ class OpenBody(BaseModel):
 
 
 class AgentBody(BaseModel):
-    kind: Literal["claude", "codex", "cursor", "antigravity"]
+    kind: Literal["claude", "codex", "cursor", "antigravity", "grok"]
     cols: int = Field(100, ge=1, le=10000)
     rows: int = Field(30, ge=1, le=10000)
     prompt: str | None = Field(None, max_length=100_000)
     resume: str | None = Field(None, max_length=200, pattern=r"^[A-Za-z0-9_-]*$")
+
+
+class InstallBody(BaseModel):
+    kind: Literal["claude", "codex", "cursor", "antigravity", "grok"]
+    cols: int = Field(100, ge=1, le=10000)
+    rows: int = Field(30, ge=1, le=10000)
 
 
 def _size(cols: int, rows: int) -> tuple[int, int]:
@@ -105,6 +111,22 @@ async def restart_terminal(sid: str) -> dict:
 async def close_terminal(sid: str) -> dict:
     terminal.close(sid)
     return {"ok": True}
+
+
+@router.post("/agents/install")
+def install_agent(body: InstallBody, request: Request) -> dict:
+    _port(request)
+    if not terminal.available():
+        raise _no_pty()
+    cols, rows = _size(body.cols, body.rows)
+    try:
+        return agent_programs.install_tab(body.kind, cols, rows)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail=f"The install could not start: {exc}")
 
 
 @router.get("/agents/status")

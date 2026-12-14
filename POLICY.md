@@ -47,7 +47,10 @@ decision: that never fails the check, and the owners decide it before approving.
    `nodemode-dev/<repo>`, is accepted by formcompiler's own `scripts/registry.py check`, cloned at run time. The
    entry and `apps/products-row.json` agree with `submission.json` on the id, kind, identifier and licence (the
    entry also on the platforms, the project extensions and, through its version file, the version), both agree on
-   each oldest system they give in `minimum_os`, and the row passes FormPortal's products schema.
+   each oldest system they give in `minimum_os`, and the row passes FormPortal's products schema. The row's `hue`,
+   which the kit writes from 0.11.0 and FormPortal keeps apart in `design/app-hues.json`, is set aside before that
+   schema reads the row: it must be `#rrggbb` in lower case, and one another app already has there is marked for the
+   owners' decision.
 5. **Dependencies.** A lock file is present for each toolchain the entry names: `package-lock.json` for Node, a
    pinned requirements file for Python, `Cargo.lock` for Rust. `NOTICE.md` has a row for every direct dependency,
    build tools included: the `dependencies`, `devDependencies` and `optionalDependencies` of every `package.json`

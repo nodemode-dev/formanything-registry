@@ -2,17 +2,18 @@ from __future__ import annotations
 
 import json
 import os
+import secrets
 import subprocess
 import threading
 import time
 from pathlib import Path
 
 from app.core import config, guard
-from app.services import agent_lookup, batch_words, terminal
+from app.services import agent_lookup, terminal
 
-CONTRACT = "2.2.1"
-KINDS = ("claude", "codex", "cursor", "antigravity")
-OVERRIDES = {"claude": ("FORMSTARTER_CLAUDE_BIN",), "codex": ("FORMSTARTER_CODEX_BIN",), "cursor": ("FORMSTARTER_CURSOR_BIN",), "antigravity": ("FORMSTARTER_ANTIGRAVITY_BIN",)}
+CONTRACT = "2.3.1"
+KINDS = ("claude", "codex", "cursor", "antigravity", "grok")
+OVERRIDES = {"claude": ("FORMSTARTER_CLAUDE_BIN",), "codex": ("FORMSTARTER_CODEX_BIN",), "cursor": ("FORMSTARTER_CURSOR_BIN",), "antigravity": ("FORMSTARTER_ANTIGRAVITY_BIN",), "grok": ("FORMSTARTER_GROK_BIN",)}
 SHELL_WAIT = 10.0
 CHECK_WAIT = 15.0
 CACHE_SECONDS = 60.0
@@ -21,15 +22,18 @@ TOKEN_VAR = "FORMSTARTER_TAB_TOKEN"
 MCP_URL_VAR = "FORMSTARTER_MCP_URL"
 HEADER = "X-FormStarter-Token"
 SCOPE = ("/mcp",)
-OWN_FOLDER = ("cursor", "antigravity")
+OWN_FOLDER = ("cursor", "antigravity", "grok")
+TAB_FILES = {"antigravity": (".agents", "mcp_config.json"), "grok": (".mcp.json",)}
 SKILL = "formstarter-driving"
 SKIP_FILES = {".DS_Store"}
-TITLES = {"claude": "Claude Code", "codex": "Codex", "cursor": "Cursor", "antigravity": "Antigravity"}
+TITLES = {"claude": "Claude Code", "codex": "Codex", "cursor": "Cursor", "antigravity": "Antigravity", "grok": "Grok"}
 NOTE = ("You are running in a tab of the agent dock inside FormStarter, the app open on this computer. "
-        "The formstarter_tab MCP server is that window's engine: its formstarter_* tools act on the notes shown there, and the person sees every change. "
+        "The formstarter_tab MCP server is the engine of that window: its formstarter_* tools act on the notes shown there, and the person sees every change. "
         "Use the formstarter-driving skill when it is available.")
+BESIDE = ".formstarter-tab"
 _cache: dict = {"at": 0.0, "value": None}
 _open_lock = threading.Lock()
+_files: dict[str, list[Path]] = {}
 
 
 def mcp_url(port: int) -> str:
@@ -122,19 +126,25 @@ def _servers(path: Path) -> dict:
     return data
 
 
-def antigravity_file(folder: Path) -> Path:
-    return folder / ".agents" / "mcp_config.json"
+def tab_file(kind: str, folder: Path) -> Path:
+    return folder.joinpath(*TAB_FILES[kind])
 
 
-def write_antigravity(folder: Path, port: int, token: str) -> None:
-    path = antigravity_file(folder)
+def tab_entry(kind: str, port: int, token: str) -> dict:
+    if kind == "grok":
+        return {"type": "http", "url": mcp_url(port), "headers": {HEADER: token}}
+    return {"serverUrl": mcp_url(port), "headers": {HEADER: token}}
+
+
+def write_tab_file(kind: str, folder: Path, port: int, token: str) -> None:
+    path = tab_file(kind, folder)
     data = _servers(path)
-    data.setdefault("mcpServers", {})[SERVER] = {"serverUrl": mcp_url(port), "headers": {HEADER: token}}
+    data.setdefault("mcpServers", {})[SERVER] = tab_entry(kind, port, token)
     _write_private(path, data)
 
 
-def remove_antigravity(folder: Path, token: str) -> None:
-    path = antigravity_file(folder)
+def remove_tab_file(kind: str, folder: Path, token: str) -> None:
+    path = tab_file(kind, folder)
     try:
         data = _servers(path)
         entry = data.get("mcpServers", {}).get(SERVER)
@@ -191,29 +201,113 @@ def write_guide(kind: str, folder: Path) -> None:
         _write_text(folder / ".cursor" / "rules" / "formstarter.mdc", "---\ndescription: FormStarter's agent dock tab\nalwaysApply: true\n---\n\n" + guide_text(kind))
 
 
-def claude_args(port: int, prompt: str | None, resume: str | None) -> list[str]:
-    config_json = json.dumps({"mcpServers": {SERVER: {"type": "http", "url": mcp_url(port), "headers": {HEADER: "${" + TOKEN_VAR + "}"}}}})
-    args = ["--mcp-config", config_json, "--allowedTools", f"mcp__{SERVER}", "--append-system-prompt", NOTE]
-    if resume:
-        args += ["--resume", resume]
-    if prompt:
-        args += ["--", prompt]
-    return args
+def toml_text(value: str) -> str:
+    return f"'{value}'" if "'" not in value and "\n" not in value else json.dumps(value)
 
 
-def codex_args(port: int) -> list[str]:
-    return ["-c", f'mcp_servers.{SERVER}.url="{mcp_url(port)}"',
-            "-c", f'mcp_servers.{SERVER}.env_http_headers={{"{HEADER}"="{TOKEN_VAR}"}}',
-            "-c", f"developer_instructions={json.dumps(NOTE)}"]
+def codex_args(port: int, note: bool = True) -> list[str]:
+    args = ["-c", f"mcp_servers.{SERVER}.url={toml_text(mcp_url(port))}",
+            "-c", f"mcp_servers.{SERVER}.env_http_headers={{{toml_text(HEADER)}={toml_text(TOKEN_VAR)}}}"]
+    return [*args, "-c", f"developer_instructions={toml_text(NOTE)}"] if note else args
 
 
-def start_words(words: list[str]) -> list[str]:
-    if os.name == "nt":
+def _new_private(path: Path, text: str) -> Path:
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as fh:
+        fh.write(text)
+    return path
+
+
+def private_file(token: str, suffix: str, text: str) -> str:
+    path = _new_private(config.data_dir() / "agent-tabs" / "files" / f"{secrets.token_hex(8)}{suffix}", text)
+    _files.setdefault(token, []).append(path)
+    return str(path)
+
+
+def mcp_file(token: str, port: int) -> str:
+    entry = {"type": "http", "url": mcp_url(port), "headers": {HEADER: "${" + TOKEN_VAR + "}"}}
+    return private_file(token, ".json", json.dumps({"mcpServers": {SERVER: entry}}, indent=2) + "\n")
+
+
+def beside(folder: Path, token: str, *paths: str) -> list[str]:
+    out = []
+    for path in paths:
+        copy = _new_private(folder / BESIDE / f"{secrets.token_hex(8)}{Path(path).suffix}", Path(path).read_text(encoding="utf-8"))
+        _files.setdefault(token, []).append(copy)
+        out.append(os.path.join(BESIDE, copy.name))
+    return out
+
+
+def drop_files(token: str) -> None:
+    for path in _files.pop(token, []):
         try:
-            words = batch_words.windows_words(words)
-        except batch_words.Unsafe as err:
-            raise LookupError(str(err)) from None
-    return agent_lookup.start_argv(words)
+            path.unlink()
+            if path.parent.name == BESIDE:
+                path.parent.rmdir()
+        except OSError:
+            continue
+
+
+def claude_argv(path: str, before: list[str], after: list[str], port: int, token: str, note: str, folder: Path, env: dict | None) -> list[str]:
+    def words(mcp: str, how: list[str]) -> list[str]:
+        return [path, *before, "--mcp-config", mcp, "--allowedTools", f"mcp__{SERVER}", *how, *after]
+
+    mcp = mcp_file(token, port)
+    try:
+        return agent_lookup.start_argv(words(mcp, ["--append-system-prompt", note]), env)
+    except agent_lookup.CommandLineRefused:
+        pass
+    filed = private_file(token, ".txt", note)
+    try:
+        return agent_lookup.start_argv(words(mcp, ["--append-system-prompt-file", filed]), env)
+    except agent_lookup.CommandLineRefused:
+        mcp, filed = beside(folder, token, mcp, filed)
+    return agent_lookup.start_argv(words(mcp, ["--append-system-prompt-file", filed]), env)
+
+
+def claude_tab(path: str, port: int, token: str, prompt: str | None, resume: str | None, folder: Path, env: dict) -> tuple[list[str], list[str], str | None]:
+    tail = ["--resume", resume] if resume else []
+    again = claude_argv(path, [], tail, port, token, NOTE, folder, env)
+    if not prompt:
+        return again, again, None
+    try:
+        return claude_argv(path, [], [*tail, "--", prompt], port, token, NOTE, folder, env), again, None
+    except agent_lookup.CommandLineRefused:
+        return again, again, prompt
+
+
+def codex_tab(path: str, port: int, env: dict) -> list[str]:
+    try:
+        return start_words(path, codex_args(port), env)
+    except agent_lookup.CommandLineRefused:
+        return start_words(path, codex_args(port, note=False), env)
+
+
+TYPE_QUIET, TYPE_LIMIT = 0.8, 30.0
+PASTE = ("\x1b[200~", "\x1b[201~")
+
+
+def start_words(path: str, extra: list[str], env: dict | None = None) -> list[str]:
+    return agent_lookup.start_argv([path, *extra], env)
+
+
+def as_typed(prompt: str) -> str:
+    return PASTE[0] + prompt.replace("\r\n", "\n").replace("\r", "\n") + PASTE[1] + "\r"
+
+
+def type_when_ready(session, prompt: str) -> None:
+    def wait() -> None:
+        start = time.monotonic()
+        seen, still = -1, start
+        while time.monotonic() - start < TYPE_LIMIT and session.alive and terminal.SESSIONS.get(session.id) is session:
+            if session.size != seen:
+                seen, still = session.size, time.monotonic()
+            elif seen > 0 and time.monotonic() - still >= TYPE_QUIET:
+                terminal.write(session.id, as_typed(prompt))
+                return
+            time.sleep(0.1)
+
+    threading.Thread(target=wait, name=f"first-message-{session.id}", daemon=True).start()
 
 
 def open_terminal(kind: str, port: int, cols: int, rows: int, prompt: str | None = None, resume: str | None = None) -> dict:
@@ -223,34 +317,69 @@ def open_terminal(kind: str, port: int, cols: int, rows: int, prompt: str | None
         if kind == "claude" and prompt and not resume:
             running = terminal.live("claude")
             if running is not None:
-                terminal.write(running.id, prompt.replace("\r\n", "\n").replace("\r", "\n") + "\r")
+                terminal.write(running.id, as_typed(prompt))
                 return running.describe()
         found = usable(kind)
         if found.state != "runs" or not found.path:
             raise LookupError(said(found))
-        extra = claude_args(port, prompt, resume) if kind == "claude" else codex_args(port) if kind == "codex" else []
-        argv = start_words([found.path, *extra])
         own = tab_folder(kind) if kind in OWN_FOLDER else None
         folder = own or Path(terminal.workdir())
         token = guard.issue_run_token(SCOPE, kind)
         env = agent_lookup.child_env(found.path, base=terminal.base_env(), extra={TOKEN_VAR: token, MCP_URL_VAR: mcp_url(port)}, shell_timeout=SHELL_WAIT)
-        filed = kind == "antigravity"
+        filed = kind in TAB_FILES
+        typed = None
         try:
+            try:
+                if kind == "claude":
+                    argv, again, typed = claude_tab(found.path, port, token, prompt, resume, folder, env)
+                else:
+                    argv = again = codex_tab(found.path, port, env) if kind == "codex" else start_words(found.path, [], env)
+            except agent_lookup.CommandLineRefused as exc:
+                raise ValueError(str(exc)) from None
             if own:
                 write_guide(kind, own)
             if kind == "cursor":
                 write_cursor(own)
             if filed:
-                write_antigravity(own, port, token)
+                write_tab_file(kind, own, port, token)
             session = terminal.open_session(str(folder), cols, rows, found.title, argv, env, kind)
         except BaseException:
             guard.revoke_run_token(token)
+            drop_files(token)
             if filed:
-                remove_antigravity(own, token)
+                remove_tab_file(kind, own, token)
             raise
-        if kind == "claude" and prompt:
-            session.argv = start_words([found.path, *claude_args(port, None, resume)])
+        session.argv = again
+        if typed:
+            type_when_ready(session, typed)
         session.on_close.append(lambda: guard.revoke_run_token(token))
+        session.on_close.append(lambda: drop_files(token))
         if filed:
-            session.on_close.append(lambda: remove_antigravity(own, token))
+            session.on_close.append(lambda: remove_tab_file(kind, own, token))
         return session.describe()
+
+
+def _forget_when_done(session) -> None:
+    def wait() -> None:
+        while session.alive:
+            time.sleep(1.0)
+        agent_lookup.forget()
+        _cache["value"] = None
+
+    threading.Thread(target=wait, name=f"install-{session.id}", daemon=True).start()
+
+
+def install_tab(kind: str, cols: int, rows: int) -> dict:
+    if kind not in KINDS:
+        raise ValueError(f"No agent program called {kind}")
+    argv = agent_lookup.install_argv(kind, terminal.base_env())
+    if not argv:
+        raise LookupError(f"FormStarter has no install command for {TITLES[kind]} on this computer.")
+    title = f"Install {TITLES[kind]}"
+    with _open_lock:
+        running = next((s for s in terminal.SESSIONS.values() if s.kind == "shell" and s.alive and s.title == title), None)
+        if running is not None:
+            return running.describe()
+        session = terminal.open_session(str(Path.home()), cols, rows, title, argv, terminal.base_env(), "shell")
+    _forget_when_done(session)
+    return session.describe() | {"install": agent_lookup.install(kind)}

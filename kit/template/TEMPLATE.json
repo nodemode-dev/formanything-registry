@@ -12,9 +12,12 @@
     "version": "0.1.0",
     "kind": "starter",
     "summary": "The smallest real Form app: an engine, a window and a list of notes, ready to become a new app.",
-    "licence": "Apache-2.0"
+    "licence": "Apache-2.0",
+    "hue": "#b5c99a"
   },
   "tokens": [
+    {"token": "--accent-color:#b5c99a;--text-on-accent:#000000", "field": "hue_page", "match": "text"},
+    {"token": "#b5c99a", "field": "hue", "match": "text"},
     {"token": "ai.nodemode.formstarter", "field": "identifier", "match": "text"},
     {"token": "The smallest real Form app: an engine, a window and a list of notes, ready to become a new app.", "field": "summary", "match": "text"},
     {"token": "FORMSTARTER", "field": "env", "match": "text"},
