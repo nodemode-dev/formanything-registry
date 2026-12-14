@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.12.1 · 2026-12-14
+
+A note in check 2 for a credit that still names the kit template's holder. The version follows FormAnything's, whose 0.12.0 and 0.12.1 changed nothing in the kit: the kit copy is still the one whose `kit/kit.sha256` begins `992d5bc6b237`.
+
+- Check 2 adds a note for the owners' review when a submission credits NodeAgentc, Inc., the name the kit's template is written with, for a repository that is not in nodemode-dev. An app made with FormAnything's New starts with that name in its notice, and a person who changed nothing there was credited wrongly while all eight checks passed. It is a note, not a failure: nothing that passed before fails now.
+- The reviewing guide says what to do with the note, and the submitting guide's `author` row says to give your own name. FormAnything 0.12.1's Submit asks for it.
+- Run for this version: `tools/check_kit.py` (291 files match), `tools/registry.py check` (0 problems), the tools compile, the self-check workflow's steps on this computer, and an app made with FormAnything's New taken through its Submit step against these tools, with formcompiler, formadaptor and FormPortal beside it: all eight checks passed, with the note when the credit was the template's and without it when it was a person's.
+
 ## v0.11.1 · 2026-12-14
 
 A fix to check 4 and the hand-off, FormAnything 0.11.1's kit, and the README laid out as form.ext-registry's.
