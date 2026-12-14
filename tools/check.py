@@ -741,10 +741,27 @@ def check_products_row(ctx: Context, out: Outcome) -> None:
         out.error("entry.products-row", f"FormPortal's products schema could not be read: {e}")
         return
     proposed = dict(row, repository=f"https://github.com/{registry.fork_repository(ctx.submission['repository'])}")
+    hue = proposed.pop("hue", None)
+    if hue is not None:
+        check_hue(ctx, out, hue, rel, text)
     doc = {"format": "formai-products", "format_version": 1, "products": [proposed]}
     for e in jsonschema.Draft202012Validator(schema).iter_errors(doc):
         keys = [k for k in list(e.absolute_path)[2:]]
         out.error("entry.products-row", f"{'.'.join(str(k) for k in keys) + ': ' if keys else ''}{e.message} (FormPortal's products schema)", ctx.tree_file(rel), json_line(text, *keys))
+
+
+def check_hue(ctx: Context, out: Outcome, hue: object, rel: str, text: str) -> None:
+    if not isinstance(hue, str) or not re.fullmatch(r"#[0-9a-f]{6}", hue):
+        out.error("entry.products-row", f"hue is {hue!r}: write it #rrggbb in lower case, the app's own colour (FormPortal's design/app-hues.json takes nothing else)", ctx.tree_file(rel), json_line(text, "hue"))
+        return
+    try:
+        hues = json.loads((ctx.args.formportal.resolve() / "design" / "app-hues.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        out.notes.append("the app's hue was not compared with the family's: FormPortal's design/app-hues.json could not be read")
+        return
+    taken = [k for k, v in (hues.items() if isinstance(hues, dict) else []) if k != ctx.submission["id"] and isinstance(v, str) and v.lower() == hue]
+    if taken:
+        out.notes.append(f"for the owners' decision: the hue {hue} in apps/products-row.json is already {', '.join(taken)}'s in FormPortal's design/app-hues.json; ask the author for one of the app's own")
 
 
 def run_formcompiler_check(ctx: Context, out: Outcome) -> None:
