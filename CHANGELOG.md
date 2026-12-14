@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.11.0 · 2026-12-14
+
+The kit is copied again, from FormAnything 0.11.0, the studio's first release: apps made from its template now look and work like the family's from their first boot, and the checks learn the one new field a made app proposes, its hue. The version follows FormAnything's; there was no registry 0.10.0, because FormAnything 0.10.0's kit reached this repository only as part of 0.11.0's. The repository holds no submission yet.
+
+- The kit copy is FormAnything 0.11.0's: 292 files; the SHA-256 of `kit/kit.sha256` begins `59f70c02ea16`. It brings the window and agent keys of FormAnything's MCP fixes (kit fix window-authority), the FormAI suite release in the template (finder 1.2.0, dock 2.3.1 with Grok and Install buttons, the Windows start rules, the installer hooks, Wayland and the desktop entry, interface size), the family's 26 themes with FORM-DARK and the app's own hue, and the family's shell: menu bar, sidebar, Home, Commands, Help, About and Preferences.
+- New in the kit: `kit/family.json`, the family's ids, names, hues and default ports; `formapp.py new` refuses an id, hue or port listed there and picks free ones, and gives each app a kind of its own, never `starter`. Nine new SHOULD clauses (1.6, 1.7, 4.19 to 4.23, 6.21, 6.22) and thirteen new kit fixes. No MUST clause was added: the contract stays at version 1, and a submission that passed check 3 before still passes it.
+- Check 4: a products row's `hue`, which the kit's row schema now names and FormPortal keeps apart in `design/app-hues.json`, is set aside before FormPortal's products schema reads the row. A hue that is not `#rrggbb` in lower case is refused; one another app has in FormPortal's file is marked for the owners' decision. `POLICY.md` says so.
+- The hand-off writes the hue as a fourth file, `formportal/design/app-hue.json`, part of its record, keeps it out of FormPortal's products row and names the line in the FormPortal pull request text.
+- `docs/REVIEWING.md` points an owner at the new SHOULD notes for whether an app looks and works like the family; `NOTICE.md` names the new kit copy and the dock module 2.3.1.
+- Run for this version: `tools/check_kit.py` (291 files match, the submission schema is the kit's), `tools/registry.py check` (0 problems), the tools compile, `tools/check.py --all` (no submission yet); `diff -rq` of the registry's `kit/` against FormAnything 0.11.0's committed kit (identical); the new kit's checker on an app made with FormAnything 0.11.0 and on FormLingo 0.12.1, each 0 MUST failed and 0 SHOULD not held; the hand-off's row and hue functions and check 4's hue rule on a made app's tree and on FormPortal's hues (FormLingo's hue marked as taken, an upper-case hue refused).
+- Not run for this version: any workflow on GitHub, the candidate build, a whole hand-off of a real submission, and any real answer from GitHub's API.
+
 ## v0.9.0 · 2026-11-28
 
 The kit is copied again, from FormAnything 0.9.0, the version that came out of the first app made whole with FormAnything. Nothing else changes: the checks, the policy and the submission schema are as they were at 0.7.0. The version follows FormAnything's, whose kit it carries; there was no registry 0.8.0, because FormAnything 0.8.0 left the kit unchanged. The repository holds no submission yet.
