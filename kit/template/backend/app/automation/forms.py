@@ -17,8 +17,22 @@ def command_of(tool: str) -> str | None:
     return None
 
 
-def annotations(read_only: bool, destructive: bool = False, idempotent: bool = False) -> dict:
-    return {"readOnlyHint": read_only, "destructiveHint": destructive and not read_only, "idempotentHint": idempotent or read_only, "openWorldHint": False}
+def hints(*, title: str, read_only: bool, destructive: bool, idempotent: bool, open_world: bool) -> dict:
+    given = {"readOnlyHint": read_only, "destructiveHint": destructive, "idempotentHint": idempotent, "openWorldHint": open_world}
+    for name, value in given.items():
+        if not isinstance(value, bool):
+            raise TypeError("The tool %r declares %s as %r; every hint is true or false." % (title, name, value))
+    if not isinstance(title, str) or not title.strip():
+        raise ValueError("Every tool needs a human title.")
+    if read_only and destructive:
+        raise ValueError("The tool %r is declared read-only and destructive; it cannot be both." % title)
+    return {"title": title, **given}
+
+
+def command_hints(entry) -> dict:
+    destructive = (not entry.read_only) if entry.destructive is None else entry.destructive
+    idempotent = entry.read_only if entry.idempotent is None else entry.idempotent
+    return hints(title=entry.title, read_only=entry.read_only, destructive=destructive, idempotent=idempotent, open_world=False)
 
 
 def command_tools() -> list[dict]:
@@ -30,9 +44,18 @@ def command_tools() -> list[dict]:
             "title": entry.title,
             "description": entry.summary + note,
             "inputSchema": entry.schema(),
-            "annotations": annotations(entry.read_only, destructive=not entry.read_only),
+            "annotations": command_hints(entry),
         })
     return out
+
+
+def takes(schema: dict) -> str:
+    props = sorted(schema.get("properties", {}))
+    required = schema.get("required", [])
+    if not props:
+        return "This tool takes no arguments."
+    words = "This tool takes %s." % ", ".join(props)
+    return words + (" Required: %s." % ", ".join(required) if required else "")
 
 
 def validate(args: dict, schema: dict) -> str:

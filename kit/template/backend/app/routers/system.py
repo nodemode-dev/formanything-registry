@@ -1,10 +1,19 @@
 import sys
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 
-from app.core import config, runtime
+from app.core import config, guard, runtime
 
 router = APIRouter(tags=["system"])
+CLAIMED = "The window key of this engine run was already given to a window. Use that window, or restart FormStarter and open the address it prints."
+
+
+@router.post("/window/key")
+def window_key() -> dict:
+    key = guard.page_token()
+    if key is None:
+        raise HTTPException(status_code=409, detail=CLAIMED)
+    return {"key": key, "header": guard.HEADER}
 
 
 @router.get("/health")

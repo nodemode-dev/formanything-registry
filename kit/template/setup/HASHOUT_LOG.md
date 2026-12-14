@@ -2,6 +2,22 @@
 
 Why the install, boot, build and check scripts are the way they are, newest first. Read before editing a script, and add an entry in the same commit as the change.
 
+## The arms start programs through finder 1.2.0, with the settings in a file · kit fix windows-starts (agent_launch.py, agents.py)
+
+`agent_launch.py` gives Claude Code its server in a private 0600 file (`--mcp-config <file>`), its note in `--append-system-prompt-file` when the inline words would be refused, and types nothing it cannot pass: a first message that would be refused is not given, and the arm says to type it. The files are made with `tempfile.mkstemp` and removed when the program ends. `agents install` runs `claude mcp get` and `add` through the finder's `run`, and says the command to run by hand when the line would be refused. The template's own `batch_words.py`, which the arms loaded by path, is gone.
+
+## Grok: the arm, agents install and status · kit fix grok (agent_launch.py, agents.py, grok, grok.bat, ../formstarter, ../formstarter.bat)
+
+`./formstarter grok` (and `formstarter.bat grok`, by its own `"%CMD%"=="grok"` test) starts Grok in the caller's folder with `formstarter` lent into that folder's `.mcp.json` and given back when it ends; Grok takes no first message, so the arm says to type it. `agents install grok` writes `[mcp_servers.formstarter]` into `~/.grok/config.toml` with Codex's rules (backup, a block already the same left alone, another block of the same name replaced, the rest kept), and `agents status` reports Grok. `agents check` also checks a Grok tab's `.mcp.json` as it checks Antigravity's file.
+
+## The check workflow runs the window authority tests · kit fix window-authority (.github/workflows/ci.yml)
+
+The backend job installs `backend/requirements-dev.txt` (pytest and httpx, tests only, never in a build) and runs `python -m pytest -q tests` in `backend/`, so a change that hands the window key to anyone but the window, or widens what an outside agent's key opens, fails the check.
+
+## boot_all and serve hand the window its key through the printed address · kit fix window-authority (boot_all, serve, their .bat twins)
+
+Each makes a one-time code (`od` on `/dev/urandom`; two GUIDs in PowerShell, or Python's `secrets` once the venv is active, on Windows), gives it to the engine alone as `FORMSTARTER_WINDOW_CLAIM`, and prints the window's address ending in `#claim=<code>`. Open that address once; the window keeps its key on reload. `boot_all.bat` clears the variable before it starts the frontend window. Not run here: Windows.
+
 ## The doctor says when the running engine is older than its code · 0.9.0 (doctor, doctor.bat)
 
 When something answers on the engine's port, the doctor asks its `/api/health` with the engine venv's Python and says `ok` when the engine runs the code on disk, or warns that it started before its code last changed and should be restarted (see `backend/HASHOUT_LOG.md`). It is a warning, not a failure: the app works, only with the old code. Nothing is said when no engine answers or the answer is another app's. Checked: `./formdemo doctor` in an app made by `new`, with its engine running on a lane port and one engine file touched, printed the warning and still ended "ready". The `.bat` twin does the same through `for /f`; not run, as no Windows is available here.

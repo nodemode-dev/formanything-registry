@@ -6,5 +6,6 @@ app_port_free "$FORMSTARTER_PORT"
 app_venv
 cd "$FORMSTARTER_ROOT/backend"
 export FORMSTARTER_DIST="$FORMSTARTER_ROOT/frontend/dist"
-app_say "serving http://127.0.0.1:$FORMSTARTER_PORT"
+export FORMSTARTER_WINDOW_CLAIM="$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
+app_say "open the window at http://127.0.0.1:$FORMSTARTER_PORT/#claim=$FORMSTARTER_WINDOW_CLAIM (once; it keeps its key on reload)"
 exec python -m uvicorn app.main:app --host 127.0.0.1 --port "$FORMSTARTER_PORT"

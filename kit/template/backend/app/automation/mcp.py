@@ -102,14 +102,20 @@ def t_redo(server, a):
 
 
 FIXED = [
-    ("formstarter_status", "Read what this FormStarter is: its version, the document's revision and note count, how many commands there are, its data folder, whether the window's engine is running, and the person's standing choice for outside agents (ask, allowed or blocked). Call it first.", _obj({}), forms.annotations(True), t_status),
-    ("formstarter_list_commands", "List the command catalogue: each command's name, title, one-sentence summary, typed parameters, whether it only reads, and the cmd_* tool that runs it. An optional filter keeps the commands whose name, title or summary contains the word.", _obj({"filter": {"type": "string", "maxLength": 80}}), forms.annotations(True), t_list_commands),
-    ("formstarter_get_doc", "Read the document: {notes: [{id, text}], revision}. The revision rises by one with every change, undo and redo included.", _obj({}), forms.annotations(True), t_get_doc),
+    ("formstarter_status", "Read what this FormStarter is: its version, the document's revision and note count, how many commands there are, its data folder, whether the window's engine is running, and the person's standing choice for outside agents (ask, allowed or blocked). Call it first.", _obj({}),
+     forms.hints(title="Read the app's status", read_only=True, destructive=False, idempotent=True, open_world=False), t_status),
+    ("formstarter_list_commands", "List the command catalogue: each command's name, title, one-sentence summary, typed parameters, whether it only reads, and the cmd_* tool that runs it. An optional filter keeps the commands whose name, title or summary contains the word.", _obj({"filter": {"type": "string", "maxLength": 80}}),
+     forms.hints(title="List the commands", read_only=True, destructive=False, idempotent=True, open_world=False), t_list_commands),
+    ("formstarter_get_doc", "Read the document: {notes: [{id, text}], revision}. The revision rises by one with every change, undo and redo included.", _obj({}),
+     forms.hints(title="Read the notes", read_only=True, destructive=False, idempotent=True, open_world=False), t_get_doc),
     ("formstarter_execute",
-     "Run any command by name with a JSON object of its parameters, for example {command: 'note.add', params: {text: 'Buy milk'}}. formstarter_list_commands gives the names and parameters. Returns {ok, command, result, revision}.",
-     _obj({"command": {"type": "string", "maxLength": 120}, "params": {"type": "object"}}, ["command"]), forms.annotations(False, destructive=True), t_execute),
-    ("formstarter_undo", "Undo the last changes, one step per command. Returns {revision, labels, label}: the new revision and the titles of the commands taken back, newest first. Nothing to undo answers an empty labels list.", _obj(STEPS), forms.annotations(False, destructive=True), t_undo),
-    ("formstarter_redo", "Redo changes that formstarter_undo took back, one step each. A new change after an undo empties what can be redone. Returns {revision, labels, label}.", _obj(STEPS), forms.annotations(False), t_redo),
+     "Run any command by name with a JSON object of its parameters, for example {command: 'note.add', params: {text: 'Buy milk'}}. formstarter_list_commands gives the names and parameters. Returns {ok, command, result, revision}. Prefer the command's own cmd_* tool, whose hints say what it changes.",
+     _obj({"command": {"type": "string", "maxLength": 120}, "params": {"type": "object"}}, ["command"]),
+     forms.hints(title="Run a command by name", read_only=False, destructive=True, idempotent=False, open_world=False), t_execute),
+    ("formstarter_undo", "Undo the last changes, one step per command. Returns {revision, labels, label}: the new revision and the titles of the commands taken back, newest first. Nothing to undo answers an empty labels list.", _obj(STEPS),
+     forms.hints(title="Undo the last changes", read_only=False, destructive=False, idempotent=False, open_world=False), t_undo),
+    ("formstarter_redo", "Redo changes that formstarter_undo took back, one step each. A new change after an undo empties what can be redone. Returns {revision, labels, label}.", _obj(STEPS),
+     forms.hints(title="Redo undone changes", read_only=False, destructive=False, idempotent=False, open_world=False), t_redo),
 ]
 
 _tools_cache: list | None = None
@@ -120,7 +126,7 @@ def tool_list() -> list:
     global _tools_cache
     with _lock:
         if _tools_cache is None:
-            fixed = [{"name": n, "title": n.replace("formstarter_", "").replace("_", " ").capitalize(), "description": d, "inputSchema": s, "annotations": a} for n, d, s, a, _ in FIXED]
+            fixed = [{"name": n, "title": a["title"], "description": d, "inputSchema": s, "annotations": a} for n, d, s, a, _ in FIXED]
             _tools_cache = sorted(fixed, key=lambda t: t["name"]) + forms.command_tools()
         return _tools_cache
 
@@ -142,11 +148,11 @@ class Server:
 
     def gate(self, tool: str, what: str = "", lines: tuple = ()) -> None:
         if self.who == TAB:
-            if consent.allowed_without_asking(self.client) is False:
+            if consent.allowed_without_asking(tool) is False:
                 raise consent.Refused("The person has blocked agents in FormStarter. Nothing was changed.")
             return
         if self.who == HEADLESS:
-            standing = consent.allowed_without_asking(self.client)
+            standing = consent.allowed_without_asking(tool)
             if standing is True:
                 return
             if standing is False:
@@ -162,7 +168,7 @@ class Server:
             return _result({"ok": False, "error": entry.window_only_refusal(), "refused": True, "window_only": True}, True)
         if not entry.read_only:
             clean = entry.clean(params)
-            self.gate(tool, consent.plain_command(entry.title, entry.name), consent.plain_arguments(clean))
+            self.gate(tool, consent.plain_command(entry.title, entry.name), consent.plain_arguments(clean) if self.who == OUTSIDE else ())
         r = runner.run(name, params)
         return _result(r, not r["ok"])
 
@@ -206,7 +212,7 @@ class Server:
             raise RpcError(INVALID_PARAMS, "Unknown tool: %s. formstarter_list_commands lists the commands; formstarter_execute runs any of them by name." % name)
         bad = forms.validate(args, tool["inputSchema"])
         if bad:
-            raise RpcError(INVALID_PARAMS, bad)
+            return _result({"ok": False, "error": "%s %s" % (bad, forms.takes(tool["inputSchema"]))}, True)
         try:
             handler = self.handlers.get(name)
             if handler is not None:

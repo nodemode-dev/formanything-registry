@@ -8,14 +8,23 @@ from urllib.parse import parse_qs, urlsplit
 
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 HEADER = "x-formstarter-token"
-TOKEN_FILE = "session.token"
+AGENT_FILE = "agent.token"
+OLD_FILE = "session.token"
+CLAIM_PATH = "/api/window/key"
+CLAIM_ENV = "FORMSTARTER_WINDOW_CLAIM"
+CLAIM_HEADER = "x-formstarter-claim"
+CLAIM_SECRET = os.environ.pop(CLAIM_ENV, "")
 OPEN_PATHS = {"/api/health"}
-TOKEN = secrets.token_urlsafe(32)
+WINDOW_KEY = secrets.token_urlsafe(32)
+AGENT_KEY = secrets.token_urlsafe(32)
+AGENT_SCOPE = ("/mcp",)
+AGENT_CALLER = "agent"
 KEY_ENV = "FORMSTARTER_WINDOW_KEY_STDOUT"
 KEY_LINE = "formstarter-window-key: "
 PAGE = {"given": False, "withheld": 0}
 RUN_TOKENS: dict[str, tuple[tuple[str, ...], str]] = {}
 CALLER = contextvars.ContextVar("formstarter_caller", default="")
+SCOPED = "This key is an agent's and is good only for /mcp; the window's routes answer the FormStarter window alone"
 
 
 def stdout_mode() -> bool:
@@ -27,16 +36,20 @@ def page_token() -> str | None:
         PAGE["withheld"] += 1
         return None
     PAGE["given"] = True
-    return TOKEN
+    return WINDOW_KEY
 
 
 def write_token(data: Path) -> Path:
-    path = data / TOKEN_FILE
+    path = data / AGENT_FILE
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as handle:
-        handle.write(TOKEN)
+        handle.write(AGENT_KEY)
     try:
         os.chmod(path, 0o600)
+    except OSError:
+        pass
+    try:
+        (data / OLD_FILE).unlink()
     except OSError:
         pass
     return path
@@ -68,8 +81,12 @@ def _origin_key(value: str) -> tuple[str, str, int | None] | None:
     return parts.scheme.lower(), parts.hostname.lower(), port
 
 
-def _same(given: str | None) -> bool:
-    return bool(given) and hmac.compare_digest(given.encode("utf-8"), TOKEN.encode("utf-8"))
+def _same(given: str | None, key: str | None = None) -> bool:
+    return bool(given) and hmac.compare_digest(given.encode("utf-8"), (key or WINDOW_KEY).encode("utf-8"))
+
+
+def _within(path: str, prefixes: tuple[str, ...]) -> bool:
+    return any(path == p or path.startswith(p + "/") for p in prefixes)
 
 
 def issue_run_token(prefixes: tuple[str, ...], label: str = "") -> str:
@@ -118,12 +135,19 @@ class Guard:
     def token_ok(self, scope, headers: dict[str, str]) -> bool:
         if scope["type"] == "http" and scope.get("method") == "OPTIONS":
             return True
+        path = scope.get("path", "")
+        if path == CLAIM_PATH:
+            return scope["type"] == "http" and not headers.get(HEADER) and bool(CLAIM_SECRET) and _same(headers.get(CLAIM_HEADER), CLAIM_SECRET)
         if _same(headers.get(HEADER)):
             return True
+        if scope["type"] == "http" and _same(headers.get(HEADER), AGENT_KEY):
+            if _within(path, AGENT_SCOPE):
+                scope["formstarter_caller"] = AGENT_CALLER
+                return True
+            return False
         entry = _run_entry(headers.get(HEADER)) if scope["type"] == "http" else None
         if entry is not None:
-            path = scope.get("path", "")
-            if any(path == p or path.startswith(p + "/") for p in entry[0]):
+            if _within(path, entry[0]):
                 scope["formstarter_caller"] = "tab:" + entry[1]
                 return True
             return False
@@ -151,6 +175,9 @@ class Guard:
         if needs_token(scope.get("path", "")) and not self.token_ok(scope, headers):
             if is_run_token(headers.get(HEADER)):
                 await self.deny(scope, send, 403, 4403, "This token is an agent tab's and is good only for its own routes")
+                return
+            if _same(headers.get(HEADER), AGENT_KEY):
+                await self.deny(scope, send, 403, 4403, SCOPED)
                 return
             await self.deny(scope, send, 401, 4401, "A valid X-FormStarter-Token is required")
             return

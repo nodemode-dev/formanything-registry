@@ -5,11 +5,12 @@ cd "$FORMSTARTER_ROOT"
 app_engine_port_ok
 app_port_free "$FORMSTARTER_PORT"
 app_port_free "$FORMSTARTER_WINDOW_PORT"
+claim="$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
 pids=()
-setup/boot_backend &
+FORMSTARTER_WINDOW_CLAIM="$claim" setup/boot_backend &
 pids+=($!)
 setup/boot_frontend &
 pids+=($!)
 trap 'kill "${pids[@]}" 2>/dev/null' EXIT INT TERM
-app_say "frontend http://localhost:$FORMSTARTER_WINDOW_PORT · engine http://127.0.0.1:$FORMSTARTER_PORT"
+app_say "open the window at http://localhost:$FORMSTARTER_WINDOW_PORT/#claim=$claim (once; it keeps its key on reload) · engine http://127.0.0.1:$FORMSTARTER_PORT"
 wait

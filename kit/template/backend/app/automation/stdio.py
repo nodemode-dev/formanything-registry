@@ -5,11 +5,19 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-TOKEN_FILE = "session.token"
+TOKEN_FILE = "agent.token"
 PORT_FILE = "engine.port"
 TIMEOUT = 300.0
 PROBE = 1.5
 LOOPBACK = ("127.0.0.1", "localhost", "::1")
+
+
+class _Stay(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), _Stay())
 
 
 def _emit(out, text: str) -> None:
@@ -76,7 +84,7 @@ def engine_url(connect: str = "") -> str:
             port = int(os.environ.get("FORMSTARTER_PORT", "") or config.BACKEND_PORT)
         url = "http://127.0.0.1:%d" % port
     if (urllib.parse.urlsplit(url).hostname or "").lower() not in LOOPBACK:
-        raise RuntimeError("The engine address must be 127.0.0.1 or localhost; the window key is never sent elsewhere.")
+        raise RuntimeError("The engine address must be 127.0.0.1 or localhost; the agent key is never sent elsewhere.")
     return url.rstrip("/")
 
 
@@ -88,7 +96,7 @@ def running_engine() -> str | None:
     return url if _answers(url) else None
 
 
-def window_key() -> str:
+def agent_key() -> str:
     from app.core import config
 
     token = os.environ.get("FORMSTARTER_TOKEN", "")
@@ -97,7 +105,7 @@ def window_key() -> str:
     try:
         return (config.data_dir() / TOKEN_FILE).read_text(encoding="utf-8").strip()
     except OSError:
-        raise RuntimeError("Cannot read the window key file in %s." % config.data_dir())
+        raise RuntimeError("Cannot read the agent key file in %s." % config.data_dir())
 
 
 def _error(rid, code: int, message: str) -> str:
@@ -114,7 +122,7 @@ def forward(url: str, token: str, text: str, version: str = "", agent: str = "")
     if version:
         req.add_header("MCP-Protocol-Version", version)
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT) as res:
+        with _OPENER.open(req, timeout=TIMEOUT) as res:
             body = res.read().decode("utf-8")
             return (body or None), True
     except urllib.error.HTTPError as err:
@@ -145,7 +153,7 @@ def serve_bridge(connect: str = "") -> int:
         rid = msg.get("id") if isinstance(msg, dict) else None
         method = msg.get("method") if isinstance(msg, dict) else None
         try:
-            url, token = engine_url(connect), window_key()
+            url, token = engine_url(connect), agent_key()
         except RuntimeError as err:
             if rid is not None:
                 _emit(out, _error(rid, -32603, "%s Start FormStarter, then retry." % err))

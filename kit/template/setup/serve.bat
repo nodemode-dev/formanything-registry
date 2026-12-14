@@ -8,7 +8,8 @@ if not exist venv\Scripts\activate.bat ( echo [formstarter] engine venv missing,
 call venv\Scripts\activate.bat
 if not defined FORMSTARTER_PORT set "FORMSTARTER_PORT=8280"
 python -c "import socket; socket.socket().bind(('127.0.0.1', int('%FORMSTARTER_PORT%')))" 2>nul || goto :taken
-echo [formstarter] serving http://127.0.0.1:%FORMSTARTER_PORT%
+for /f %%i in ('python -c "import secrets; print(secrets.token_hex(24))"') do set "FORMSTARTER_WINDOW_CLAIM=%%i"
+echo [formstarter] open the window at http://127.0.0.1:%FORMSTARTER_PORT%/#claim=%FORMSTARTER_WINDOW_CLAIM% (once; it keeps its key on reload)
 python -m uvicorn app.main:app --host 127.0.0.1 --port %FORMSTARTER_PORT%
 exit /b %ERRORLEVEL%
 :taken

@@ -57,15 +57,26 @@ def selfcheck() -> int:
     return 1 if missing else 0
 
 
+def leave_with_shell() -> None:
+    import shutil
+
+    unpacked = getattr(sys, "_MEIPASS", "")
+    if os.path.basename(unpacked).startswith("_MEI"):
+        shutil.rmtree(unpacked, ignore_errors=True)
+    os._exit(0)
+
+
 def watch_parent() -> None:
-    if os.name != "posix":
-        return
     shell = os.environ.get("FORMSTARTER_SHELL_PID", "")
     watched = int(shell) if shell.isdigit() and int(shell) > 0 else 0
+    if os.name != "posix":
+        from app.core import runtime
+
+        runtime.watch_shell(watched, leave_with_shell)
+        return
     parent = os.getppid()
     if not watched and parent <= 1:
         return
-    import shutil
     import threading
     import time
 
@@ -85,10 +96,7 @@ def watch_parent() -> None:
         else:
             while os.getppid() == parent:
                 time.sleep(2)
-        unpacked = getattr(sys, "_MEIPASS", "")
-        if os.path.basename(unpacked).startswith("_MEI"):
-            shutil.rmtree(unpacked, ignore_errors=True)
-        os._exit(0)
+        leave_with_shell()
 
     threading.Thread(target=run, name="formstarter-parent-watch", daemon=True).start()
 
@@ -208,7 +216,7 @@ def main() -> int:
         return cannot_start(f"The FormStarter engine could not load ({type(err).__name__}: {err}). Reinstall FormStarter.", 5)
 
     if guard.stdout_mode():
-        print(guard.KEY_LINE + guard.TOKEN, flush=True)
+        print(guard.KEY_LINE + guard.WINDOW_KEY, flush=True)
     if host.strip().lower() not in guard.LOOPBACK:
         print("[formstarter] warning: FORMSTARTER_HOST=%s makes the engine listen beyond this computer; it answers only requests whose Host is 127.0.0.1 or localhost" % host, file=sys.stderr, flush=True)
     server = uvicorn.Server(uvicorn.Config(fastapi_app, host=host, port=port, log_level="info"))

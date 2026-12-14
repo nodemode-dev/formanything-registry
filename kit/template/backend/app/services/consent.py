@@ -11,7 +11,8 @@ from pathlib import Path
 from app.core import config
 from app.doc import events
 
-WAIT = 120.0
+WAIT = 90.0
+MAX_WAITING = 4
 STATE_FILE = "agents.json"
 KEY_FILE = "agents.key"
 CHOICES = ("ask", "allowed", "blocked")
@@ -22,8 +23,11 @@ class Refused(PermissionError):
     pass
 
 
-LINE_MAX = 200
-LINES_MAX = 8
+LINE_MAX = 400
+LINES_MAX = 16
+NO_ALWAYS = ("execute", "run", "terminal", "shell", "exec")
+BLANK = frozenset((0x115F, 0x1160, 0x2800, 0x3164, 0xFFA0))
+TOO_LONG = "The arguments of this call are too long to show the person in full, so it was not asked and nothing was changed. Send fewer or shorter arguments."
 
 
 def plain_command(title: str, name: str) -> str:
@@ -31,35 +35,42 @@ def plain_command(title: str, name: str) -> str:
 
 
 def plain_arguments(params: dict) -> tuple:
-    lines = []
-    for key, value in list(params.items())[:LINES_MAX]:
-        shown = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
-        line = "%s: %s" % (key, " ".join(str(shown).split()))
-        lines.append(line if len(line) <= LINE_MAX else line[: LINE_MAX - 3] + "...")
     if len(params) > LINES_MAX:
-        lines.append("and %d more" % (len(params) - LINES_MAX))
+        raise Refused(TOO_LONG)
+    lines = []
+    for key, value in params.items():
+        shown = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+        line = "%s: %s" % (key, "".join(c if c.isprintable() and ord(c) not in BLANK else "\\u%04x" % ord(c) for c in str(shown)))
+        if len(line) > LINE_MAX:
+            raise Refused(TOO_LONG)
+        lines.append(line)
     return tuple(lines)
 
 
+def offers_always(tool: str) -> bool:
+    return not any(part in NO_ALWAYS for part in tool.lower().replace("-", "_").split("_"))
+
+
 class Question:
-    def __init__(self, client: str, tool: str, what: str = "", lines: tuple = ()) -> None:
+    def __init__(self, client: str, tool: str, what: str = "", lines: tuple = (), always: bool = True) -> None:
         self.id = uuid.uuid4().hex[:16]
         self.client = client
         self.tool = tool
         self.what = what
         self.lines = list(lines)
+        self.always = always and offers_always(tool)
         self.asked = time.time()
         self.event = threading.Event()
         self.allowed = False
 
     def view(self) -> dict:
         left = max(0, int(self.asked + WAIT - time.time()))
-        return {"id": self.id, "tool": self.tool, "what": self.what, "lines": self.lines, "client": self.client, "wait": left}
+        return {"id": self.id, "tool": self.tool, "what": self.what, "lines": self.lines, "client": self.client, "wait": left, "always": self.always}
 
 
 _lock = threading.Lock()
 _waiting: dict[str, Question] = {}
-_state: dict = {"loaded": False, "choice": "ask", "clients": [], "broken": False}
+_state: dict = {"loaded": False, "choice": "ask", "clients": [], "tools": [], "broken": False}
 
 
 def _private(path: Path, text: str) -> None:
@@ -82,7 +93,8 @@ def _key() -> bytes:
 
 
 def _seal(body: dict) -> str:
-    text = json.dumps({"choice": body["choice"], "clients": body["clients"]}, sort_keys=True, separators=(",", ":"))
+    sealed = {"choice": body["choice"], "clients": body["clients"]} | ({"tools": body["tools"]} if body.get("tools") else {})
+    text = json.dumps(sealed, sort_keys=True, separators=(",", ":"))
     return hmac.new(_key(), text.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
@@ -100,20 +112,22 @@ def _load() -> None:
         return
     choice = data.get("choice") if isinstance(data, dict) else None
     clients = data.get("clients") if isinstance(data, dict) else None
-    if choice not in CHOICES or not isinstance(clients, list) or not all(isinstance(c, str) for c in clients):
+    tools = data.get("tools", []) if isinstance(data, dict) else None
+    if choice not in CHOICES or not isinstance(clients, list) or not all(isinstance(c, str) for c in clients) or not isinstance(tools, list) or not all(isinstance(t, str) for t in tools):
         _state["broken"] = True
         return
-    body = {"choice": choice, "clients": sorted(set(clients))}
+    body = {"choice": choice, "clients": sorted(set(clients)), "tools": sorted(set(tools))}
     if not hmac.compare_digest(str(data.get("seal", "")), _seal(body)):
         _state["broken"] = True
         _state["choice"] = "blocked" if choice == "blocked" else "ask"
         _state["clients"] = []
+        _state["tools"] = []
         return
-    _state.update(choice=choice, clients=body["clients"])
+    _state.update(choice=choice, clients=[], tools=[t for t in body["tools"] if offers_always(t)])
 
 
 def _save() -> None:
-    body = {"choice": _state["choice"], "clients": sorted(set(_state["clients"]))}
+    body = {"choice": _state["choice"], "clients": sorted(set(_state["clients"])), "tools": sorted(set(_state["tools"]))}
     body["seal"] = _seal(body)
     _private(config.data_dir() / STATE_FILE, json.dumps(body, indent=2) + "\n")
     _state["broken"] = False
@@ -123,15 +137,15 @@ def state() -> dict:
     with _lock:
         _load()
         return {"choice": _state["choice"], "blocked": _state["choice"] == "blocked", "allowedAgents": list(_state["clients"]),
-                "sealBroken": _state["broken"], "waiting": len(_waiting)}
+                "allowedTools": sorted(_state["tools"]), "sealBroken": _state["broken"], "waiting": len(_waiting)}
 
 
-def allowed_without_asking(client: str) -> bool | None:
+def allowed_without_asking(tool: str = "") -> bool | None:
     with _lock:
         _load()
         if _state["choice"] == "blocked":
             return False
-        if _state["choice"] == "allowed" or (client and client in _state["clients"]):
+        if _state["choice"] == "allowed" or (tool and tool in _state["tools"] and offers_always(tool)):
             return True
         return None
 
@@ -143,13 +157,15 @@ def _finish(question: Question, allowed: bool, reason: str) -> None:
 
 
 def ask(client: str, tool: str, what: str = "", lines: tuple = ()) -> None:
-    standing = allowed_without_asking(client)
+    standing = allowed_without_asking(tool)
     if standing is True:
         return
     if standing is False:
         raise Refused("The person has blocked outside agents in FormStarter. Nothing was changed.")
     question = Question(client[:NAME_MAX], tool, what, lines)
     with _lock:
+        if len(_waiting) >= MAX_WAITING:
+            raise Refused("%d changes are already waiting for the person in the FormStarter window, so this one was not asked. Wait for an answer, then try again." % MAX_WAITING)
         _waiting[question.id] = question
     events.publish({"type": "consent", **question.view()})
     answered = question.event.wait(WAIT)
@@ -167,12 +183,10 @@ def answer(qid: str, allowed: bool, always: bool = False) -> bool:
         question = _waiting.pop(qid, None)
         if question is None:
             return False
-        if allowed and always:
+        if allowed and always and question.always:
             _load()
-            if question.client:
-                _state["clients"] = sorted(set(_state["clients"]) | {question.client})
-            else:
-                _state["choice"] = "allowed"
+            _state["tools"] = sorted(set(_state["tools"]) | {question.tool})
+            _state["clients"] = []
             _save()
     _finish(question, allowed, "answered")
     return True
@@ -191,30 +205,13 @@ def set_choice(value: str) -> dict:
         _state["choice"] = value
         if value == "ask":
             _state["clients"] = []
+            _state["tools"] = []
         _save()
         held = list(_waiting.values()) if value != "ask" else []
         for question in held:
             _waiting.pop(question.id, None)
     for question in held:
         _finish(question, value == "allowed", "choice")
-    return state()
-
-
-def set_policy(client: str, policy: str) -> dict:
-    if policy not in ("allow", "ask"):
-        raise ValueError("The policy is allow or ask.")
-    name = client.strip()[:NAME_MAX]
-    if not name:
-        raise ValueError("Name the agent.")
-    with _lock:
-        _load()
-        clients = set(_state["clients"])
-        if policy == "allow":
-            clients.add(name)
-        else:
-            clients.discard(name)
-        _state["clients"] = sorted(clients)
-        _save()
     return state()
 
 
