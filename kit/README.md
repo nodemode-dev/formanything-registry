@@ -58,7 +58,7 @@ It is the contract done rather than described, and FormCAD's skeleton with every
 ## Making a new app
 
 ```
-python3 -I kit/tools/formapp.py new ../formdemo --id formdemo --name FormDemo --window-port 6300 --engine-port 8300
+python3 -I kit/tools/formapp.py new ../formdemo --id formdemo --name FormDemo --window-port 6310 --engine-port 8310
 python3 -I kit/tools/formapp.py new ../formdemo --id formdemo --name FormDemo --json
 ```
 
