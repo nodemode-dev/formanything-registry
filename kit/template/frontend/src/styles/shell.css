@@ -1,7 +1,7 @@
 *, *::before, *::after { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; overflow: hidden; }
 body { background: var(--bg-primary); color: var(--text-primary); font-family: var(--font-ui); font-size: var(--fs-13); line-height: var(--lh); -webkit-font-smoothing: antialiased; }
-#app { height: 100%; }
+#app { width: calc(100vw / var(--ui-zoom, 1)); height: calc(100vh / var(--ui-zoom, 1)); }
 #overlay-root { position: fixed; inset: 0; z-index: var(--z-menu); pointer-events: none; }
 #overlay-root > * { pointer-events: auto; }
 button { font: inherit; }
@@ -23,7 +23,7 @@ button { font: inherit; }
 .ui-app > .ui-main { grid-area: 2 / 2 / 3 / 3; }
 .ui-app > .ui-status { grid-area: 4 / 1 / 5 / -1; }
 
-.ui-panel { min-height: 0; overflow: hidden; border-right: var(--line-w) solid var(--line-1); background: var(--bg-secondary); }
+.ui-panel { min-height: 0; border-right: var(--line-w) solid var(--line-0); background: var(--bg-primary); }
 .ui-main { min-width: 0; min-height: 0; overflow: hidden; background: var(--bg-primary); }
 
 @media (max-width: 720px) {

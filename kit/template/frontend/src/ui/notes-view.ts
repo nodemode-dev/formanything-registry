@@ -1,13 +1,17 @@
-import { onShellMounted } from '../app';
 import type { Note } from '../io/api';
+import { commands } from './commands';
 import { docStore } from './doc-store';
+import { addPage, setCount, showPage } from './pages';
 import { el, patchList, q, setDisabled, setHidden, setText } from './dom';
 import { icon } from './icons';
 import { runCommand } from './run';
 
-const VIEW = `<div class="ui-notes-head"><h1 class="ui-notes-title">Notes</h1><span class="ui-notes-count">0 notes</span><button class="ui-btn ui-notes-clear" type="button" disabled>${icon('clear')}<span>Clear</span></button></div>
+const VIEW = `<div class="ui-page-inner ui-notes">
+<div class="ui-page-head"><div><h1 class="ui-h1">Notes <span class="ui-caps ui-notes-count">0 notes</span></h1><p class="ui-lede">Every note lives in the engine. Add, remove and clear them here, from the palette, the command line or an agent; undo and redo walk back through every change.</p></div>
+<button class="ui-btn ui-notes-clear" type="button" disabled>${icon('clear')}<span>Clear</span></button></div>
 <form class="ui-notes-add"><input class="ui-input" type="text" name="text" placeholder="Write a note and press Enter" aria-label="New note" autocomplete="off" maxlength="2000"><button class="ui-btn ui-btn-primary" type="submit">${icon('add')}<span>Add</span></button></form>
-<div class="ui-notes-scroll"><ol class="ui-notes-list" aria-label="Notes"></ol><p class="ui-notes-empty">No notes yet. Add one above, from the palette, or ask an agent in the dock.</p></div>`;
+<ol class="ui-notes-list" aria-label="Notes"></ol><div class="ui-empty ui-notes-empty">No notes yet. Add one above, from the palette, or ask an agent in the dock.</div>
+</div>`;
 
 const ROW = `<li class="ui-note-row"><span class="ui-note-text"></span><button class="ui-icon-btn ui-note-remove" type="button" title="Remove this note" aria-label="Remove this note">${icon('delete')}</button></li>`;
 
@@ -20,15 +24,33 @@ function slide(row: HTMLElement, by: number): void {
   }));
 }
 
-onShellMounted(({ hosts }) => {
-  const main = hosts.main;
-  main.innerHTML = VIEW;
+let field: HTMLInputElement | null = null;
+
+commands.add({
+  id: 'note.new',
+  title: 'New Note',
+  summary: 'Go to Notes and start writing a new note.',
+  icon: 'add',
+  group: 'File',
+  keys: 'Mod+N',
+  run: () => { showPage('notes'); field?.focus(); },
+});
+
+addPage({
+  id: 'notes',
+  title: 'Notes',
+  icon: 'note',
+  summary: 'Go to Notes: every note the engine keeps.',
+  keys: 'Mod+2',
+  mount: (main) => {
+  main.append(el(VIEW));
   const list = q<HTMLOListElement>(main, '.ui-notes-list');
   const empty = q(main, '.ui-notes-empty');
   const count = q(main, '.ui-notes-count');
   const clear = q<HTMLButtonElement>(main, '.ui-notes-clear');
   const form = q<HTMLFormElement>(main, '.ui-notes-add');
   const input = q<HTMLInputElement>(form, 'input');
+  field = input;
   const add = q<HTMLButtonElement>(form, 'button');
 
   form.addEventListener('submit', (e) => {
@@ -65,7 +87,10 @@ onShellMounted(({ hosts }) => {
     }
     const n = doc.notes.length;
     setText(count, n === 1 ? '1 note' : `${n} notes`);
+    setCount('notes', String(n));
     setHidden(empty, n > 0);
+    setHidden(list, n === 0);
     setDisabled(clear, n === 0);
   });
+  },
 });
