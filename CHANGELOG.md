@@ -1,5 +1,14 @@
 # Changelog
 
+## v0.14.0 · 2026-12-21
+
+FormAnything 0.14.0's kit, which makes apps with a Python, Go, Rust or Web engine, and a candidate build that is ready for them.
+
+- The kit copy is FormAnything 0.14.0's: 538 files; the SHA-256 of `kit/kit.sha256` begins `4ed5e0cb1778`. It brings the three new kits, the fix for a summary with an apostrophe, a quotation mark or a backslash in it, and the family's menus, settings window, side panel, key storage and `run mcp`.
+- The `candidate` build installs the Go version an app's entry asks for. Before, only Node, Python and Rust were passed on.
+- The `candidate` build takes its Linux packages from the fastest mirror it measures, through formcompiler's `linux-packages` action.
+- Run for this version: `tools/check_kit.py` (538 files match), `tools/registry.py check` (0 problems), the tools compile, `actionlint` on the workflows, and the kit's checker on one new app of each kind (0 MUST clauses failed). Not run: the workflows on GitHub, and a whole submission of a Go, Rust or Web app.
+
 ## v0.12.1 · 2026-12-14
 
 A note in check 2 for a credit that still names the kit template's holder. The version follows FormAnything's, whose 0.12.0 and 0.12.1 changed nothing in the kit: the kit copy is still the one whose `kit/kit.sha256` begins `992d5bc6b237`.
