@@ -18,7 +18,6 @@ Real failure modes from `CHANGELOG.md`, `tools/HASHOUT_LOG.md`, `docs/REVIEWING.
 
 - None of the three workflows has been run on GitHub by the release author for the recent versions, and `candidate.yml` has never run (each CHANGELOG section lists what was not run).
 - No app has been approved yet, so a whole hand-off of a real approval has not happened.
-- `README.md` and `NOTICE.md` name the kit copy FormAnything 0.11.0's; the v0.11.1 CHANGELOG section calls it 0.11.1's, with the same hash.
 - `.github/workflows/wiki.yml` is the family's copy with an unpinned actions/checkout@v4; this repository's rules ask for a pinned SHA.
 
 Related: [[Checks]] · [[Development-Workflow]]

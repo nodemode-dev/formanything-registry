@@ -52,7 +52,8 @@
 
 FormStarter keeps a list of notes. You add a note, remove one or clear the list, from the window, from the command line or through an agent; all three reach the same engine, so they always see the same list. That is all it does, on purpose: it is a whole Form app with as little work of its own as an app can have, so a new app can start from something that already boots, builds and passes its checks.
 
-- **The family's window.** The mark, the name and the menus (File, Edit, View, Notes, Window, Help) in the top bar with the page's title and the square tool buttons; a sidebar with the brand, Home, Notes and Commands, Create, and Preferences and Help at its foot.
+- **The family's window.** The mark, the name and the menus (File, Edit, View, Notes, Window, Help) in the top bar with the page's title and the square tool buttons; a side panel with the brand, Home, Notes and Commands, the agents, and Help and Preferences at its foot, which you can drag wider, narrower or away and bring back with its arrow.
+- **Preferences in two joined panels.** The list of sections beside the settings, with a line from the one to the other: Appearance, Interface size, Agents, and Keys once the app asks for one. A key you save is kept in the computer's own password store, or in a sealed file where there is none, and is never shown again.
 - **Home and pages.** Home with a greeting, the hero card, stat cards and recent notes; Notes, Commands and Help as pages; About with the version.
 - **Themes and size.** The family's 26 themes with FORM-DARK first and the app's own hue as its accent, with text on it that stays readable; interface size from 50% to 200%.
 - **The agent dock.** Shell tabs and Claude Code, Codex, Cursor, Antigravity and Grok beside the work, each connected to this engine, and an Install button for a program that is missing.
@@ -73,7 +74,7 @@ FormStarter keeps a list of notes. You add a note, remove one or clear the list,
 The window, the command line and the MCP server call the same command catalogue, so what you can click an agent can run.
 
 ```sh
-./formstarter mcp                       # the MCP server on stdio
+./formstarter run mcp                   # the MCP server on stdio; add --check for its name, version and tool count
 ./formstarter cli help                  # the command line over the same catalogue
 ./formstarter agents install [--dry-run]   # register the server with Claude Code, Codex, Cursor, Antigravity and Grok
 ./formstarter agents sync | check       # write or check agents/manifest.json, the command reference and the mirrors

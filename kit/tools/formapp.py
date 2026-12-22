@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import argparse
 import colorsys
+import html
 import json
 import os
 import re
 import sys
+import tomllib
 from datetime import date
 from pathlib import Path
 from urllib.parse import quote
@@ -253,8 +255,52 @@ def clause_text(number: str) -> str | None:
     return m.group(1).strip() if m else None
 
 
-def explain(number: str, app: str | None = None) -> dict:
-    looks, change = LOOKS_AND_CHANGE.get(number, (REVIEW_LOOKS, REVIEW_CHANGE))
+STACK_FORMAT = "form-app-stack"
+STACK_RECORD = "setup/stack.json"
+BASE_STACK = "python"
+STACK_FOLDERS = {"python": "backend", "go": "engine", "rust": "engine", "web": "frontend/src/engine"}
+STACK_NAMES = {"python": "Python", "go": "Go", "rust": "Rust", "web": "web"}
+ENGINE_FOLDER_RE = re.compile(r"^[a-z][a-z0-9_-]*(?:/[a-z][a-z0-9_-]*){0,4}\Z")
+GO_MAIN_RE = re.compile(r"^(?:main|cmd/[A-Za-z0-9_-]+/main)\.go\Z")
+STACK_LOOKS: dict[str, dict[str, tuple[str, str]]] = {
+    "go": {
+        "3.3": ("the folders setup/, frontend/, engine/, src-tauri/, agents/ and .github/workflows/", "Create the missing folder with what belongs in it; git does not keep an empty folder."),
+        "3.4": ("frontend/HASHOUT_LOG.md and engine/HASHOUT_LOG.md", "Add the log beside the code: a title, then one entry per decision saying why the code is as it is."),
+        "4.1": ("engine/go.mod, frontend/index.html and frontend/src/main.ts", "Add the missing file; the kit's Go stack has the smallest one that works."),
+        "4.2": ("engine/main.go or engine/cmd/<program>/main.go, for package main", "Keep the engine's program as package main at engine/main.go or engine/cmd/<program>/main.go."),
+        "4.3": ("every .go file under engine/ but the tests, for 127.0.0.1 and for 0.0.0.0", "Bind the engine to 127.0.0.1 and remove every 0.0.0.0."),
+        "4.11": ("the require and replace lines of engine/go.mod, and whether engine/go.sum, frontend/package-lock.json and src-tauri/Cargo.lock are there", "Give each required module one version, take a replace that points at a folder out, and commit the lock files go, npm and cargo write."),
+        "4.17": ("every .go file under engine/, for the word selfcheck", "Handle --selfcheck in the engine's program: mount every route, print one JSON object and exit non-zero when something is missing."),
+        "6.3": ("mcp.transports in agents/manifest.json, and every .go file under engine/ for a quoted route /mcp", "Mount the engine's MCP route at /mcp, or drop http from the transports the agents script writes."),
+        "8.4": ("each dependency of frontend/package.json and each direct require of engine/go.mod, against the text of NOTICE.md", "Add a NOTICE.md row naming the dependency, its licence and where it is used."),
+    },
+    "rust": {
+        "3.3": ("the folders setup/, frontend/, engine/, src-tauri/, agents/ and .github/workflows/", "Create the missing folder with what belongs in it; git does not keep an empty folder."),
+        "3.4": ("frontend/HASHOUT_LOG.md and engine/HASHOUT_LOG.md", "Add the log beside the code: a title, then one entry per decision saying why the code is as it is."),
+        "4.1": ("engine/Cargo.toml, frontend/index.html and frontend/src/main.ts", "Add the missing file; the kit's Rust stack has the smallest one that works."),
+        "4.2": ("engine/src/main.rs", "Keep the engine's program at engine/src/main.rs, or add one that starts the engine."),
+        "4.3": ("every .rs file under engine/, for 127.0.0.1 and for 0.0.0.0", "Bind the engine to 127.0.0.1 and remove every 0.0.0.0."),
+        "4.11": ("the dependencies of engine/Cargo.toml, and whether engine/Cargo.lock, frontend/package-lock.json and src-tauri/Cargo.lock are there", "Take each crate from the registry with a version, not from git, and commit the lock files cargo and npm write."),
+        "4.17": ("every .rs file under engine/, for the word selfcheck", "Handle --selfcheck in the engine's program: mount every route, print one JSON object and exit non-zero when something is missing."),
+        "6.3": ("mcp.transports in agents/manifest.json, and every .rs file under engine/ for a quoted route /mcp", "Serve the engine's MCP route at /mcp, or drop http from the transports the agents script writes."),
+        "8.4": ("each dependency of frontend/package.json and of engine/Cargo.toml, against the text of NOTICE.md", "Add a NOTICE.md row naming the dependency, its licence and where it is used."),
+    },
+    "web": {
+        "3.3": ("the folders setup/, frontend/, src-tauri/, agents/, .github/workflows/ and the engine module's folder setup/stack.json names", "Create the missing folder with what belongs in it; git does not keep an empty folder."),
+        "3.4": ("frontend/HASHOUT_LOG.md", "Add the log beside the code: a title, then one entry per decision saying why the code is as it is."),
+        "4.1": ("a .ts file in the engine module's folder, frontend/index.html and frontend/src/main.ts", "Add the missing file; the kit's web stack has the smallest one that works."),
+        "4.2": ("src-tauri/src/main.rs, the one program of an app with no engine process", "Keep the shell's program at src-tauri/src/main.rs."),
+        "4.3": ("every .rs file under src-tauri/, for 0.0.0.0", "Remove every 0.0.0.0: whatever the shell serves, it serves to this computer alone."),
+        "4.11": ("whether frontend/package-lock.json and src-tauri/Cargo.lock are there", "Commit the lock files npm and cargo write."),
+        "4.17": ("every .rs file under src-tauri/, for the word selfcheck", "Handle --selfcheck in the shell's program: print one JSON object and exit non-zero when something is missing."),
+        "6.3": ("mcp.transports in agents/manifest.json, and every .rs file under src-tauri/ for a quoted route /mcp", "Drop http from the transports the agents script writes, or serve /mcp from the shell."),
+        "8.4": ("each dependency of frontend/package.json, against the text of NOTICE.md", "Add a NOTICE.md row naming the dependency, its licence and where it is used."),
+    },
+}
+
+
+def explain(number: str, app: str | None = None, stack: str = BASE_STACK) -> dict:
+    looks, change = STACK_LOOKS.get(stack, {}).get(number) or LOOKS_AND_CHANGE.get(number, (REVIEW_LOOKS, REVIEW_CHANGE))
     if app:
         looks, change = (s.replace("<app>", app).replace("<id>", app.lower()) for s in (looks, change))
     text = clause_text(number) or f"(the clause's text was not found in {CONTRACT_FILE.name} beside the tool)"
@@ -266,6 +312,7 @@ class Report:
         self.folder = folder
         self.app: str | None = None
         self.version: str | None = None
+        self.stack = BASE_STACK
         self.checked: set[str] = set()
         self.problems: list[dict] = []
         self.marked: list[dict] = []
@@ -296,13 +343,14 @@ class Report:
             "folder": self.folder,
             "app": self.app,
             "version": self.version,
+            "stack": self.stack,
             "ok": not must,
             "counts": {"checked": len(self.checked), "must_failed": len(must), "should_failed": len(should), "review": len(review)},
             "problems": problems,
             "review": review,
             "marked": self.marked,
             "licence": self.licence,
-            "explain": {c: explain(c, self.app) for c in sorted(must | should, key=clause_key)},
+            "explain": {c: explain(c, self.app, self.stack) for c in sorted(must | should, key=clause_key)},
         }
 
 
@@ -369,6 +417,42 @@ class App:
                     found.append(p.relative_to(self.root).as_posix())
             self._files = found
         return self._files
+
+    def record_fault(self) -> str | None:
+        if not self.is_file(STACK_RECORD):
+            return None
+        data = self.json(STACK_RECORD)
+        if not isinstance(data, dict) or data.get("format") != STACK_FORMAT or data.get("format_version") != 1:
+            return f"{STACK_RECORD} is not a {STACK_FORMAT} file, format version 1"
+        if data.get("id") not in STACK_FOLDERS:
+            return f"{STACK_RECORD} names the kit {data.get('id')!r}, which is not one of {', '.join(STACK_FOLDERS)}"
+        engine = data.get("engine")
+        if not isinstance(engine, dict) or not isinstance(engine.get("folder"), str) or not ENGINE_FOLDER_RE.match(engine["folder"]):
+            return f"{STACK_RECORD} names no engine folder the checker can read"
+        return None
+
+    def stack(self) -> str:
+        data = self.json(STACK_RECORD)
+        return data["id"] if isinstance(data, dict) and self.record_fault() is None else BASE_STACK
+
+    def engine_folder(self) -> str:
+        data = self.json(STACK_RECORD)
+        return data["engine"]["folder"] if isinstance(data, dict) and self.record_fault() is None else STACK_FOLDERS[BASE_STACK]
+
+    def engine_sources(self) -> list[str]:
+        stack, folder = self.stack(), self.engine_folder()
+        if stack == "web":
+            return [f for f in self.files() if f.startswith("src-tauri/") and f.endswith(".rs")]
+        suffix = {"go": ".go", "rust": ".rs"}.get(stack, ".py")
+        return [f for f in self.files() if f.startswith(folder + "/") and f.endswith(suffix) and not f.endswith("_test.go")]
+
+    def engine_line(self, pattern: str) -> tuple[str, int, re.Match[str]] | None:
+        for rel in self.engine_sources():
+            text = self.text(rel) or ""
+            m = re.search(pattern, text, re.MULTILINE)
+            if m:
+                return rel, text.count("\n", 0, m.start()) + 1, m
+        return None
 
 
 def line_of(text: str | None, pattern: str, flags: int = 0) -> int | None:
@@ -547,6 +631,7 @@ ROOT_MUST = ["README.md", "LICENSE", "NOTICE.md", "CLAUDE.md", "AGENTS.md", ".gi
 ROOT_SHOULD = ["CHANGELOG.md", "SECURITY.md", "CONTRIBUTING.md", "CODE_OF_CONDUCT.md", ".editorconfig"]
 DIRS_MUST = ["setup", "frontend", "backend", "src-tauri", "agents", ".github/workflows"]
 PLANNING = ["DEV_PLAN.md", "BUILD_NOTES.md", "TEST_PLAN.md", "HASHOUT_LOG.md"]
+FAMILY_ACTIONS = "nodemode-dev/formcompiler/actions/"
 USES_RE = re.compile(r"^\s*-?\s*uses:\s*([^\s#]+)\s*(#.*)?$")
 
 
@@ -580,10 +665,14 @@ def check_layout(app: App, r: Report) -> None:
     for rel in ROOT_SHOULD:
         if not app.is_file(rel):
             r.fail("3.2", f"{rel} is missing at the root", rel)
-    for rel in DIRS_MUST:
+    fault = app.record_fault()
+    if fault:
+        r.fail("3.3", f"{fault}, so the engine is read as Python's", STACK_RECORD)
+    folder = app.engine_folder()
+    for rel in [folder if d == "backend" else d for d in DIRS_MUST]:
         if not app.is_dir(rel):
             r.fail("3.3", f"the folder {rel}/ is missing", rel)
-    for rel in ("frontend/HASHOUT_LOG.md", "backend/HASHOUT_LOG.md"):
+    for rel in ("frontend/HASHOUT_LOG.md",) if app.stack() == "web" else ("frontend/HASHOUT_LOG.md", f"{folder}/HASHOUT_LOG.md"):
         if not app.is_file(rel):
             r.fail("3.4", f"{rel} is missing", rel)
     for rel in ("src-tauri/HASHOUT_LOG.md", "setup/HASHOUT_LOG.md"):
@@ -612,7 +701,7 @@ def check_layout(app: App, r: Report) -> None:
             loose = []
             for i, line in enumerate(text.splitlines(), 1):
                 m = USES_RE.match(line)
-                if not m or m.group(1).startswith("./") or m.group(1).startswith("docker://"):
+                if not m or m.group(1).startswith(("./", "docker://", FAMILY_ACTIONS)):
                     continue
                 ref = m.group(1).rpartition("@")[2]
                 if not re.fullmatch(r"[0-9a-f]{40}", ref) or not m.group(2):
@@ -692,15 +781,101 @@ def port_number(text: str, value: str) -> int | None:
     return base - step if m.group(2) == "-" else base + step
 
 
+def toml_of(text: str | None) -> dict:
+    try:
+        return tomllib.loads(text or "")
+    except tomllib.TOMLDecodeError:
+        return {}
+
+
+def go_requires(text: str | None) -> list[tuple[str, str, bool, int]]:
+    out = []
+    block = ""
+    for i, line in enumerate((text or "").splitlines(), 1):
+        code, _, note = line.partition("//")
+        words = code.split()
+        if not words:
+            continue
+        if words[-1] == "(":
+            block = words[0]
+        elif words[0] == ")":
+            block = ""
+        elif block == "require" or words[0] == "require":
+            words = words[1:] if words[0] == "require" else words
+            out.append((words[0], words[1] if len(words) > 1 else "", "indirect" in note, i))
+    return out
+
+
+def crate_dependencies(text: str | None) -> dict[str, object]:
+    data = toml_of(text)
+    tables = [data, *(t for t in (data.get("target") or {}).values() if isinstance(t, dict))]
+    found: dict[str, object] = {}
+    for table in tables:
+        for group in ("dependencies", "build-dependencies"):
+            found.update(table.get(group) or {})
+    return found
+
+
+def check_other_engine(app: App, r: Report) -> None:
+    stack, folder = app.stack(), app.engine_folder()
+    sources = app.engine_sources()
+    if stack == "web":
+        if not any(f.startswith(folder + "/") and f.endswith(".ts") for f in app.files()):
+            r.fail("4.1", f"{folder}/ holds no TypeScript, and the app's engine is a module there", folder)
+        if not app.is_file("src-tauri/src/main.rs"):
+            r.fail("4.2", "src-tauri/src/main.rs is missing", "src-tauri/src/main.rs")
+    elif stack == "go":
+        if not app.is_file(f"{folder}/go.mod"):
+            r.fail("4.1", f"{folder}/go.mod is missing", f"{folder}/go.mod")
+        if not any(GO_MAIN_RE.match(f[len(folder) + 1:]) and re.search(r"^package main\b", app.text(f) or "", re.MULTILINE) for f in sources):
+            r.fail("4.2", f"no package main at {folder}/main.go or {folder}/cmd/<program>/main.go", f"{folder}/main.go")
+    else:
+        if not app.is_file(f"{folder}/Cargo.toml"):
+            r.fail("4.1", f"{folder}/Cargo.toml is missing", f"{folder}/Cargo.toml")
+        if not app.is_file(f"{folder}/src/main.rs"):
+            r.fail("4.2", f"{folder}/src/main.rs is missing", f"{folder}/src/main.rs")
+    if stack != "web" and not app.engine_line(r"127\.0\.0\.1"):
+        r.fail("4.3", "the engine never names 127.0.0.1", folder)
+    wide = app.engine_line(r"0\.0\.0\.0")
+    if wide:
+        r.fail("4.3", "the engine names 0.0.0.0", wide[0], wide[1])
+    r.check("4.17")
+    if not app.engine_line(r"(?i)self-?check"):
+        r.fail("4.17", "the program does not handle --selfcheck", folder)
+    if stack == "go":
+        mod = app.text(f"{folder}/go.mod")
+        needed = go_requires(mod)
+        for name, version, _, line in needed:
+            if not re.match(r"^v[0-9]+\.[0-9]+\.[0-9]+", version):
+                r.fail("4.11", f"{name} names no version", f"{folder}/go.mod", line)
+        local = line_of(mod, r"=>\s*\.{0,2}/")
+        if local:
+            r.fail("4.11", "a replace line points at a folder", f"{folder}/go.mod", local)
+        if needed and not app.is_file(f"{folder}/go.sum"):
+            r.fail("4.11", f"the lock file {folder}/go.sum is missing", f"{folder}/go.sum")
+    elif stack == "rust":
+        text = app.text(f"{folder}/Cargo.toml")
+        for name, value in crate_dependencies(text).items():
+            if isinstance(value, dict) and "git" in value:
+                r.fail("4.11", f"{name} is taken from git, not from the registry with a version", f"{folder}/Cargo.toml", line_of(text, r"^\s*" + re.escape(name) + r"\s*="))
+        if not app.is_file(f"{folder}/Cargo.lock"):
+            r.fail("4.11", f"the lock file {folder}/Cargo.lock is missing", f"{folder}/Cargo.lock")
+
+
 def check_engine_window(app: App, r: Report) -> None:
     r.check("4.1", "4.2", "4.3", "4.4", "4.5", "4.6", "4.7", "4.8", "4.9", "4.10", "4.11")
+    python = app.stack() == BASE_STACK
     for rel in ("backend/app/main.py", "frontend/index.html", "frontend/src/main.ts"):
-        if not app.is_file(rel):
+        if (python or not rel.startswith("backend/")) and not app.is_file(rel):
             r.fail("4.1", f"{rel} is missing", rel)
     lid = (app.name or "").lower()
+    if not python:
+        check_other_engine(app, r)
     engine_rel = f"backend/{lid}_engine.py"
     engine = app.text(engine_rel) if lid else None
-    if engine is None:
+    if not python:
+        pass
+    elif engine is None:
         r.fail("4.2", f"the frozen engine entry {engine_rel} is missing", engine_rel)
     else:
         if "127.0.0.1" not in engine:
@@ -806,7 +981,9 @@ def check_engine_window(app: App, r: Report) -> None:
                     r.fail("4.10", f"{dep} is an icon library", pkg_rel, json_line(pkg_text, dep))
     req_rel = "backend/requirements.txt"
     req = app.text(req_rel)
-    if req is None:
+    if not python:
+        pass
+    elif req is None:
         r.fail("4.11", "backend/requirements.txt is missing", req_rel)
     else:
         for i, line in enumerate(req.splitlines(), 1):
@@ -822,6 +999,7 @@ def check_engine_window(app: App, r: Report) -> None:
 
 MANIFEST_KEYS = ["format", "version", "app", "mcp", "skills", "dock", "extensions"]
 MCP_KEYS = {"tools", "read_only", "approval_gated", "transports"}
+MCP_OPTIONAL = {"dispatch", "launch"}
 ITEM_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}\Z")
 HOST_API_RE = re.compile(r"^(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*)){0,2}\Z")
 
@@ -857,7 +1035,10 @@ def manifest_problems(m: dict) -> list[tuple[str, str]]:
         else:
             for key in sorted(MCP_KEYS - set(mcp)):
                 out.append(("mcp", f"mcp.{key} is required"))
-            for key in sorted(set(mcp) - MCP_KEYS - {"dispatch"}):
+            launch = mcp.get("launch")
+            if "launch" in mcp and (not isinstance(launch, dict) or set(launch) != {"binary", "args"} or not isinstance(launch.get("binary"), str) or not ITEM_RE.match(launch["binary"]) or not isinstance(launch.get("args"), list) or not launch["args"] or any(not isinstance(a, str) or not a for a in launch["args"])):
+                out.append(("launch", "mcp.launch must be {binary, args}: the bundled program's name and the words that start its server, such as [\"run\", \"mcp\"]"))
+            for key in sorted(set(mcp) - MCP_KEYS - MCP_OPTIONAL):
                 out.append((key, f"mcp.{key} is not a manifest key"))
             tools = mcp.get("tools") if isinstance(mcp.get("tools"), list) else []
             for key in ("tools", "read_only", "approval_gated"):
@@ -913,7 +1094,7 @@ def starts_server(server: object, name: str) -> bool:
     if not isinstance(command, str) or not isinstance(args, list) or not args:
         return False
     program = re.split(r"[/\\]", command)[-1]
-    return program.lower() in (name.lower(), f"{name.lower()}.bat") and args[0] == "mcp"
+    return program.lower() in (name.lower(), f"{name.lower()}.bat") and (args[0] == "mcp" or args[:2] == ["run", "mcp"])
 
 
 def check_agents(app: App, r: Report) -> None:
@@ -961,8 +1142,7 @@ def check_agents(app: App, r: Report) -> None:
     mcp = man.get("mcp")
     if isinstance(mcp, dict) and "http" in (mcp.get("transports") or []):
         r.check("6.3")
-        route = any(rel.startswith("backend/app/") and rel.endswith(".py") and re.search(r"[\"']/mcp[\"']", app.text(rel) or "") for rel in app.files())
-        if not route:
+        if not app.engine_line(r"[\"'`](?:[A-Z]+ )?/mcp[\"'`]"):
             r.fail("6.3", "the manifest lists http but no engine route serves /mcp", man_rel, json_line(man_text, "transports"))
 
 
@@ -1209,6 +1389,11 @@ def app_ports(app: App) -> dict[str, int]:
             n = port_number(vite, port.group(1).strip()) if port else None
             if n is not None:
                 found["window" if block == "server" else "preview"] = n
+    if app.stack() != BASE_STACK:
+        line = app.engine_line(r"(?i)\b(?:default|engine)_?port\b[^=\n]*=\s*\"?([0-9]{4,5})\b") if app.stack() != "web" else None
+        if line:
+            found["engine"] = int(line[2].group(1))
+        return found
     config = app.text("backend/app/core/config.py") or ""
     m = re.search(r"^[A-Z_]*PORT[A-Z_]*\s*=\s*(?:int\([^)]*?)?([0-9]{4,5})\b", config, re.MULTILINE)
     if m:
@@ -1224,8 +1409,12 @@ def app_hue(app: App) -> str | None:
     return m.group(1).lower() if m else None
 
 
+def finder_file(app: App) -> str:
+    return "backend/app/services/agent_lookup.py" if app.stack() == BASE_STACK else "setup/agent_lookup.py"
+
+
 def finder_version(app: App) -> tuple[int, ...] | None:
-    m = re.search(r"^VERSION\s*=\s*[\"']([0-9.]+)[\"']", app.text("backend/app/services/agent_lookup.py") or "", re.MULTILINE)
+    m = re.search(r"^VERSION\s*=\s*[\"']([0-9.]+)[\"']", app.text(finder_file(app)) or "", re.MULTILINE)
     return version_tuple(m.group(1)) if m else None
 
 
@@ -1252,11 +1441,12 @@ def check_family(app: App, r: Report) -> None:
             r.fail("1.7", f"the hue {hue} is {near[0]['name']}'s ({near[0]['hue']}) or too close to it", "apps/products-row.json", json_line(app.text("apps/products-row.json"), "hue"))
     if lid != "formstarter":
         taken = {p: a["name"] for a in others for p in a["ports"]}
+        engine_at = "backend/app/core/config.py" if app.stack() == BASE_STACK else app.engine_folder()
         for role, port in sorted(app_ports(app).items()):
             if port in taken:
-                r.fail("1.7", f"the {role} port {port} is {taken[port]}'s", "frontend/vite.config.ts" if role != "engine" else "backend/app/core/config.py")
+                r.fail("1.7", f"the {role} port {port} is {taken[port]}'s", "frontend/vite.config.ts" if role != "engine" else engine_at)
             elif port in family["reserved"]:
-                r.fail("1.7", f"the {role} port {port} is reserved in kit/family.json (the template's own, or an outside program's)", "frontend/vite.config.ts" if role != "engine" else "backend/app/core/config.py")
+                r.fail("1.7", f"the {role} port {port} is reserved in kit/family.json (the template's own, or an outside program's)", "frontend/vite.config.ts" if role != "engine" else engine_at)
     styles = "\n".join(app.text(f) or "" for f in app.files() if f.startswith("frontend/src/") and f.endswith((".css", ".ts")) and not f.startswith("frontend/src/dock/"))
     html = app.text("frontend/index.html") or ""
     for theme in THEME_IDS:
@@ -1292,8 +1482,8 @@ def check_family(app: App, r: Report) -> None:
     if dock_v is not None and dock_v < FAMILY_DOCK_MIN:
         r.fail("6.21", f"the dock module is {dm.get('version')}, older than 2.3.1", "frontend/src/dock/MANIFEST.json", json_line(app.text("frontend/src/dock/MANIFEST.json"), "version"))
     finder = finder_version(app)
-    if app.is_file("backend/app/services/agent_lookup.py") and (finder is None or finder < FINDER_MIN):
-        r.fail("6.21", "the agent finder is older than 1.2.0", "backend/app/services/agent_lookup.py", line_of(app.text("backend/app/services/agent_lookup.py"), r"^VERSION"))
+    if app.is_file(finder_file(app)) and (finder is None or finder < FINDER_MIN):
+        r.fail("6.21", "the agent finder is older than 1.2.0", finder_file(app), line_of(app.text(finder_file(app)), r"^VERSION"))
     if app.name:
         if "grok" not in launcher_arms(app.text(app.name) or ""):
             r.fail("6.22", "the launcher has no grok arm", app.name)
@@ -1312,6 +1502,25 @@ def check_family(app: App, r: Report) -> None:
 
 
 FAMILY_VERSION_RE = re.compile(r"^[0-9]\.(?:0|[1-9][0-9]?)\.[0-9](?:-(?:beta|rc)\.[0-9]+)?\Z")
+
+
+def engine_versions(app: App) -> list[tuple[str, object, int | None]]:
+    stack, folder = app.stack(), app.engine_folder()
+    if stack == "web":
+        return []
+    if stack == "go":
+        got = app.engine_line(r"(?i)^\s*(?:(?:const|var)\s+)?version(?:\s+string)?\s*=\s*\"([^\"]*)\"")
+        return [(got[0], got[2].group(1), got[1])] if got else [(folder, None, None)]
+    if stack == "rust":
+        toml, lock = f"{folder}/Cargo.toml", app.text(f"{folder}/Cargo.lock")
+        package = toml_of(app.text(toml)).get("package")
+        package = package if isinstance(package, dict) else {}
+        row = r'^name = "' + re.escape(str(package.get("name"))) + r'"\nversion = "([^"]*)"'
+        m = re.search(row, lock or "", re.MULTILINE)
+        return [(toml, package.get("version"), line_of(app.text(toml), r"^version\s*=")), (f"{folder}/Cargo.lock", m.group(1) if m else None, line_of(lock, row))]
+    init = app.text("backend/app/__init__.py")
+    m = re.search(r'^__version__\s*=\s*["\']([^"\']*)["\']', init or "", re.MULTILINE)
+    return [("backend/app/__init__.py", m.group(1) if m else None, line_of(init, r"^__version__"))]
 
 
 def check_versions(app: App, r: Report) -> None:
@@ -1357,9 +1566,7 @@ def check_versions(app: App, r: Report) -> None:
     vts = app.text("frontend/src/version.ts")
     m = re.search(r"^export const VERSION = '([^']*)';", vts or "", re.MULTILINE)
     sites.append(("frontend/src/version.ts", m.group(1) if m else None, line_of(vts, r"^export const VERSION")))
-    init = app.text("backend/app/__init__.py")
-    m = re.search(r'^__version__\s*=\s*["\']([^"\']*)["\']', init or "", re.MULTILINE)
-    sites.append(("backend/app/__init__.py", m.group(1) if m else None, line_of(init, r"^__version__")))
+    sites.extend(engine_versions(app))
     for rel, found, line in sites:
         if found is None:
             r.fail("7.2", f"no version found where the site keeps it (expected {version})", rel, line)
@@ -1502,7 +1709,17 @@ def check_licences(app: App, r: Report) -> None:
             for dep in pkg.get("dependencies") or {}:
                 if not named_in(notice, dep):
                     r.fail("8.4", f"the window dependency {dep} is not named in NOTICE.md", "frontend/package.json", json_line(app.text("frontend/package.json"), dep))
-        req = app.text("backend/requirements.txt")
+        folder = app.engine_folder()
+        if app.stack() == "go":
+            for dep, _, indirect, line in go_requires(app.text(f"{folder}/go.mod")):
+                if not indirect and not named_in(notice, re.sub(r"/v[0-9]+\Z", "", dep)):
+                    r.fail("8.4", f"the engine dependency {dep} is not named in NOTICE.md", f"{folder}/go.mod", line)
+        elif app.stack() == "rust":
+            crates = app.text(f"{folder}/Cargo.toml")
+            for dep in crate_dependencies(crates):
+                if not named_in(notice, dep):
+                    r.fail("8.4", f"the engine dependency {dep} is not named in NOTICE.md", f"{folder}/Cargo.toml", line_of(crates, r"^\s*" + re.escape(dep) + r"\s*="))
+        req = app.text("backend/requirements.txt") if app.stack() == BASE_STACK else None
         for i, line in enumerate((req or "").splitlines(), 1):
             spec = line.split("#", 1)[0].strip()
             if not spec or spec.startswith("-"):
@@ -1769,6 +1986,7 @@ def validate(folder: Path, shown: str) -> dict:
         r.fail("1.1", "the folder does not exist")
         return r.data()
     app = App(folder)
+    r.stack = app.stack()
     for fn in CHECKS:
         fn(app, r)
     return r.data()
@@ -1847,7 +2065,7 @@ def cmd_explain(args: argparse.Namespace) -> int:
         wanted.append(number)
     data = validate(Path(args.folder), args.folder) if args.folder else None
     if args.json:
-        out = {n: {"clause": n, "level": CLAUSE[n][1], "checked_by": CLAUSE[n][2], "rule": CLAUSE[n][3], **explain(n)} for n in wanted}
+        out = {n: {"clause": n, "level": CLAUSE[n][1], "checked_by": CLAUSE[n][2], "rule": CLAUSE[n][3], **explain(n, stack=data["stack"] if data else BASE_STACK)} for n in wanted}
         if data is not None:
             for n in wanted:
                 out[n]["problems"] = [p for p in data["problems"] if p["clause"] == n]
@@ -1856,7 +2074,7 @@ def cmd_explain(args: argparse.Namespace) -> int:
     for i, number in enumerate(wanted):
         if i:
             print("\n" + "-" * 40 + "\n")
-        print_explained(number, explain(number), data)
+        print_explained(number, explain(number, stack=data["stack"] if data else BASE_STACK), data)
     return 0
 
 
@@ -1986,6 +2204,239 @@ def plan_copy(template: Path, data: dict) -> list[tuple[str, str]]:
     return plan
 
 
+STACKS_DIR = Path(__file__).resolve().parent.parent / "stacks"
+STACK_FILE = "STACK.json"
+STACK_SCHEMA = "stack.schema.json"
+SKILL_MIRRORS = (".claude/skills", ".agents/skills")
+LOCK_NAMES = {"Cargo.lock", "go.sum", "package-lock.json"}
+
+
+def load_stack(stack_id: str, stacks: Path = STACKS_DIR) -> dict:
+    if stack_id not in STACK_FOLDERS:
+        raise NewError(f"there is no starter kit {stack_id!r}: the kits are {', '.join(STACK_FOLDERS)}")
+    folder = stacks / stack_id
+    path = folder / STACK_FILE
+    if stacks.is_symlink() or folder.is_symlink() or path.is_symlink() or not path.is_file():
+        raise NewError(f"the starter kit {stack_id} is missing: {path} is not there")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        schema = json.loads((SCHEMA_DIR / STACK_SCHEMA).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise NewError(f"{path} cannot be read as JSON ({e})")
+    faults = schema_errors(data, schema)
+    if faults:
+        raise NewError(f"{path}: {faults[0]}")
+    if data["id"] != stack_id:
+        raise NewError(f"{path} names the id {data['id']!r}, not its folder's")
+    copies = data.get("copy", {})
+    if any(not isinstance(to, str) for to in copies.values()):
+        raise NewError(f"{path}: copy names a file for each file")
+    for rel in [*data.get("without", []), *data.get("locks", []), *copies, *copies.values()]:
+        if "\\" in rel or any(p in ("", ".", "..") for p in rel.rstrip("/").split("/")):
+            raise NewError(f"{path}: {rel!r} is not a path inside the app")
+    return data
+
+
+def load_stacks() -> list[dict]:
+    return [load_stack(stack_id) for stack_id in STACK_FOLDERS if (STACKS_DIR / stack_id / STACK_FILE).is_file()]
+
+
+def lay_over(template: Path, data: dict, stack: dict, stacks: Path = STACKS_DIR) -> tuple[list[tuple[str, str]], dict[str, Path]]:
+    base = plan_copy(template, data)
+    without = stack.get("without", [])
+    for gone in without:
+        if not any(under(rel, [gone]) for rel, _ in base):
+            raise NewError(f"the {stack['id']} kit leaves out {gone}, which the template does not hold")
+    kinds = {rel: kind for rel, kind in base if not under(rel, without)}
+    sources = {rel: template / rel for rel in kinds}
+    for rel, to in stack.get("copy", {}).items():
+        kind = dict(base).get(rel)
+        if kind is None:
+            raise NewError(f"the {stack['id']} kit copies {rel}, which the template does not hold")
+        kinds[to], sources[to] = kind, template / rel
+    files = stacks / stack["id"] / "files"
+    if files.is_symlink() or (files.exists() and not files.is_dir()):
+        raise NewError(f"{files} is not a folder; new never follows a link")
+    if files.is_dir():
+        locks = set(stack.get("locks", []))
+        for rel, kind in plan_copy(files, data):
+            if rel == STACK_RECORD:
+                raise NewError(f"the {stack['id']} kit holds {STACK_RECORD}, which new writes itself")
+            kinds[rel] = "lock" if rel in locks or rel.rsplit("/", 1)[-1] in LOCK_NAMES else kind
+            sources[rel] = files / rel
+    for rel in [r for r in kinds if under(r, list(SKILL_MIRRORS))]:
+        del kinds[rel], sources[rel]
+    for rel in [r for r in kinds if r.startswith("skills/")]:
+        for mirror in SKILL_MIRRORS:
+            to = mirror + rel[len("skills"):]
+            kinds[to], sources[to] = kinds[rel], sources[rel]
+    return sorted(kinds.items()), sources
+
+
+def stack_record(stack: dict) -> str:
+    return json.dumps({k: v for k, v in stack.items() if k not in ("without", "copy", "locks")}, indent=2, ensure_ascii=False) + "\n"
+
+
+STACK_HINTS = {
+    "python": "ai model models learning llm ocr pdf document documents spreadsheet table tables data dataset csv notebook science scientific statistics chart charts image images photo photos imaging transcribe transcription language text writing editor research",
+    "go": "server servers sync syncing network networking proxy tunnel remote ssh ftp download downloads downloader monitor monitoring scheduler queue daemon backup backups upload share sharing dns port ports api gateway webhook webhooks",
+    "rust": "fast speed performance realtime gpu graphics render rendering 3d audio video codec encode encoding decode compression compress huge large gigabytes memory simulation physics engine engines dsp binary parser index indexing",
+    "web": "html css page pages static viewer view calculator converter timer clock counter helper simple tiny widget widgets checklist preview cheatsheet reference single browser offline",
+}
+STACK_NAMED = {"python": r"\bpython\b", "go": r"\bgolang\b|\b(?:in|with|using) go\b", "rust": r"\brust\b", "web": r"\b(?:plain|vanilla|only|just) (?:html|typescript|javascript)\b|\bno engine\b"}
+STACK_PLAIN = set("and or the a of with for that must very small large heavy tools tool apps app libraries library files file line command at once start single".split())
+
+
+def suggest_stack(text: str, kind: str, stacks: list[dict]) -> dict:
+    said = f"{kind} {text}".lower()
+    words = re.findall(r"[a-z0-9]+", said)
+    best, best_score, best_hits = None, 0, []
+    for stack in stacks:
+        own = set(STACK_HINTS.get(stack["id"], "").split())
+        own |= {w for phrase in stack["good_for"] for w in re.findall(r"[a-z0-9]+", phrase.lower())} - STACK_PLAIN
+        against = {w for phrase in stack["not_for"] for w in re.findall(r"[a-z0-9]+", phrase.lower())} - STACK_PLAIN - own
+        hits = [w for w in dict.fromkeys(words) if w in own]
+        named = re.search(STACK_NAMED[stack["id"]], said)
+        score = 2 * len(hits) - 2 * len(against & set(words)) + (10 if named else 0)
+        if kind and kind.lower() in own:
+            score += 1
+        if score > best_score:
+            best, best_score, best_hits = stack, score, [named.group(0)] if named else hits
+    if best is None:
+        base = next((s for s in stacks if s["id"] == BASE_STACK), stacks[0])
+        return {"id": base["id"], "why": f"Nothing you wrote points to one kit, so this is the {base['name']}, the one most Form apps use."}
+    shown = [f"\u201c{w}\u201d" for w in best_hits[:3]]
+    listed = shown[0] if len(shown) == 1 else ", ".join(shown[:-1]) + " and " + shown[-1]
+    return {"id": best["id"], "why": f"You wrote {listed}, and the {best['name']} suits {', '.join(best['good_for'][:2])}."}
+
+
+def cmd_stacks(args: argparse.Namespace) -> int:
+    try:
+        stacks = load_stacks()
+        if not stacks:
+            raise NewError(f"no starter kit was found in {STACKS_DIR}")
+    except (NewError, OSError) as e:
+        print(json.dumps({"error": str(e)}, ensure_ascii=False) if args.json else f"formapp stacks: {e}", file=sys.stdout if args.json else sys.stderr)
+        return 1
+    chosen = suggest_stack(args.text or "", args.kind or "", stacks) if args.text or args.kind else None
+    if args.json:
+        fields = ("id", "name", "summary", "good_for", "not_for", "languages", "needs")
+        out = {"stacks": [{k: s[k] for k in fields} for s in stacks], "default": BASE_STACK}
+        print(json.dumps({**out, "suggested": chosen} if chosen else out, indent=2, ensure_ascii=False))
+        return 0
+    for s in stacks:
+        print(f"{s['id']:<8} {s['name']}{' (the default)' if s['id'] == BASE_STACK else ''}: {s['summary']}")
+        print(f"         good for {', '.join(s['good_for'])}")
+        if s["not_for"]:
+            print(f"         not for {', '.join(s['not_for'])}")
+    if chosen:
+        print(f"\nsuggested: {chosen['id']}. {chosen['why']}")
+    return 0
+
+
+FREE_TEXT = {"summary"}
+LANGUAGES = {
+    ".ts": "script", ".tsx": "script", ".js": "script", ".mjs": "script", ".cjs": "script", ".json": "json", ".py": "python", ".rs": "rust", ".go": "go",
+    ".toml": "toml", ".yml": "yaml", ".yaml": "yaml", ".html": "markup", ".svg": "markup", ".xml": "markup", ".plist": "markup",
+    ".md": "markdown", ".mdc": "markdown", ".sh": "shell", ".bat": "batch", ".cmd": "batch",
+}
+SPECIAL = set("\"'\\<>&`$%*[]|~^{}")
+
+
+def language_of(rel: str, text: str) -> str:
+    name = rel.rsplit("/", 1)[-1].lower()
+    if "." not in name:
+        return "shell" if re.match(r"#!.*sh\b", text) else ""
+    return LANGUAGES.get("." + name.rsplit(".", 1)[1], "")
+
+
+def open_quote(before: str, quotes: str) -> str:
+    held, skip = "", False
+    for c in before:
+        if skip:
+            skip = False
+        elif c == "\\" and held != "'":
+            skip = True
+        elif held:
+            held = "" if c == held else held
+        elif c in quotes:
+            held = c
+    return held
+
+
+def escaped(value: str, chars: str) -> str:
+    return "".join("\\" + c if c in chars else c for c in value)
+
+
+def in_yaml(value: str, before: str, after: str) -> str | None:
+    quote = open_quote(before, "\"'")
+    if quote == '"':
+        return escaped(value, '\\"')
+    if quote == "'":
+        return value.replace("'", "''")
+    return '"' + escaped(value, '\\"') + '"' if re.search(r"(?:[:-])\s+\Z", before) and not after.strip() else None
+
+
+def in_script(value: str, before: str) -> str | None:
+    quote = open_quote(before, "\"'`")
+    return escaped(value, "\\`$" if quote == "`" else "\\" + quote) if quote else None
+
+
+def in_markdown(value: str, source: str, start: int, before: str, after: str) -> str | None:
+    if source.startswith("---\n") and start < source.find("\n---", 4):
+        return in_yaml(value, before, after)
+    if before.count("`") % 2:
+        return None if "`" in value else value
+    if before.rfind("<") > before.rfind(">"):
+        return html.escape(value)
+    value = re.sub(r"([\\`*\[\]|~])|((?<![A-Za-z0-9])_|_(?![A-Za-z0-9]))", r"\\\g<0>", value)
+    return re.sub(r"&(?=#?\w+;)", "&amp;", value).replace("<", "&lt;").replace(">", "&gt;")
+
+
+def in_markup(value: str, source: str, start: int, before: str) -> str | None:
+    head = source[:start].lower()
+    if head.rfind("<script") > head.rfind("</script"):
+        said = in_script(value, before)
+        return said.replace("<", "\\x3c") if said is not None else None
+    return html.escape(value)
+
+
+def in_batch(value: str, before: str) -> str | None:
+    value = value.replace("%", "%%")
+    if open_quote(before.replace("\\", "/"), '"'):
+        return None if '"' in value else value
+    return re.sub(r"[\^&<>|\"]", r"^\g<0>", value)
+
+
+def in_quoted(value: str, language: str, before: str) -> str | None:
+    quote = open_quote(before, "\"'`" if language in ("go", "shell") else "\"" if language in ("json", "rust") else "\"'")
+    if language == "rust" and re.search(r"r#*\"[^\"]*\Z", before):
+        return None
+    if language == "shell":
+        return escaped(value, '\\"$`') if quote == '"' else value.replace("'", "'\\''") if quote == "'" else None
+    if quote == "`" or (language == "toml" and quote == "'"):
+        return None if quote in value else value
+    return escaped(value, "\\" + quote) if quote else None
+
+
+def as_literal(value: str, language: str, source: str, start: int, end: int) -> str | None:
+    before = source[source.rfind("\n", 0, start) + 1:start]
+    after = source[end:].split("\n", 1)[0]
+    if language == "markdown":
+        said = in_markdown(value, source, start, before, after)
+    elif language == "markup":
+        said = in_markup(value, source, start, before)
+    elif language == "yaml":
+        said = in_yaml(value, before, after)
+    elif language == "script":
+        said = in_script(value, before)
+    elif language == "batch":
+        said = in_batch(value, before)
+    else:
+        said = in_quoted(value, language, before) if language else None
+    return value if said is None and not SPECIAL.intersection(value) else said
+
+
 class Renamer:
     def __init__(self, tokens: list[dict], values: dict[str, str], names: list[str]) -> None:
         self.values = values
@@ -2013,21 +2464,28 @@ class Renamer:
             return None
         return re.compile("|".join(parts)), by_group
 
-    def _apply(self, compiled: tuple[re.Pattern[str], dict[str, dict]] | None, text: str) -> str:
+    def _apply(self, compiled: tuple[re.Pattern[str], dict[str, dict]] | None, text: str, rel: str = "") -> str:
         if compiled is None:
             return text
         pattern, by_group = compiled
+        language = language_of(rel, text)
 
         def swap(m: re.Match[str]) -> str:
             group = next(g for g, t in by_group.items() if m.group(g) is not None)
             t = by_group[group]
             prefix = m.group("k" + group[1:]) if t["match"] == "keyed" else ""
-            return prefix + self.values[t["field"]]
+            value = self.values[t["field"]]
+            if t["field"] in FREE_TEXT:
+                said = as_literal(value, language, text, m.start(), m.end())
+                if said is None:
+                    raise NewError(f"{rel} writes the {t['field']} at line {text.count(chr(10), 0, m.start()) + 1} where these characters cannot be written safely: the template must keep it inside double quotes there")
+                return said
+            return prefix + value
 
         return pattern.sub(swap, text)
 
-    def contents(self, text: str, kind: str) -> str:
-        return self._apply(self.lock if kind == "lock" else self.text, text)
+    def contents(self, text: str, kind: str, rel: str) -> str:
+        return self._apply(self.lock if kind == "lock" else self.text, text, rel)
 
     def rel(self, rel: str) -> str:
         return "/".join(self._apply(self.path, part) for part in rel.split("/"))
@@ -2036,7 +2494,7 @@ class Renamer:
 NEW_ID_RE = re.compile(r"^[a-z][a-z0-9]{1,31}\Z")
 DISPLAY_NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9]{1,39}\Z")
 KIND_RE = re.compile(r"^[a-z][a-z-]{1,23}\Z")
-SUMMARY_BANNED = set('"\\<>&`$') | {EM_DASH, EN_DASH}
+SUMMARY_BANNED = {EM_DASH, EN_DASH}
 LICENCES_DIR = Path(__file__).resolve().parent.parent / "licences"
 LICENCES_INDEX = "LICENCES.json"
 SPDX_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.+-]{1,40}\Z")
@@ -2108,7 +2566,7 @@ def statement_part(value: object) -> str | None:
     return None
 
 
-def licence_statements(template: Path, block: dict, words: dict[str, str]) -> dict[str, list[tuple[str, str]]]:
+def licence_statements(sources: dict[str, Path], without: list[str], block: dict, words: dict[str, str]) -> dict[str, list[tuple[str, str]]]:
     statements = block.get("statements", [])
     if not isinstance(statements, list):
         raise NewError(f"{TEMPLATE_MAP}: licence.statements must be a list")
@@ -2122,8 +2580,10 @@ def licence_statements(template: Path, block: dict, words: dict[str, str]) -> di
         for key, word in words.items():
             new = new.replace("{" + key + "}", word)
         for rel in s["files"]:
-            path = template / rel
-            if not isinstance(rel, str) or path.is_symlink() or not path.is_file():
+            path = sources.get(rel) if isinstance(rel, str) else None
+            if path is None and isinstance(rel, str) and under(rel, without):
+                continue
+            if path is None or path.is_symlink() or not path.is_file():
                 raise NewError(f"{TEMPLATE_MAP}: the licence statement's file {rel} is not in the template")
             count = path.read_text(encoding="utf-8").count(s["text"])
             if count != 1:
@@ -2132,7 +2592,7 @@ def licence_statements(template: Path, block: dict, words: dict[str, str]) -> di
     return edits
 
 
-def licence_plan(template: Path, data: dict, values: dict[str, str], licences: dict, folder: Path) -> dict:
+def licence_plan(template: Path, sources: dict[str, Path], without: list[str], data: dict, values: dict[str, str], licences: dict, folder: Path) -> dict:
     block = data.get("licence")
     if not isinstance(block, dict) or not isinstance(block.get("file"), str) or not isinstance(block.get("holder"), str):
         raise NewError(f"{TEMPLATE_MAP}: licence must name the licence file and the copyright holder")
@@ -2156,7 +2616,7 @@ def licence_plan(template: Path, data: dict, values: dict[str, str], licences: d
         unlisted = licences["unlisted"]
         text = filled(licence_text(folder, unlisted["text"]), unlisted.get("fill", {}), fill_values)
     words = {"id": licence, "name": row["name"] if row is not None else f"licence {licence}", "badge": badge_label(licence)}
-    edits = licence_statements(template, block, words)
+    edits = licence_statements(sources, without, block, words)
     if block["file"] in edits:
         raise NewError(f"{TEMPLATE_MAP}: a licence statement names {block['file']}, which new writes whole")
     return {"overrides": {block["file"]: text.encode("utf-8")}, "added": added, "edits": edits, "row": row}
@@ -2254,7 +2714,7 @@ def new_values(args: argparse.Namespace, data: dict, taken: set[str], family: di
         raise NewError(f"the kind {kind!r} is the template's own: give one word for the kind of work the app does, such as editor, viewer or audio")
     summary = str(base["summary"]) if args.summary is None else args.summary
     if not 1 <= len(summary) <= 160 or not summary.isprintable() or SUMMARY_BANNED.intersection(summary) or PICTOGRAPH_RE.search(summary):
-        raise NewError("the summary is one printable line of 1 to 160 characters, without quotes, backslashes, <, >, &, `, $, dashes U+2013 or U+2014, or pictographs")
+        raise NewError("the summary is one printable line of 1 to 160 characters, without the dashes U+2013 and U+2014 and without pictographs; quotes, apostrophes, backslashes and the other signs are allowed")
     licence = args.licence or str(base["licence"])
     if not SPDX_ID_RE.match(licence):
         raise NewError(f"the licence {licence!r} is not an SPDX id as the registry's submission takes one: a letter or digit, then 1 to 40 letters, digits, dots, plus signs and hyphens (MIT, GPL-3.0-only, EUPL-1.2)")
@@ -2325,15 +2785,12 @@ def is_binary(data: bytes) -> bool:
     return False
 
 
-def open_destination(dest: Path, template: Path) -> Path:
+def open_destination(dest: Path, kits: list[Path]) -> Path:
     if os.path.islink(dest):
         raise NewError(f"{dest} is a symbolic link; new never follows one")
-    try:
-        dest.resolve().relative_to(template.resolve())
-    except ValueError:
-        pass
-    else:
-        raise NewError(f"{dest} is inside the template")
+    for kit in kits:
+        if dest.resolve().is_relative_to(kit.resolve()):
+            raise NewError(f"{dest} is inside the kit's own {kit.name} folder")
     if dest.exists():
         if not dest.is_dir():
             raise NewError(f"{dest} exists and is not a folder")
@@ -2359,7 +2816,7 @@ def make_dirs(root: Path, rel_dir: str) -> None:
             raise NewError(f"{at} is not a folder")
 
 
-def write_new(template: Path, root: Path, plan: list[tuple[str, str]], renamer: Renamer, chosen: dict) -> list[str]:
+def write_new(sources: dict[str, Path], root: Path, plan: list[tuple[str, str]], renamer: Renamer, chosen: dict) -> list[str]:
     overrides, added, edits = chosen["overrides"], chosen["added"], chosen["edits"]
     unplanned = sorted(set(edits) - {rel for rel, kind in plan if kind in ("renamed", "lock")})
     if unplanned:
@@ -2375,18 +2832,18 @@ def write_new(template: Path, root: Path, plan: list[tuple[str, str]], renamer: 
         targets[out] = rel
     for out in added:
         if out in targets:
-            raise NewError(f"{out} is written from the template's {targets[out]} and would be written again for the licence")
+            raise NewError(f"{out} is written from the template's {targets[out]} and would be written again by new itself")
     nofollow = getattr(os, "O_NOFOLLOW", 0)
     written: list[str] = []
     jobs: list[tuple[str, bytes, int]] = []
     for rel, kind in plan:
-        src = template / rel
+        src = sources[rel]
         data = overrides[rel] if rel in overrides else src.read_bytes()
         if rel not in overrides and kind != "verbatim" and not is_binary(data):
             text = data.decode("utf-8")
             for old, new in edits.get(rel, []):
                 text = text.replace(old, new, 1)
-            data = renamer.contents(text, kind).encode("utf-8")
+            data = renamer.contents(text, kind, rel).encode("utf-8")
         jobs.append((renamer.rel(rel), data, src.lstat().st_mode & 0o777))
     jobs.extend((out, data, 0o644) for out, data in sorted(added.items()))
     for out, data, mode in jobs:
@@ -2412,15 +2869,17 @@ def cmd_new(args: argparse.Namespace) -> int:
         taken = (family_ids(Path(args.family_ids)) if args.family_ids else set()) | {a["id"] for a in family["apps"]}
         values = new_values(args, data, taken, family)
         licences = load_licences(LICENCES_DIR)
-        chosen = licence_plan(template, data, values, licences, LICENCES_DIR)
+        stack = load_stack(args.stack)
+        plan, sources = lay_over(template, data, stack)
+        chosen = licence_plan(template, sources, stack.get("without", []), data, values, licences, LICENCES_DIR)
         overrides, licence_row = chosen["overrides"], chosen["row"]
         renamer = Renamer(data["tokens"], values, data["names"])
-        plan = plan_copy(template, data)
+        chosen["added"][STACK_RECORD] = renamer.contents(stack_record(stack), "renamed", STACK_RECORD).encode("utf-8")
         absent = sorted(set(overrides) - {rel for rel, _ in plan})
         if absent:
             raise NewError(f"{TEMPLATE_MAP} names {', '.join(absent)} as the licence file, but the template holds no such file")
-        root = open_destination(Path(args.dest), template)
-        files = write_new(template, root, plan, renamer, chosen)
+        root = open_destination(Path(args.dest), [template, STACKS_DIR])
+        files = write_new(sources, root, plan, renamer, chosen)
     except (NewError, OSError) as e:
         if args.json:
             print(json.dumps({"error": str(e)}, ensure_ascii=False))
@@ -2429,9 +2888,9 @@ def cmd_new(args: argparse.Namespace) -> int:
         return 1
     notes = licence_notes(values["licence"], licence_row)
     if args.json:
-        print(json.dumps({"path": str(root), "id": values["id"], "name": values["name"], "files": files, "licence": values["licence"], "kind": values["kind"], "hue": values["hue"], "ports": {"window": int(values["window_port"]), "preview": int(values["preview_port"]), "engine": int(values["engine_port"])}, "notes": notes}, indent=2, ensure_ascii=False))
+        print(json.dumps({"path": str(root), "id": values["id"], "name": values["name"], "stack": stack["id"], "files": files, "licence": values["licence"], "kind": values["kind"], "hue": values["hue"], "ports": {"window": int(values["window_port"]), "preview": int(values["preview_port"]), "engine": int(values["engine_port"])}, "notes": notes}, indent=2, ensure_ascii=False))
         return 0
-    print(f"made {root}: {values['name']} ({values['id']}) from the {data['template']['name']} template")
+    print(f"made {root}: {values['name']} ({values['id']}) from the {data['template']['name']} template, {stack['name']}")
     print(f"  identifier {values['identifier']} · window {values['window_port']} · preview {values['preview_port']} · engine {values['engine_port']} · kind {values['kind']} · hue {values['hue']} · licence {values['licence']}")
     print(f"  {len(files)} files; nothing was installed, built or regenerated")
     for note in notes:
@@ -2456,6 +2915,7 @@ def main(argv: list[str] | None = None) -> int:
     n.add_argument("dest", help="the new app's folder: must not exist, or be empty")
     n.add_argument("--id", required=True, help="the catalogue id, launcher and registry name: lower-case letters and digits")
     n.add_argument("--name", required=True, help="the display name, one word: FormDemo")
+    n.add_argument("--stack", choices=list(STACK_FOLDERS), default=BASE_STACK, help="the starter kit: what the engine is written in (default python; stacks says what each is good for)")
     n.add_argument("--identifier", help="the bundle identifier (default ai.nodemode.<id>)")
     n.add_argument("--kind", help="the catalogue kind, one word for the kind of work (default the id without form, or app; never the template's starter)")
     n.add_argument("--hue", help="the app's hue, its accent and its colour in FormPortal, #rrggbb (default one chosen from the id, far from every family app's hue in kit/family.json)")
@@ -2467,6 +2927,11 @@ def main(argv: list[str] | None = None) -> int:
     n.add_argument("--json", action="store_true", help="print {path, id, name, files, licence, notes} as JSON, or {error} when nothing was made")
     n.add_argument("--template", help=argparse.SUPPRESS)
     n.set_defaults(fn=cmd_new)
+    s = sub.add_parser("stacks", help="list the starter kits new can make an app from, and suggest one for an idea")
+    s.add_argument("--for", dest="text", metavar="TEXT", help="what the app is meant to do, in plain words: also prints the kit that suits it and why")
+    s.add_argument("--kind", help="the app's kind, one word, read together with --for")
+    s.add_argument("--json", action="store_true", help="print {stacks, default, suggested} as JSON, or {error}")
+    s.set_defaults(fn=cmd_stacks)
     args = ap.parse_args(argv)
     return args.fn(args)
 

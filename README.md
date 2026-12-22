@@ -124,7 +124,7 @@ kit, change it in FormAnything first, where its `kit.sha256` is written in the s
 FormAnything's git lists under `kit/` at that commit over this repository's `kit/`, copy
 `kit/schema/submission.schema.json` to `schema/`, run `tools/check_kit.py` and the checks, and name FormAnything's
 version and the first twelve characters of the SHA-256 of `kit/kit.sha256` in the pull request. Today's copy is
-FormAnything 0.11.0's ([NOTICE.md](NOTICE.md)).
+FormAnything 0.14.0's ([NOTICE.md](NOTICE.md)).
 
 ## Contributing
 

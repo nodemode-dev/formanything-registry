@@ -2,7 +2,7 @@
 set -e
 source "$(dirname "$0")/lib.sh"
 cd "$FORMSTARTER_ROOT"
-for p in frontend/dist backend/build backend/dist-engine src-tauri/target src-tauri/gen src-tauri/engine build_app.log; do rm -rf "$p"; done
-find backend setup -name __pycache__ -type d -prune -exec rm -rf {} + 2>/dev/null || true
-if [ "${1:-}" = "--all" ]; then for p in frontend/node_modules backend/venv; do rm -rf "$p"; done; fi
+for p in frontend/dist src-tauri/target src-tauri/gen build_app.log setup/__pycache__; do rm -rf "$p"; done
+app_engine_clean "$@"
+if [ "${1:-}" = "--all" ]; then rm -rf frontend/node_modules; fi
 app_say "clean"

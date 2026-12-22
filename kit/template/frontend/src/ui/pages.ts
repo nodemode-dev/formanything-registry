@@ -13,7 +13,7 @@ export interface Page {
   shown?(): void;
 }
 
-export interface NavLink { id: string; group: NavGroup; label: string; icon: string; cmd: string }
+export interface NavLink { id: string; group: NavGroup; label: string; icon: string; cmd: string; title?: string; order?: number }
 
 const KEY = 'formstarter.page';
 const pages: Page[] = [];
@@ -67,6 +67,12 @@ function navButton(link: NavLink): HTMLElement {
   const isPage = pages.some((p) => p.id === link.id && link.cmd === `view.${p.id}`);
   const node = el(`<button class="ui-nav" type="button" data-cmd="${link.cmd}">${icon(link.icon)}<span class="ui-nav-label"></span><span class="ui-nav-count" hidden></span></button>`);
   setText(q(node, '.ui-nav-label'), link.label);
+  if (link.title) node.title = link.title;
+  if (link.cmd === 'prefs.open') {
+    node.dataset.prefsOpen = '';
+    node.setAttribute('aria-haspopup', 'dialog');
+    node.setAttribute('aria-expanded', 'false');
+  }
   if (isPage) {
     node.dataset.page = link.id;
     counts.set(link.id, q(node, '.ui-nav-count'));
@@ -82,6 +88,11 @@ onShellMounted(({ hosts: shell }) => {
     hosts.set(page.id, host);
     page.mount(host);
   }
-  for (const link of links) shell.nav[link.group].append(navButton(link));
+  for (const page of pages) {
+    const node = el(`<button class="ui-nav" type="button" data-cmd="view.${page.id}" data-page="${page.id}">${icon(page.icon)}<span class="ui-nav-label"></span></button>`);
+    setText(q(node, '.ui-nav-label'), page.title);
+    shell.narrow.append(node);
+  }
+  for (const link of links.slice().sort((a, b) => (a.order ?? 0) - (b.order ?? 0))) shell.nav[link.group].append(navButton(link));
   showPage(stored(KEY) ?? pages[0]?.id ?? '');
 });

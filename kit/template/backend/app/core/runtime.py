@@ -30,7 +30,8 @@ WAIT_FOREVER = 0xFFFFFFFF
 ACCESS_DENIED = 5
 NO_WINDOW = 0x08000000
 _FORMAT = "%(asctime)s %(levelname)s %(name)s %(message)s"
-_LOGGERS = ("formstarter", "uvicorn", "uvicorn.error", "uvicorn.access")
+_LOGGERS = ("formstarter", "uvicorn", "uvicorn.access")
+_said: set[Path] = set()
 
 
 _SECRET = re.compile(r"(token=)[^&\s\"']+")
@@ -94,7 +95,9 @@ def start_logging(data: Path) -> Path:
         log.addHandler(handler)
         if name == "formstarter" or log.level == logging.NOTSET or log.level > level:
             log.setLevel(level)
-    logging.getLogger("formstarter").info("engine started, pid %s, data folder %s", os.getpid(), data)
+    if path not in _said:
+        _said.add(path)
+        logging.getLogger("formstarter").info("engine started, pid %s, data folder %s", os.getpid(), data)
     return path
 
 

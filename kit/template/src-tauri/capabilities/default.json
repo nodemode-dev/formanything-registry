@@ -13,6 +13,8 @@
     "core:window:allow-is-maximized",
     "core:window:allow-close",
     "core:window:allow-start-dragging",
+    "core:window:allow-start-resize-dragging",
+    "core:window:allow-set-decorations",
     "core:window:allow-set-title",
     "core:event:default",
     "shell:allow-open",
@@ -22,6 +24,9 @@
     "allow-desktop-entry-set",
     "allow-ui-scale-get",
     "allow-ui-scale-set",
+    "allow-titlebar-get",
+    "allow-titlebar-set",
+    "allow-window-store-set",
     "core:webview:allow-set-webview-zoom"
   ]
 }

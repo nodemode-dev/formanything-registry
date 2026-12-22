@@ -16,6 +16,7 @@
     "folder": {"type": "string", "description": "The folder as it was given to the checker."},
     "app": {"type": ["string", "null"], "description": "The registry name the checker found (clause 1.1), or null when it found none."},
     "version": {"type": ["string", "null"], "description": "The version in src-tauri/tauri.conf.json, or null when there is none."},
+    "stack": {"enum": ["python", "go", "rust", "web"], "description": "The starter kit the app's setup/stack.json names, which says where its engine is; python for an app without that file."},
     "ok": {"type": "boolean", "description": "True when no MUST clause failed. The checker exits 0 exactly when this is true."},
     "counts": {
       "type": "object",

@@ -1,0 +1,20 @@
+import './ui/boot-scale';
+import { startApp } from './app';
+import './ui/themes';
+import './ui/interface-size';
+import './ui/prefs';
+import './ui/desktop-entry';
+import './ui/topbar';
+import './ui/side-panel';
+import './ui/menubar';
+import './ui/titlebar';
+import './ui/home';
+import './ui/notes-view';
+import './ui/commands-page';
+import './ui/help';
+import './ui/status';
+import './engine/ask';
+import './ui/prefs-keys';
+import { claimKey } from './io/api';
+
+void claimKey().finally(startApp);

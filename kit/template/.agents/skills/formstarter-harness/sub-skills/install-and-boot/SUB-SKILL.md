@@ -29,7 +29,7 @@ Windows uses the `.bat` twins: `formstarter_oc_install.bat`, `formstarter.bat`, 
 | `./formstarter frontend` | The window only; it proxies `/api` to the engine's port. |
 | `./formstarter build` then `./formstarter serve` | The window built into `frontend/dist`, served by the engine on 8280. |
 | `./formstarter desktop dev` | The Tauri shell with the frozen engine beside it (freezes once if there is none). |
-| `./formstarter mcp` | The MCP server on stdio (the formstarter-driving pack). |
+| `./formstarter run mcp` | The MCP server on stdio (the formstarter-driving pack); `--check` prints its name, version and tool count. |
 | `./formstarter cli <command> [args]` | One catalogue command from the shell. |
 
 After booting, `python3 skills/formstarter-harness/scripts/health_probe.py --wait 30` waits for `GET /api/health`. A busy port stops the boot with a sentence. Move the engine with `FORMSTARTER_PORT` (the window's proxy follows it) instead of stopping a process you did not start; other agents may boot from the same tree.
@@ -42,7 +42,7 @@ Every route that changes something needs the window key, sent as a header; only 
 
 ## Common failures
 
-- `engine venv missing, run ./formstarter install`: the scripts source `backend/venv`; run the install.
+- `engine venv missing, run ./formstarter install`: the scripts use the Python in `backend/venv`, found by `setup/stack.sh`; run the install.
 - The doctor says Node is too old: install Node 22.12 or newer; do not lower the floor in `setup/lib.sh`.
 - The window loads but every action fails: the engine is not on the port the proxy uses (`FORMSTARTER_PORT`).
 - `desktop dev` or `desktop build` fails on Linux at WebKitGTK: install `libwebkit2gtk-4.1-dev`; the doctor names it.

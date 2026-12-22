@@ -113,7 +113,7 @@
   },
   "never_copied": {
     "folders": ["node_modules", "venv", ".venv", "dist", "target", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".vite", ".git", "dist-engine"],
-    "paths": ["TEMPLATE.json", "backend/build", "src-tauri/gen", "src-tauri/engine", "src-tauri/binaries"],
+    "paths": ["TEMPLATE.json", "backend/build", "src-tauri/gen", "src-tauri/engine", "src-tauri/binaries", "engine/bin"],
     "files": [".DS_Store", ".env", "tauri.linux.conf.json", "tauri.macos.conf.json", "tauri.windows.conf.json"],
     "suffixes": [".pyc", ".pyo", ".log"],
     "kept": []

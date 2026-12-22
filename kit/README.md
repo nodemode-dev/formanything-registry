@@ -13,11 +13,13 @@ The kit is licensed under the Apache License 2.0 (`LICENSE` in this folder), alt
 | `schema/products-row.schema.json` | `apps/products-row.json`, the app's proposed row in FormPortal's product list |
 | `schema/contract-report.schema.json` | The JSON report `tools/formapp.py validate --json` prints |
 | `schema/template.schema.json` | `template/TEMPLATE.json`, the template's identity and rename map (format `form-app-template`, version 1) |
+| `schema/stack.schema.json` | `stacks/<id>/STACK.json`, one starter kit (format `form-app-stack`, version 1), and the `setup/stack.json` a new app keeps of it |
 | `template/` | FormStarter, the smallest real Form app, which `formapp.py new` copies under a new app's names |
+| `stacks/` | The starter kits: one folder for each kind of engine (`python`, `go`, `rust`, `web`), laid over the template. `stacks/README.md` says how |
 | `template/TEMPLATE.json` | The template's identity and rename map: its tokens, what is copied byte for byte and what is never copied, and where it states its licence |
 | `fixes.json` | Faults of the template fixed after apps were made from it (format `form-app-kit-fixes`, version 1): per fix its id, the kit version that brought it, what a person sees without it, the template's files that do it, how an agent with only the app brings it in, and a probe that tells from an app's files that it is absent. An app that does a fix its own way writes `kit fix <id>` in a `HASHOUT_LOG.md` |
 | `licences/` | The standard texts of the licences `new` writes besides the template's own Apache-2.0 (MIT, BSD-2-Clause, BSD-3-Clause, ISC, MPL-2.0, GPL-3.0), the placeholder it writes for an unlisted licence, and `LICENCES.json`, the list of the registry's eight with their names; `HASHOUT_LOG.md` says where each text was taken from |
-| `tools/formapp.py` | The checker and the maker: `validate`, `entry`, `new`, `--version` |
+| `tools/formapp.py` | The checker and the maker: `validate`, `entry`, `stacks`, `new`, `--version` |
 | `tools/kit_hashes.py` | Writes and checks `kit.sha256` |
 | `kit.sha256` | The SHA-256 of every other file in this folder |
 | `HASHOUT_LOG.md` | Why the contract says what it says, newest first |
@@ -60,9 +62,13 @@ It is the contract done rather than described, and FormCAD's skeleton with every
 ```
 python3 -I kit/tools/formapp.py new ../formdemo --id formdemo --name FormDemo --window-port 6310 --engine-port 8310
 python3 -I kit/tools/formapp.py new ../formdemo --id formdemo --name FormDemo --json
+python3 -I kit/tools/formapp.py stacks --for "keeps two folders in sync with a server"
+python3 -I kit/tools/formapp.py new ../formdemo --id formdemo --name FormDemo --stack go
 ```
 
-`new <dest>` copies the template into `<dest>`, which must not exist or must be empty, replacing every token of the rename map in the files' text and in file and folder names. The options:
+`stacks` lists the starter kits with what each is good for and not for; with `--for` (and `--kind`) it also suggests one from the words of the idea and says why in one sentence. `--json` prints `{"stacks", "default", "suggested"}`.
+
+`new <dest>` copies the template, with the chosen kit's files laid over it, into `<dest>`, which must not exist or must be empty, replacing every token of the rename map in the files' text and in file and folder names. The options:
 
 | Option | Default | Rule |
 | --- | --- | --- |
@@ -70,12 +76,13 @@ python3 -I kit/tools/formapp.py new ../formdemo --id formdemo --name FormDemo --
 | `--name` | required | The display name, one word of letters and digits: `FormDemo` |
 | `--identifier` | `ai.nodemode.<id>` | `^[a-z0-9]+(\.[a-z0-9-]+)+$` |
 | `--kind` | `starter` | `^[a-z][a-z-]{1,23}$` |
-| `--summary` | the template's | One printable line, at most 160 characters, without quotes, backslashes, angle brackets, `&`, `` ` ``, `$`, dashes U+2013 or U+2014 |
+| `--stack` | `python` | The starter kit: `python`, `go`, `rust` or `web` |
+| `--summary` | the template's | One printable line, at most 160 characters, without the dashes U+2013 and U+2014 and without pictographs. Quotes, apostrophes, backslashes and the other signs are allowed: each file gets them escaped for its own language |
 | `--licence` (or `--license`) | `Apache-2.0` | An SPDX id, `^[A-Za-z0-9][A-Za-z0-9.+-]{1,40}$`, the shape a submission takes. Any id of that shape is accepted, never refused; see Licences below |
 | `--window-port` | 6280 | 1024 to 65535; the preview takes the next port |
 | `--engine-port` | 8280 | 1024 to 65535, not the window's or the preview's |
 | `--family-ids FILE` | none | Refuses an id a family app uses: one id per line, or JSON (a list of ids, of objects with `id` or `app`, or an object with `apps`) |
-| `--json` | off | Prints `{"path", "id", "name", "files", "licence", "notes"}`, or `{"error"}` when nothing was made; `notes` holds the sentences below for an unlisted or copyleft licence |
+| `--json` | off | Prints `{"path", "id", "name", "stack", "files", "licence", "kind", "hue", "ports", "notes"}`, or `{"error"}` when nothing was made; `notes` holds the sentences below for an unlisted or copyleft licence |
 
 It refuses an id, name or identifier equal to the template's own. It installs, builds and regenerates nothing that needs a toolchain: the new app's next step is its own `./<id>_oc_install`. It uses the Python standard library only, writes nothing outside `<dest>`, never follows a symbolic link (a link in the template or at `<dest>` stops it before anything is written) and creates every file exclusively, so it cannot overwrite one. Exit 0 when the app was made, 1 when it was refused.
 

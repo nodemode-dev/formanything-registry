@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -e
+source "$(dirname "$0")/lib.sh"
+if app_cargo_ok; then
+  app_engine_ready
+  app_say "agent program compiled: the MCP server and the command line are ready"
+else
+  app_say "no engine to install: it is in the window. The MCP server and the command line from source need $APP_AGENT_NEEDS: https://rustup.rs"
+fi

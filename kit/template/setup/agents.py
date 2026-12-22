@@ -11,6 +11,10 @@ import time
 from pathlib import Path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(ROOT, "setup"))
+
+import stack
+
 SOURCE = os.path.join(ROOT, "skills")
 MIRRORS = {".claude/skills": os.path.join(ROOT, ".claude", "skills"), ".agents/skills": os.path.join(ROOT, ".agents", "skills")}
 SKIP_DIRS = {"__pycache__", "node_modules", ".git"}
@@ -24,7 +28,6 @@ SERVER = "formstarter"
 APP = "formstarter"
 USE_SKILLS = ("formstarter-driving",)
 BACKEND = os.path.join(ROOT, "backend")
-ENGINE = os.path.join(BACKEND, "formstarter_engine.py")
 MCP_STDIO = os.path.join(ROOT, "setup", "mcp")
 MANIFEST = os.path.join(ROOT, "agents", "manifest.json")
 MANIFEST_REL = "agents/manifest.json"
@@ -35,12 +38,11 @@ DOCK_DIR_REL = "frontend/src/dock"
 DOCK_MANIFEST = os.path.join(DOCK_DIR, "MANIFEST.json")
 DOCK = {"positions": ["bottom", "right"], "tabs": ["terminal", "chat", "claude-code", "codex", "cursor", "antigravity", "grok", "outside-agents"]}
 EXTENSIONS = None
-VENV_PYTHON_NT = os.path.join(BACKEND, "venv", "Scripts", "python.exe")
 
 
 def server_command():
     if os.name == "nt":
-        return VENV_PYTHON_NT, [ENGINE, "mcp"]
+        return stack.ENGINE_ARGV[0], [*stack.ENGINE_ARGV[1:], "mcp"]
     return os.path.join(ROOT, LAUNCHER), ["mcp"]
 
 
@@ -89,8 +91,8 @@ def frontmatter(text):
 
 
 def mcp_tools():
-    if not os.path.isfile(ENGINE):
-        raise OSError("backend/formstarter_engine.py is missing")
+    if not os.path.isfile(stack.ENGINE_ARGV[-1]):
+        raise OSError(f"{os.path.relpath(stack.ENGINE_ARGV[-1], ROOT)} is missing")
     requests = [
         {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "formstarter-agents", "version": "1"}}},
         {"jsonrpc": "2.0", "method": "notifications/initialized"},
@@ -98,7 +100,7 @@ def mcp_tools():
     ]
     feed = "".join(json.dumps(r) + "\n" for r in requests)
     env = dict(os.environ, PYTHONIOENCODING="utf-8")
-    done = subprocess.run([sys.executable, ENGINE, "mcp", "--headless"], cwd=BACKEND, input=feed, capture_output=True, text=True, encoding="utf-8", timeout=120, env=env)
+    done = subprocess.run([*stack.ENGINE_ARGV, "run", "mcp", "--headless"], cwd=stack.ENGINE_FOLDER,input=feed, capture_output=True, text=True, encoding="utf-8", timeout=120, env=env)
     for line in done.stdout.splitlines():
         try:
             message = json.loads(line)
@@ -112,11 +114,10 @@ def mcp_tools():
 
 
 def catalogue():
-    if BACKEND not in sys.path:
-        sys.path.insert(0, BACKEND)
-    from app.cmd.registry import catalogue as listing
-
-    return listing()
+    done = subprocess.run([*stack.ENGINE_ARGV, "commands", "--compact"], cwd=stack.ENGINE_FOLDER, capture_output=True, text=True, encoding="utf-8", timeout=120, env=dict(os.environ, PYTHONIOENCODING="utf-8"))
+    if done.returncode:
+        raise ValueError(f"the engine gave no command catalogue (exit {done.returncode}): {done.stderr.strip()[-400:]}")
+    return json.loads(done.stdout)["commands"]
 
 
 def skill_list():
@@ -133,18 +134,15 @@ def skill_list():
 
 
 def http_route():
-    for _rel, full in files_under(os.path.join(BACKEND, "app")).items():
-        if full.endswith(".py") and re.search(r"""["']/mcp["']""", read_bytes(full).decode("utf-8", "replace")):
+    folder, suffix = stack.HTTP_ROUTE
+    for _rel, full in files_under(folder).items():
+        if full.endswith(suffix) and re.search(r"""["']/mcp["']""", read_bytes(full).decode("utf-8", "replace")):
             return True
     return False
 
 
 def own_tool(command):
-    if BACKEND not in sys.path:
-        sys.path.insert(0, BACKEND)
-    from app.automation.forms import tool_name
-
-    return tool_name(command)
+    return "cmd_" + command.replace(".", "_").replace("-", "_")
 
 
 def dispatch_of(tools, commands):
@@ -158,11 +156,29 @@ def dispatch_of(tools, commands):
     return out
 
 
+def packaged_launch():
+    try:
+        with open(os.path.join(ROOT, "src-tauri", "tauri.conf.json"), encoding="utf-8") as f:
+            conf = json.load(f)
+        packaged = read_bytes(os.path.join(ROOT, "src-tauri", "src", "packaged.rs")).decode("utf-8")
+    except (OSError, ValueError):
+        return None
+    bundle = conf.get("bundle") or {}
+    named = re.search(r'const ENGINE: &str = if cfg!\(windows\) \{ "[^"]+" \} else \{ "([^"]+)" \};', packaged)
+    beside = [os.path.basename(b) for b in bundle.get("externalBin") or []]
+    if not named or not ("engine" in (bundle.get("resources") or {}) or named.group(1) in [*beside, conf.get("mainBinaryName")]):
+        return None
+    return {"binary": named.group(1), "args": ["run", "mcp"]}
+
+
 def build_manifest(tools, commands):
     names = [t["name"] for t in tools]
     read_only = [t["name"] for t in tools if (t.get("annotations") or {}).get("readOnlyHint") is True]
     transports = (["stdio"] if os.path.isfile(MCP_STDIO) else []) + (["http"] if http_route() else [])
     mcp = {"tools": names, "read_only": read_only, "approval_gated": [n for n in names if n not in read_only], "transports": transports}
+    launch = packaged_launch()
+    if launch:
+        mcp["launch"] = launch
     dispatch = dispatch_of(tools, commands)
     if dispatch:
         mcp["dispatch"] = dispatch
@@ -172,7 +188,7 @@ def build_manifest(tools, commands):
         "app": APP,
         "mcp": mcp,
         "skills": skill_list(),
-        "dock": {"present": os.path.isfile(DOCK_MANIFEST), **DOCK},
+        "dock": {"present": os.path.isfile(DOCK_MANIFEST), **DOCK} if getattr(stack, "DOCK", True) else {"present": False, "positions": [], "tabs": []},
         "extensions": EXTENSIONS,
     }
 
@@ -447,6 +463,8 @@ def check_instructions(problems):
 def check_tab_files(problems):
     import tempfile
 
+    if not os.path.isdir(os.path.join(BACKEND, "app")):
+        return
     if BACKEND not in sys.path:
         sys.path.insert(0, BACKEND)
     try:
@@ -573,7 +591,9 @@ def ours(entry):
     args = entry.get("args")
     if args == ["mcp"]:
         return program in (LAUNCHER, LAUNCHER + ".bat")
-    return program == "python.exe" and isinstance(args, list) and len(args) == 2 and args[1] == "mcp" and re.split(r"[\\/]", str(args[0]))[-1] == os.path.basename(ENGINE)
+    own = [re.split(r"[\\/]", word)[-1].lower() for word in stack.ENGINE_ARGV]
+    given = [re.split(r"[\\/]", str(word))[-1].lower() for word in args] if isinstance(args, list) else []
+    return os.path.splitext(program)[0] == os.path.splitext(own[0])[0] and given == [*own[1:], "mcp"]
 
 
 def install_claude(home, dry, said):
@@ -695,7 +715,7 @@ PROGRAM_TITLES = {"claude": "Claude Code", "codex": "Codex", "cursor": "Cursor",
 def finder():
     import importlib.util
 
-    spec = importlib.util.spec_from_file_location("formstarter_agent_lookup", os.path.join(BACKEND, "app", "services", "agent_lookup.py"))
+    spec = importlib.util.spec_from_file_location("formstarter_agent_lookup", stack.LOOKUP)
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)

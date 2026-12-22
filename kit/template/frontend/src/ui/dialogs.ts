@@ -4,6 +4,11 @@ import { icon } from './icons';
 let openCount = 0;
 export const anyDialogOpen = (): boolean => openCount > 0;
 
+export function claimDialog(): () => void {
+  openCount++;
+  return () => { openCount = Math.max(0, openCount - 1); };
+}
+
 export class Dialog {
   readonly scrim: HTMLElement;
   readonly frame: HTMLElement;

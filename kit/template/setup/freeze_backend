@@ -37,7 +37,7 @@ flatten_engine() {
   app_say "engine flattened: Python library at _internal/Python, $links links replaced by copies"
 }
 
-app_venv
+app_engine_ready
 python -c "import PyInstaller" 2>/dev/null || app_die "PyInstaller missing, run ./formstarter install-desktop"
 [ -f "$FORMSTARTER_ROOT/frontend/dist/index.html" ] || "$FORMSTARTER_ROOT/setup/build_frontend"
 cd "$FORMSTARTER_ROOT/backend"
@@ -54,7 +54,7 @@ rm -rf build/pyinstaller dist-engine
 PYTHONPATH="$src/backend${PYTHONPATH:+$sep$PYTHONPATH}" pyinstaller --noconfirm --clean --onedir --name formstarter-engine \
   --distpath dist-engine --workpath build/pyinstaller --specpath build/pyinstaller \
   --add-data "$src/frontend/dist${sep}frontend_dist" --add-data "$src/skills${sep}skills" \
-  --paths "$src/backend" --collect-submodules app --collect-submodules uvicorn \
+  --paths "$src/backend" --collect-submodules app --collect-submodules uvicorn --collect-submodules keyring \
   ${extra[@]+"${extra[@]}"} \
   "$src/backend/formstarter_engine.py"
 out="$FORMSTARTER_ROOT/src-tauri/engine"

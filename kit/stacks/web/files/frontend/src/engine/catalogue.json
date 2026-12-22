@@ -1,0 +1,31 @@
+{
+  "commands": [
+    {
+      "name": "note.add",
+      "title": "Add Note",
+      "summary": "Add a note with the given text to the end of the list.",
+      "params": [{"name": "text", "type": "string", "summary": "The note's text, one line or several.", "required": true, "maxLength": 2000}],
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false
+    },
+    {
+      "name": "note.clear",
+      "title": "Clear Notes",
+      "summary": "Remove every note from the list.",
+      "params": [],
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": true
+    },
+    {
+      "name": "note.remove",
+      "title": "Remove Note",
+      "summary": "Remove the note with the given id from the list.",
+      "params": [{"name": "id", "type": "string", "summary": "The id of the note, as the document lists it.", "required": true, "maxLength": 40}],
+      "readOnly": false,
+      "destructive": false,
+      "idempotent": false
+    }
+  ]
+}

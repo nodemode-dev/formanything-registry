@@ -24,12 +24,7 @@ app_python() {
   done
   return 1
 }
-app_venv() {
-  local act="$FORMSTARTER_ROOT/backend/venv/bin/activate"
-  [ -f "$act" ] || act="$FORMSTARTER_ROOT/backend/venv/Scripts/activate"
-  [ -f "$act" ] || app_die "backend venv missing, run ./formstarter install"
-  source "$act"
-}
+source "$FORMSTARTER_ROOT/setup/stack.sh"
 app_node_ok() {
   command -v node >/dev/null 2>&1 && node -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 22 || (a === 22 && b >= 12) ? 0 : 1)'
 }

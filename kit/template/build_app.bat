@@ -24,18 +24,14 @@ exit /b 2
 :parsed
 echo.
 echo [formstarter] == checking the tools
-python -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 12) else 1)" >nul 2>nul
-if errorlevel 1 (
-  py -3.12 -c "import sys" >nul 2>nul
-  if errorlevel 1 ( echo [formstarter] error: Python 3.12 or newer is required & exit /b 1 )
-)
+call setup\stack.bat tools || exit /b 1
 where node >nul 2>nul || ( echo [formstarter] error: Node 22.12 or newer is required & exit /b 1 )
 node -e "const [a, b] = process.versions.node.split('.').map(Number); process.exit(a > 22 || (a === 22 && b >= 12) ? 0 : 1)" || ( echo [formstarter] error: Node 22.12 or newer is required & exit /b 1 )
 where cargo >nul 2>nul || ( echo [formstarter] error: Rust is missing, install it from https://rustup.rs & exit /b 1 )
 where rustc >nul 2>nul || ( echo [formstarter] error: rustc is missing, install it from https://rustup.rs & exit /b 1 )
 
 echo [formstarter] == installing the engine and the window
-if not exist backend\venv\Scripts\activate.bat goto doinstall
+call setup\stack.bat ready >nul 2>nul || goto doinstall
 if not exist frontend\node_modules goto doinstall
 goto skipinstall
 :doinstall
@@ -49,14 +45,12 @@ if "%CLEAN%"=="1" (
   pushd src-tauri
   cargo clean
   popd
-  if exist backend\build\pyinstaller rmdir /s /q backend\build\pyinstaller
-  if exist backend\dist-engine rmdir /s /q backend\dist-engine
-  if exist src-tauri\engine rmdir /s /q src-tauri\engine
+  call setup\stack.bat clean
 )
 
 echo [formstarter] == building the window
 call setup\build_frontend.bat || exit /b 1
-echo [formstarter] == freezing the engine
+echo [formstarter] == building the engine
 call setup\freeze_backend.bat || exit /b 1
 
 echo [formstarter] == building the desktop app

@@ -2,11 +2,13 @@ import { onShellMounted } from './app';
 import type { DockAdapter, DockAgentStatus, DockChannel, DockChatEvent, DockErrorKind, DockKind, DockTerminal } from './dock/adapter';
 import { Dock } from './dock/dock';
 import { openOutsideAgents } from './dock-outside';
+import { DOCK_KEY, tourDue, tourShown } from './dock-tour';
 import { ApiError, keyHeaders } from './io/api';
 import { chatApi, chatSocket } from './io/chat-api';
 import { live } from './io/live';
 import { outsideAgents } from './io/outside-agents';
 import { terminalApi, termSocket } from './io/terminal-api';
+import type { Socket } from './io/transport';
 import { comboOf, commands, keyLabel } from './ui/commands';
 import { anyDialogOpen } from './ui/dialogs';
 import { holdPageFocus } from './ui/dock-focus';
@@ -51,7 +53,7 @@ async function engineOffers(): Promise<Array<DockKind | Extra>> {
   }
 }
 
-function socketChannel(socket: WebSocket): DockChannel {
+function socketChannel(socket: Socket): DockChannel {
   let data = (_chunk: string | Uint8Array): void => undefined;
   let exit = (): void => undefined;
   let closed = (): void => undefined;
@@ -98,10 +100,15 @@ export function formstarterDock(): DockAdapter<Extra> {
     words: { app: WORDS.app, noun: WORDS.noun, lead: LEAD, example: 'add a note that says hello', start: WORDS.start },
     placement: {
       mode: 'own',
-      storage: { key: 'formstarter.agentDock' },
+      storage: { key: DOCK_KEY },
       sizes: { minHeight: 120, maxHeightShare: 0.7, defaultHeight: 280, minWidth: 520, maxWidthShare: 0.6, defaultWidth: 560, keepWidth: 640 },
     },
-    firstRun: () => !anyDialogOpen(),
+    firstRun: () => {
+      if (anyDialogOpen() || !tourDue()) return false;
+      tourShown();
+      return true;
+    },
+    strings: { tourClose: 'Skip' },
     chordLabel: () => keyLabel(DOCK_KEYS),
     isDockChord: (e) => comboOf(e) === DOCK_KEYS,
     passKey: windowKeyFromTerminal,
@@ -196,6 +203,9 @@ onShellMounted(({ hosts }) => {
     ...INSTALLS.map(([kind, name]) => ({
       id: `dock.install.${kind}`,
       title: `Install ${name}`,
+      short: name,
+      section: 1,
+      submenu: 'Install an Agent',
       summary: `Run the maker's install command for ${name} in a new tab of the agent dock, where you see the command and its output. FormStarter opens ${name} when it is done.`,
       icon: 'terminal',
       group: 'Window',
@@ -209,7 +219,7 @@ onShellMounted(({ hosts }) => {
   const button = el<HTMLButtonElement>(`<button class="ui-icon-btn" type="button" data-cmd="dock.toggle">${icon('terminal')}</button>`);
   button.title = `Agent Dock · ${keyLabel(DOCK_KEYS)}`;
   button.setAttribute('aria-label', 'Agent Dock');
-  hosts.tools.append(button);
+  hosts.tools.insertBefore(button, hosts.tools.querySelector('[data-prefs-open]'));
   const paint = (): void => {
     const open = dock.isOpen();
     setClass(button, 'is-on', open);

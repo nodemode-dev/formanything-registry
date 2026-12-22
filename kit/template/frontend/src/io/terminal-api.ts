@@ -1,4 +1,5 @@
 import { call, socketUrl } from './api';
+import { openSocket, type Socket } from './transport';
 
 export type TermKind = 'shell' | 'claude' | 'codex' | 'cursor' | 'antigravity' | 'grok' | 'agent';
 export interface TermRecord { id: string; title: string; alive: boolean; kind: TermKind; tip?: string; status?: string }
@@ -8,8 +9,8 @@ export interface TermOpen { cols: number; rows: number; prompt?: string; resume?
 
 const enc = encodeURIComponent;
 
-export function termSocket(id: string): WebSocket {
-  return new WebSocket(socketUrl(`/api/terminal/${enc(id)}/stream`));
+export function termSocket(id: string): Socket {
+  return openSocket(socketUrl(`/api/terminal/${enc(id)}/stream`));
 }
 
 export const terminalApi = {

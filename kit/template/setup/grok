@@ -2,6 +2,6 @@
 set -e
 export FORMSTARTER_CALLER_DIR="${FORMSTARTER_CALLER_DIR:-$PWD}"
 source "$(dirname "$0")/lib.sh"
-app_venv
+python="$(app_tools_python)"
 cd "$FORMSTARTER_ROOT"
-exec python setup/agent_launch.py grok "$@"
+exec "$python" setup/agent_launch.py grok "$@"

@@ -2,6 +2,12 @@
 
 Living record of decisions and removed context for the desktop shell, newest first. Read before editing.
 
+## The engine's start in its own files; the window's titlebar and memory (src/engine.rs, engine_start.rs, titlebar.rs, window_store.rs, main.rs, desktop_entry.rs, build.rs, capabilities/default.json)
+
+`engine.rs` starts, watches and stops the engine and is all a kit with another kind of engine replaces. `engine_start.rs` is the family's: 90 seconds for the address, then a message with the log's last lines and its path. The message is shown from a thread of its own, because a blocking dialog on the main thread never drew. `stays_home` compares `tauri://localhost` by its text: that scheme's origin is opaque and reads "null".
+
+On Linux and Windows the window draws its own titlebar row (`titlebar.rs`), with the desktop's as a choice on Linux; macOS keeps its own. `window_store.rs` keeps a copy of the page's local storage in the config folder and puts it back before any script, so sizes and the theme outlive a new engine port; names that end in `-token` are never copied. `desktop_entry.rs` doubles a backslash in `Comment=`, which the desktop file format needs.
+
 ## The window's first colour is FORM-DARK's, and the crash page uses the app's hue · kit fix family-themes (src/reveal.rs, src/window_state.rs)
 
 FORM-DARK is the family's default theme, so the window's background before the page paints (`reveal::BACKGROUND`) is true black, as the splash and the page's head script are; Studio Dark's #111111 showed for a frame before. The page the shell draws itself when the web view stops working uses FORM-DARK's colours and the app's hue, with the text on its button black or white by the hue's luminance (`formapp new` writes both).

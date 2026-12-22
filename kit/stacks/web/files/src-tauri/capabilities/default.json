@@ -1,0 +1,42 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The window shows the pages packed in the app, a local origin to Tauri. Each app command has an allow permission (build.rs), and engine:* are the few the in-window engine uses: its own files in the data folder, the keyring and the line to outside agents.",
+  "windows": [
+    "splash",
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "core:window:allow-minimize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-maximize",
+    "core:window:allow-unmaximize",
+    "core:window:allow-is-maximized",
+    "core:window:allow-close",
+    "core:window:allow-start-dragging",
+    "core:window:allow-start-resize-dragging",
+    "core:window:allow-set-decorations",
+    "core:window:allow-set-title",
+    "core:event:default",
+    "shell:allow-open",
+    "allow-app-ready",
+    "allow-set-window-title",
+    "allow-desktop-entry-status",
+    "allow-desktop-entry-set",
+    "allow-ui-scale-get",
+    "allow-ui-scale-set",
+    "allow-titlebar-get",
+    "allow-titlebar-set",
+    "allow-window-store-set",
+    "core:webview:allow-set-webview-zoom",
+    "engine:allow-read-file",
+    "engine:allow-write-files",
+    "engine:allow-place",
+    "engine:allow-listen",
+    "engine:allow-answer",
+    "engine:allow-secret-read",
+    "engine:allow-secret-write",
+    "engine:allow-secret-remove"
+  ]
+}

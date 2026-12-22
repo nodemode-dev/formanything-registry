@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+set -e
+source "$(dirname "$0")/lib.sh"
+app_say "nothing to freeze: the engine is in the window, and the app's own program serves MCP"

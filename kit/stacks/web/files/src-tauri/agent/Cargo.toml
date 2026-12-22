@@ -1,0 +1,27 @@
+[package]
+name = "formstarter-agent"
+version = "0.1.0"
+description = "What FormStarter's shell does without a window: the MCP server, the command line and the document's files."
+license = "Apache-2.0"
+edition = "2021"
+rust-version = "1.82"
+publish = false
+
+[workspace]
+
+[lib]
+name = "agent_core"
+
+[[bin]]
+name = "formstarter-agent"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+getrandom = "0.2"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

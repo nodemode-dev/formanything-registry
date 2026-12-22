@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+set -e
+source "$(dirname "$0")/lib.sh"
+app_engine_tools
+app_rust_env
+target="$(app_engine_target)"
+[ -n "$target" ] || app_die "Rust says which computer the app is built for; install it from https://rustup.rs, or set FORMSTARTER_ENGINE_TARGET to a target such as x86_64-unknown-linux-gnu"
+case "$target" in
+  *windows*) goos=windows ;;
+  *apple-darwin*) goos=darwin ;;
+  *linux*) goos=linux ;;
+  *) app_die "the engine is not built for $target" ;;
+esac
+case "$target" in
+  x86_64-*) goarch=amd64 ;;
+  aarch64-*) goarch=arm64 ;;
+  *) app_die "the engine is not built for $target" ;;
+esac
+[ -f "$FORMSTARTER_ROOT/frontend/dist/index.html" ] || "$FORMSTARTER_ROOT/setup/build_frontend"
+bundle="$FORMSTARTER_ROOT/engine/bundle"
+trap 'rm -rf "$bundle/window" "$bundle/skills"' EXIT
+rm -rf "$bundle/window" "$bundle/skills"
+cp -R "$FORMSTARTER_ROOT/frontend/dist" "$bundle/window"
+find "$bundle/window" -name '*.map' -type f -delete
+cp -R "$FORMSTARTER_ROOT/skills" "$bundle/skills"
+out="$(app_engine_packed "$target")"
+mkdir -p "$(dirname "$out")"
+GOOS=$goos GOARCH=$goarch app_engine_compile "$(app_native_path "$out")" || app_die "the engine did not compile"
+if [ "$goos/$goarch" = "$(cd "$FORMSTARTER_ROOT/engine" && go env GOHOSTOS)/$(cd "$FORMSTARTER_ROOT/engine" && go env GOHOSTARCH)" ]; then
+  "$out" --selfcheck
+fi
+app_say "engine program ready: $out"

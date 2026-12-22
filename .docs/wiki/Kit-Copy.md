@@ -14,12 +14,13 @@
 | `kit/licences/` | The licence texts the kit recognises |
 | `kit/family.json` | The family's ids, names, hues and default ports, which `formapp.py new` keeps free |
 | `kit/fixes.json` | The template's fixes; the registry's checks do not read it |
-| `kit/template/` | The app template FormAnything's New makes apps from |
+| `kit/template/` | The app template FormAnything's New makes apps from, with a Python engine |
+| `kit/stacks/` | What the Python, Go, Rust and Web kits lay over the template |
 | `schema/submission.schema.json` | An exact copy of `kit/schema/submission.schema.json`, kept so its path still answers |
 
 ## Which copy this is
 
-The SHA-256 of `kit/kit.sha256` begins `992d5bc6b237`. `README.md` and `NOTICE.md` say it is FormAnything 0.11.0's kit; the v0.11.1 CHANGELOG section says the copy became 0.11.1's with that hash. The two do not agree on the FormAnything version; the hash is what `tools/check_kit.py` checks. FormAnything 0.12.0 and 0.12.1 changed nothing in the kit.
+FormAnything 0.14.0's, with 538 files. The SHA-256 of `kit/kit.sha256` begins `4ed5e0cb1778`; the hash is what `tools/check_kit.py` checks.
 
 ## Updating the kit
 

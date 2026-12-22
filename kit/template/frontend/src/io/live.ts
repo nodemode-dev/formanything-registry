@@ -1,4 +1,5 @@
 import { socketUrl } from './api';
+import { openSocket, type Socket } from './transport';
 
 export interface DocEvent { type: 'doc'; revision: number }
 export type LiveEvent = DocEvent;
@@ -8,7 +9,7 @@ const BACKOFF_MIN = 500;
 const BACKOFF_MAX = 10000;
 
 export class LiveChannel {
-  private socket: WebSocket | null = null;
+  private socket: Socket | null = null;
   private timer: number | undefined;
   private delay = BACKOFF_MIN;
   private wanted = false;
@@ -62,9 +63,9 @@ export class LiveChannel {
   private open(): void {
     this.timer = undefined;
     this.setState('connecting');
-    let ws: WebSocket;
+    let ws: Socket;
     try {
-      ws = new WebSocket(socketUrl('/api/live'));
+      ws = openSocket(socketUrl('/api/live'));
     } catch {
       this.retry();
       return;

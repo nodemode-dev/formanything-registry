@@ -1,4 +1,5 @@
 import { call, socketUrl } from './api';
+import { openSocket, type Socket } from './transport';
 
 export type ChatMode = 'ask' | 'auto-edits' | 'plan';
 export interface ChatStatus {
@@ -15,8 +16,8 @@ export interface ChatStatus {
 
 const BASE = '/api/agent/claude';
 
-export function chatSocket(): WebSocket {
-  return new WebSocket(socketUrl(`${BASE}/stream`));
+export function chatSocket(): Socket {
+  return openSocket(socketUrl(`${BASE}/stream`));
 }
 
 export const chatApi = {
