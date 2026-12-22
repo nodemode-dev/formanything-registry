@@ -2,8 +2,8 @@
 """Smoke-run the FormStarter MCP server over stdio. Standard library only.
 
 usage: mcp_smoke.py [--root DIR] [--timeout SECONDS]
-Starts "./formstarter mcp --headless" with a throwaway data folder in which the person has allowed this one client (as the
-window's "always allow" would), runs initialize, tools/list, formstarter_status,
+Starts "./formstarter mcp --headless" with a throwaway data folder of its own whose choice is "allow every agent" (your
+own data and choice stay as they are), runs initialize, tools/list, formstarter_status,
 formstarter_get_doc, the note.add tool, formstarter_get_doc, formstarter_undo and formstarter_get_doc, then closes stdin.
 exit 0 every step passed, 1 a step failed, 2 the server could not be started.
 """
@@ -72,9 +72,9 @@ class Session:
             self.proc.kill()
 
 
-def allow_in(folder, client):
+def allow_in(folder):
     key = secrets.token_urlsafe(32)
-    body = {"choice": "ask", "clients": [client]}
+    body = {"choice": "allowed", "clients": []}
     text = json.dumps(body, sort_keys=True, separators=(",", ":"))
     body["seal"] = hmac.new(key.encode("utf-8"), text.encode("utf-8"), hashlib.sha256).hexdigest()
     with open(os.path.join(folder, "agents.key"), "w", encoding="utf-8") as f:
@@ -100,7 +100,7 @@ def main():
         print("FAIL no formstarter launcher at %s; pass --root with the checkout folder" % launcher)
         return 2
     folder = tempfile.mkdtemp(prefix="formstarter-smoke-")
-    allow_in(folder, CLIENT)
+    allow_in(folder)
     env = dict(os.environ, FORMSTARTER_DATA_DIR=folder)
     try:
         session = Session([launcher, "mcp", "--headless"], env, opts.timeout)

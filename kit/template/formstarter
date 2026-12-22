@@ -10,16 +10,17 @@ usage() {
 usage: ./formstarter [command] [options]
 
   (none) | boot | dev   boot the engine (8280) and the window (6280) together
-  install [--lite]      install the engine venv and the window's packages (--lite is accepted and installs the same)
-  install-desktop       install PyInstaller and check the Rust and Tauri toolchain
+  install [--lite]      install the engine and the window's packages (--lite is accepted and installs the same)
+  install-desktop       install what a desktop build needs and check the Rust and Tauri toolchain
   backend               boot the engine only
   frontend              boot the window only
   build                 production build of the frontend into frontend/dist
   serve                 serve the built window from the engine on 127.0.0.1:8280
-  freeze                freeze the engine (PyInstaller onedir) into src-tauri/engine
+  freeze                build the engine program the desktop app carries
   desktop dev|build     run or bundle the desktop app; build passes --config <file> on to the bundler
   doctor                check the toolchain, installs and ports
-  mcp                   the engine's MCP server over stdio
+  run mcp [--check]     the engine's MCP server over stdio (mcp alone does the same); --check prints its name,
+                        version and tool count on one line
   cli [command] [args]  run a catalogue command from the command line
   agents sync|check|status|install [--dry-run]
                         mirror skills into .claude/skills and .agents/skills and write agents/manifest.json;
@@ -27,7 +28,7 @@ usage: ./formstarter [command] [options]
                         register FormStarter with Claude Code, Codex, Cursor, Antigravity and Grok
   claude|codex|cursor|antigravity|grok [--print-config] [args]
                         start that agent program in this folder with FormStarter's MCP server attached
-  clean [--all]         remove build output (--all also the engine venv and node_modules)
+  clean [--all]         remove build output (--all also the engine's install and node_modules)
   version               the version and build (also --version)
   help                  this text
 EOF
@@ -52,7 +53,11 @@ case "$cmd" in
       *) usage; exit 2 ;;
     esac ;;
   doctor) exec setup/doctor "$@" ;;
-  mcp) exec setup/mcp "$@" ;;
+  mcp|--mcp) exec setup/mcp "$@" ;;
+  run)
+    [ "${1:-}" = mcp ] || { printf '[formstarter] unknown command: run %s\n\n' "${1:-}"; usage; exit 2; }
+    shift
+    exec setup/mcp "$@" ;;
   cli) exec setup/cli "$@" ;;
   agents) exec setup/agents "$@" ;;
   claude|codex|cursor|antigravity|grok) exec "setup/$cmd" "$@" ;;

@@ -1,0 +1,68 @@
+{
+  "format": "form-agent-manifest",
+  "version": 1,
+  "app": "formstarter",
+  "mcp": {
+    "tools": [
+      "formstarter_execute",
+      "formstarter_get_doc",
+      "formstarter_list_commands",
+      "formstarter_redo",
+      "formstarter_status",
+      "formstarter_undo",
+      "cmd_note_add",
+      "cmd_note_clear",
+      "cmd_note_remove"
+    ],
+    "read_only": [
+      "formstarter_get_doc",
+      "formstarter_list_commands",
+      "formstarter_status"
+    ],
+    "approval_gated": [
+      "formstarter_execute",
+      "formstarter_redo",
+      "formstarter_undo",
+      "cmd_note_add",
+      "cmd_note_clear",
+      "cmd_note_remove"
+    ],
+    "transports": [
+      "stdio"
+    ],
+    "launch": {
+      "binary": "formstarter",
+      "args": [
+        "run",
+        "mcp"
+      ]
+    }
+  },
+  "skills": [
+    {
+      "name": "formstarter-driving",
+      "sub_skills": [
+        "agent-dock",
+        "connect-and-status",
+        "notes-and-commands"
+      ]
+    },
+    {
+      "name": "formstarter-harness",
+      "sub_skills": [
+        "add-command",
+        "add-pane",
+        "add-router",
+        "install-and-boot",
+        "laws-and-logs",
+        "verify"
+      ]
+    }
+  ],
+  "dock": {
+    "present": false,
+    "positions": [],
+    "tabs": []
+  },
+  "extensions": null
+}

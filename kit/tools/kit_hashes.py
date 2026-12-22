@@ -10,7 +10,7 @@ from pathlib import Path
 KIT = Path(__file__).resolve().parent.parent
 LIST_NAME = "kit.sha256"
 SKIPPED_DIRS = {"__pycache__", "node_modules", "venv", ".venv", "dist", "target", "dist-engine", ".vite", ".git"}
-SKIPPED_PATHS = {"template/src-tauri/engine", "template/src-tauri/gen", "template/src-tauri/permissions", "template/backend/build", "template/src-tauri/binaries"}
+SKIPPED_PATHS = {"template/src-tauri/engine", "template/src-tauri/gen", "template/src-tauri/permissions", "template/backend/build", "template/src-tauri/binaries", "stacks/go/files/engine/bin"}
 SKIPPED_NAMES = {"tauri.linux.conf.json", "tauri.macos.conf.json", "tauri.windows.conf.json", ".DS_Store"}
 
 

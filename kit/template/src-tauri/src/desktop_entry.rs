@@ -66,7 +66,7 @@ fn quoted(path: &Path) -> String {
 fn contents(spec: &Spec, image: &Path, wm_class: &str) -> String {
     format!(
         "[Desktop Entry]\nType=Application\nName={}\nComment={}\nExec={} %U\nTryExec={}\nIcon={}\nCategories={}\nStartupWMClass={}\nTerminal=false\nX-FormAI-AppImage={}\n",
-        spec.name, spec.comment, quoted(image), image.to_string_lossy(), spec.id, spec.categories, wm_class, image.to_string_lossy()
+        spec.name, spec.comment.replace('\\', "\\\\"), quoted(image), image.to_string_lossy(), spec.id, spec.categories, wm_class, image.to_string_lossy()
     )
 }
 

@@ -118,12 +118,20 @@
   --mac-buttons-w: 78px;
   --status-h: 26px;
   --status-rev-w: 15ch;
-  --panel-w: 220px;
-  --main-max-w: 1040px;
+  --panel-w: 232px;
+  --main-max-w: 1180px;
   --row-h: 36px;
   --dialog-w: 440px;
   --palette-w: 560px;
-  --menu-w: 280px;
+  --menu-w: 220px;
+  --menu-max-w: 420px;
+  --menu-row-h: 30px;
+
+  --glass-bg: color-mix(in srgb, var(--surface-2) 82%, transparent);
+  --glass-border: color-mix(in srgb, var(--text-primary) 16%, transparent);
+  --glass-highlight: color-mix(in srgb, var(--text-primary) 12%, transparent);
+  --glass-filter: blur(40px) saturate(1.8);
+  --glass-shadow: 0 22px 56px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.25);
 
   --transition-fast: 0.15s ease;
 
@@ -133,6 +141,8 @@
   --z-chrome: 100;
   --z-menu: 200;
   --z-modal: 1000;
+  --z-context: 1100;
   --z-toast: 3000;
   --z-overlay: 50000;
+  --z-frame: 50001;
 }

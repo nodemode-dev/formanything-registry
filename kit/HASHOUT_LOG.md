@@ -2,6 +2,38 @@
 
 Why the Form App Contract and its tools are the way they are. Newest entry first.
 
+## The engine's pipe is kept apart from what it loads · 0.14.0 (template/backend/engine_start.py, fixes.json engine-start-windows)
+
+A tester's stacks showed what stopped FormWav 2.48.5 on Windows: a thread waiting in a read of stdin held the C runtime's lock on descriptor 0, and OpenBLAS's Fortran runtime needed it while NumPy loaded. The template has no such thread, but an app made from it may add one, and its MCP server reads the same pipe, so `prepare()` now moves the pipe away before anything loads. The WMI hang the same file closes was never reported; `fixes.json` says so. The probe asks for `own_stdin` too, so an app holding the earlier file is told. The Go, Rust and Web kits load no such library and are unchanged.
+
+## The Rust and Web launchers compile only when their code changed · 0.14.0 (stacks/rust/files/setup/stack.sh, stacks/web/files/setup/stack.sh)
+
+`./<app> run mcp` asked cargo to build at every start. With a full home that costs a third of a second, but an agent may start the server with a home of its own: cargo found no packages there, fetched them all and compiled everything again, and the server gave no answer in 90 seconds although the program was built. `app_engine_fresh` now lets a start go straight to the program when nothing under its sources is newer than `target/.built`, as the Go kit does. The stamp takes its time before the compile starts, not after, so a file saved while cargo works counts as newer; folders count too, so a deleted file is noticed. The Web kit's list includes `catalogue.json`, which is compiled in. The `.bat` twins still ask cargo each time, since a batch file cannot compare file times safely.
+
+## The Rust kit's engine compiles · 0.14.0 (stacks/rust/files/engine/src/routes.rs, src/ws.rs)
+
+The kit was written while the build slot was full, and its only compile stopped at `routes.rs`: the terminal contract's list of kinds held `collect::<Vec<_>>()` inside a `json!` object, and the macro cannot read what follows a bare `["shell"]` there. The list is made by the closure `kinds` before the macro now. Clippy, which the kit's own `ci.yml` runs with warnings as errors, also refused `Receiver::next` in `ws.rs`, because the name promises an iterator: it is `message` now. Nothing an agent or the window sees changed. An app made with `new --stack rust` was then built through its own launcher and run: its nine tools and its answer to `initialize` are equal to the Python kit's, field by field.
+
+## Four starter kits over one template · 0.14.0 (stacks/, schema/stack.schema.json, tools/formapp.py, CONTRACT.md)
+
+Some apps want another engine than Python: a sync tool a small static program, a codec speed, a calculator none at all. Copying the template once per language would have meant four windows to keep the same, and the window is what makes a Form app one. So `template/` stays the whole Python kit and the only window, and `stacks/<id>/` holds just what differs, laid over it by `new --stack`. The overlay is planned by the same function as the template (`plan_copy`), so its links are refused, its caches never copied and its binaries copied byte for byte by the same rules, and writing is the one exclusive, no-follow write there was before. `without` that names nothing in the template stops `new`: a renamed template file would otherwise come back into a Go app without a word.
+
+The two mirrors of the skill packs are made from the app's own `skills/` after the overlay, not copied from the template's mirrors: a kit that changes a page of the harness pack would otherwise ship it three times, and one that shipped it once made an app whose first `agents check` failed.
+
+The Go kit is one static program with the window and the skill packs inside. The Rust kit's shell runs the engine in its own process, since a crate can be linked, and ships the same engine as a program because an agent needs one to start. The web kit has no engine process: its MCP server may read the files and has no power to change them, because the document lives in the window. The reasons for each choice are in each kit's own logs.
+
+`new` writes `setup/stack.json` into every app, and `validate` reads it. The clauses keep their numbers: a clause that names a Python file holds for the kit's own engine file instead, by the table in section 4, and an app without the file is a Python app, as every app made before is. A file that names no known kit fails 3.3 and the app is read as Python, so an unreadable file cannot switch the engine's clauses off. The checks of the other engines read all the engine's sources and not one named file, because their authors split a program differently.
+
+`stacks --for` matches plain words (`STACK_HINTS`, and each kit's own `good_for` and `not_for`) and says which words it went by. It runs no model and guesses nothing: with no word it knows it says so and gives Python.
+
+## The summary is written as a literal of the file's own language · 0.14.0 (tools/formapp.py)
+
+`new` put the summary into every file as it was. An apostrophe ended the template's single-quoted TypeScript string, FormCharacter's first commit did not compile, and a quote or a backslash was refused for the same reason. `as_literal` now looks at the file's kind and at the quote the token stands in (found by reading the line up to it) and escapes for that: TypeScript, JSON, Python, Rust, Go, TOML, YAML, shell, batch, HTML and markdown, front matter included. Where nothing can be escaped (a raw string, a shell word outside quotes) it stops with the file and line, but only when the text holds a sign that matters there. Only the dashes and pictographs the family's laws ban are still refused. The other text a person gives (id, name, identifier, kind, licence id) is limited to letters, digits and a few signs by its own pattern, so it needs none of this.
+
+## mcp.launch, run mcp and the family's own action · 0.14.0 (CONTRACT.md, tools/formapp.py)
+
+`mcp.launch` in the manifest says which bundled program serves MCP and with which words, so FormMCP and FormPortal need not guess. It is optional in version 1 of the contract, as `dispatch` is. `.mcp.json` may start the server with `run mcp` as well as `mcp`. Clause 3.8 asks for a pinned commit of third-party actions; `nodemode-dev/formcompiler/actions/` is the family's own, and its apt mirror list must reach every app without a pull request in each, so it is named at `main`.
+
 ## The template's window is the family's shell, and clause 4.23 asks for it · 0.11.0 (template/frontend/, CONTRACT.md, tools/formapp.py, fixes.json)
 
 An app made from the template opened as a test harness (a menu button, a list of commands, a box of notes) and looked like no Form app, so every app FormAnything made had to be redrawn by hand before it could join the family. The template now carries the family's shell (top bar with mark, name, menu bar, page title and tool buttons; sidebar with the brand, pages, Create, Preferences and Help; Home in the family's layout; Commands, Help and About; the family's primary button) and a page system (`addPage`) so an app adds its work as pages inside it. Clause 4.23 (SHOULD, as version 1 allows) and the kit fix family-shell check for it; the look itself stays a matter for review under 1.3.

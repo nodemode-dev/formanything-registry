@@ -56,7 +56,7 @@ README.md LICENSE NOTICE.md CLAUDE.md AGENTS.md CHANGELOG.md SECURITY.md CONTRIB
 .gitignore .editorconfig .mcp.json .codex/config.toml .cursor/mcp.json .claude/settings.json
 setup/        the scripts the launcher hands commands to
 frontend/     the window: vanilla TypeScript and Vite, HASHOUT_LOG.md
-backend/      the engine: Python and FastAPI, HASHOUT_LOG.md
+backend/      the engine: Python and FastAPI, HASHOUT_LOG.md (another starter kit's folder: section 4)
 src-tauri/    the desktop shell: Tauri 2
 agents/       manifest.json
 <skills>/     the skill packs (clause 6.6), mirrored into .claude/skills and .agents/skills
@@ -67,17 +67,32 @@ LICENSES/     Apache-2.0.txt, in an app under another licence that carries the f
 
 - **3.1** MUST, tool. `README.md`, `LICENSE`, `NOTICE.md`, `CLAUDE.md`, `AGENTS.md` and `.gitignore` are at the root.
 - **3.2** SHOULD, tool. `CHANGELOG.md`, `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md` and `.editorconfig` are at the root.
-- **3.3** MUST, tool. The folders `setup/`, `frontend/`, `backend/`, `src-tauri/`, `agents/` and `.github/workflows/` exist.
-- **3.4** MUST, tool. `frontend/HASHOUT_LOG.md` and `backend/HASHOUT_LOG.md` exist: the living logs beside the code, where each decision is written in the same change as the code it explains.
+- **3.3** MUST, tool. The folders `setup/`, `frontend/`, `backend/`, `src-tauri/`, `agents/` and `.github/workflows/` exist; an app made from another starter kit has that kit's engine folder in place of `backend/` (the table in section 4), and its `setup/stack.json`, when there is one, names a kit the checker knows.
+- **3.4** MUST, tool. `frontend/HASHOUT_LOG.md` and `backend/HASHOUT_LOG.md` (or the log in the kit's engine folder, section 4) exist: the living logs beside the code, where each decision is written in the same change as the code it explains.
 - **3.5** SHOULD, tool. `src-tauri/` and `setup/` keep a `HASHOUT_LOG.md` of their own.
 - **3.6** MUST, tool. Planning documents stay out of the tree: there is no `DEV_PLAN.md`, `BUILD_NOTES.md`, `TEST_PLAN.md` or `HASHOUT_LOG.md` at the root. They travel in the planning sidecar.
 - **3.7** MUST, tool. `.github/workflows/ci.yml` exists, runs on a push to `main` and to `compile_v*` branches and on pull requests, and sets `permissions: contents: read`. formcompiler builds a commit only when the workflows its entry names in `checks` passed on that commit (clause 11.4).
-- **3.8** SHOULD, tool. Every third-party action in the workflows is pinned to a full 40-character commit SHA with its version as a trailing comment, and no `${{ }}` expression appears inside a `run:` script.
+- **3.8** SHOULD, tool. Every third-party action in the workflows is pinned to a full 40-character commit SHA with its version as a trailing comment, and no `${{ }}` expression appears inside a `run:` script. The family's own actions, under `nodemode-dev/formcompiler/actions/`, are named at `main`.
 - **3.9** MUST, review. Every pull request to the app runs `ci.yml`, and `ci.yml` type-checks and builds the window, byte-compiles and self-checks the engine, and runs the app's own consistency checks.
 
 ## 4. The engine and the window
 
-The engine is a Python and FastAPI service bound to this computer. It owns every document, every process and every piece of state, and every command runs in it. The window is vanilla TypeScript built with Vite, inside a Tauri 2 shell: it renders what the engine says and sends the engine commands, and keeps no truth of its own. The command line, the MCP server and the window all reach the same engine, so they always see the same documents. For the desktop app the engine is frozen into a program the shell starts beside the window.
+The engine is a service bound to this computer, in Python and FastAPI unless the app was made from another starter kit. It owns every document, every process and every piece of state, and every command runs in it. The window is vanilla TypeScript built with Vite, inside a Tauri 2 shell: it renders what the engine says and sends the engine commands, and keeps no truth of its own. The command line, the MCP server and the window all reach the same engine, so they always see the same documents. For the desktop app the engine is frozen, or compiled, into a program the shell starts beside the window.
+
+An app made by `tools/formapp.py new` keeps `setup/stack.json`, which names the starter kit it was made from and the folder of its engine. An app without that file has the Python engine. The clauses below name the Python engine's files; for another kit the same clause holds for the files in this table, and everything else in this contract is the same for every kit:
+
+| Clause | `go` | `rust` | `web` (no engine process) |
+| --- | --- | --- | --- |
+| 3.3 the folder | `engine/` | `engine/` | the engine module's folder that `setup/stack.json` names |
+| 3.4 the log | `engine/HASHOUT_LOG.md` | `engine/HASHOUT_LOG.md` | `frontend/HASHOUT_LOG.md` alone |
+| 4.1 the source | `engine/go.mod` | `engine/Cargo.toml` | TypeScript in the engine module's folder |
+| 4.2 the program | `package main` at `engine/main.go` or `engine/cmd/<program>/main.go` | `engine/src/main.rs` | the shell, `src-tauri/src/main.rs` |
+| 4.3 the address | some file of the engine names `127.0.0.1`, none names `0.0.0.0` | the same | no file of the shell names `0.0.0.0` |
+| 4.11 the pins | a version for every `require`, no `replace` that points at a folder, `engine/go.sum` | `engine/Cargo.lock`, no crate taken from git | the window's and the shell's lock files |
+| 4.17 the self-check | the engine's program | the engine's program | the shell's program |
+| 6.3 `/mcp` | a route in the engine | a route in the engine | a route in the shell, when `http` is listed |
+| 7.2 the version | `Version = "<version>"` in the engine | `[package]` of `engine/Cargo.toml`, and its row in `engine/Cargo.lock` | no site of its own |
+| 8.4 the credits | every direct `require` | every dependency of `engine/Cargo.toml` | the window's dependencies |
 
 - **4.1** MUST, tool. `backend/app/main.py`, `frontend/index.html` and `frontend/src/main.ts` exist.
 - **4.2** MUST, tool. The engine's frozen entry, `backend/<id>_engine.py`, exists: the file the desktop build freezes into the program beside the window.
@@ -118,11 +133,11 @@ An agent reaches a Form app three ways: its MCP server, its skill packs, and the
 
 ### The MCP server
 
-`./<app> mcp` is the server on stdio; the running engine also serves it over HTTP at `/mcp`. Its tools are made from the catalogue (section 5).
+`./<app> run mcp` is the server on stdio, and `./<app> mcp` stays the same command; the packaged engine takes the same words, and `run mcp --check` prints one JSON line with the app, its version and the number of tools, and exits 0. It answers `initialize` and `tools/list` with no window open. The running engine also serves it over HTTP at `/mcp`. Its tools are made from the catalogue (section 5).
 
-- **6.1** MUST, tool. `.mcp.json` at the root has `mcpServers` with a server named `<id>` that starts the app's server (the launcher's `mcp` command, or the engine's `/mcp` address).
+- **6.1** MUST, tool. `.mcp.json` at the root has `mcpServers` with a server named `<id>` that starts the app's server (the launcher's `run mcp` or `mcp` command, or the engine's `/mcp` address).
 - **6.2** SHOULD, tool. `.codex/config.toml` and `.cursor/mcp.json` register the same server, and `.claude/settings.json` turns attribution off (`attribution.commit` and `attribution.pr` empty, `attribution.sessionUrl` false).
-- **6.3** MUST, tool. When the manifest lists the `http` transport, the engine has a `/mcp` route under `backend/app`.
+- **6.3** MUST, tool. When the manifest lists the `http` transport, the engine has a `/mcp` route: under `backend/app`, or where the table in section 4 says for another starter kit.
 - **6.4** MUST, review. A tool marked read-only changes nothing, and a tool that changes the person's work either waits for the person's approval in the window or is confined to what the person allowed.
 
 ### The agent manifest
@@ -145,12 +160,12 @@ An agent reaches a Form app three ways: its MCP server, its skill packs, and the
 | --- | --- |
 | `format`, `version` | `"form-agent-manifest"` and `1` |
 | `app` | `<app>` |
-| `mcp` | `null` for an app with no server. Otherwise an object holding `tools` (the full set of tool names the server offers), `read_only` and `approval_gated` (each drawn from `tools`) and `transports` (`stdio`, `http`, or the pair). An app whose tools include one that runs commands by name may add `dispatch`: one `{"tool", "reaches"}` object per such tool, `reaches` being the count of commands it opens up beyond `tools`. |
+| `mcp` | `null` for an app with no server. Otherwise an object holding `tools` (the full set of tool names the server offers), `read_only` and `approval_gated` (each drawn from `tools`) and `transports` (`stdio`, `http`, or the pair). An app whose tools include one that runs commands by name may add `dispatch`: one `{"tool", "reaches"}` object per such tool, `reaches` being the count of commands it opens up beyond `tools`. `launch` says how an installed app starts its server: `{"binary", "args"}`, the bundled program's name and its words, such as `{"binary": "<id>-engine", "args": ["run", "mcp"]}`. |
 | `skills` | one `{"name", "sub_skills"}` object per pack, in the sorted order of the skills folder |
 | `dock` | `present` (true or false), `positions` (any of `left`, `right`, `bottom`, `floating`) and `tabs` |
 | `extensions` | `null`, or `{"host_api": "<version>"}` for an app that hosts extensions |
 
-Nothing in the table may be missing, and nothing beside it may be added except `dispatch`. A name in any of the lists starts with a letter or a digit, goes on with letters, digits, `.`, `_` and `-` up to 80 characters in all (`^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$`), and no list repeats a name.
+Nothing in the table may be missing, and nothing beside it may be added except `dispatch` and `launch` in `mcp`. A name in any of the lists starts with a letter or a digit, goes on with letters, digits, `.`, `_` and `-` up to 80 characters in all (`^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$`), and no list repeats a name.
 
 - **6.5** MUST, tool. `./<app> agents sync` writes the manifest, the generated references and the mirrors, and `./<app> agents sync --check` exits non-zero on drift: the agents script, `setup/agents.py`, handles `sync` and `--check`.
 - **6.6** MUST, tool. `agents/manifest.json` has the shape above.
@@ -197,7 +212,7 @@ A Form app carries the dock for four agent programs: Claude Code (program `claud
 
 Since the family's suite release of December 2026 the dock also carries Grok (program `grok`), which reads Claude Code's `.mcp.json` in the folder it starts in and its own `~/.grok/config.toml`. Clauses 6.17 to 6.19 still name four programs, as version 1 may not make them stricter; 6.21 and 6.22 ask for the rest.
 
-- **6.21** SHOULD, tool. The dock module is 2.3.1 or later (Grok's tab, and Install buttons for a program that is not installed) and the agent finder `backend/app/services/agent_lookup.py` is 1.2.0 or later (each program's install line, and starts on Windows that the command interpreter cannot misread).
+- **6.21** SHOULD, tool. The dock module is 2.3.1 or later (Grok's tab, and Install buttons for a program that is not installed) and the agent finder `backend/app/services/agent_lookup.py` (`setup/agent_lookup.py` in an app without the Python engine) is 1.2.0 or later (each program's install line, and starts on Windows that the command interpreter cannot misread).
 - **6.22** SHOULD, tool. Grok is the fifth agent program: the launcher and its batch twin have a `grok` arm, the agents script's install registers the server under `[mcp_servers.<id>]` in `~/.grok/config.toml`, and when the manifest says `dock.present`, `dock.tabs` names `grok` and `frontend/src/dock-adapter.ts` offers it.
 
 ## 7. Versions

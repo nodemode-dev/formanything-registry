@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -e
+source "$(dirname "$0")/lib.sh"
+app_engine_tools
+( cd "$FORMSTARTER_ROOT/engine" && go mod download )
+app_engine_ready
+app_say "engine compiled: engine/bin/formstarter-engine$(app_exe)"

@@ -1,0 +1,160 @@
+name: ci
+
+on:
+  push:
+    branches: [main, 'compile_v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Type check
+        run: npm run typecheck
+      - name: Build
+        run: npm run build
+
+  engine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: engine
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Linux packages
+        timeout-minutes: 15
+        uses: nodemode-dev/formcompiler/actions/linux-packages@main
+        with:
+          packages: libdbus-1-dev
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: engine
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Lint
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Build
+        run: cargo build --release --locked
+      - name: Self check
+        run: target/release/formstarter-engine --selfcheck
+      - name: MCP answers with no window
+        run: target/release/formstarter-engine run mcp --check
+      - name: Boot the engine and probe it
+        run: |
+          target/release/formstarter-engine --port 8280 &
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:8280/api/health && break; sleep 1; done
+          curl -sf http://127.0.0.1:8280/api/health
+
+  scripts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Shell syntax and executable bits
+        run: |
+          status=0
+          for f in $(git ls-files); do
+            case "$f" in *.bat|*.py|*.md|*.yml|*.json|*.ts|*.css|*.html|*.rs|*.toml|*.txt|*.png|*.ico|*.icns|*.svg|*.woff2|*.lock) continue ;; esac
+            [ -f "$f" ] || continue
+            head -n 1 "$f" | grep -q '^#!.*sh' || continue
+            bash -n "$f" || status=1
+            if [ "$(git ls-files -s "$f" | cut -c1-6)" != "100755" ]; then echo "not executable: $f"; status=1; fi
+          done
+          exit $status
+      - name: No long dash in tracked markdown, no pictograph in tracked text
+        run: |
+          python3 - <<'PY'
+          import subprocess, sys
+          bad = []
+          for path in subprocess.check_output(['git', 'ls-files'], text=True).split():
+              try:
+                  text = open(path, encoding='utf-8').read()
+              except (UnicodeDecodeError, IsADirectoryError, FileNotFoundError):
+                  continue
+              markdown = path.endswith('.md')
+              for ch in text:
+                  cp = ord(ch)
+                  if (markdown and cp in (0x2013, 0x2014)) or 0x1F000 <= cp <= 0x1FAFF or 0x2600 <= cp <= 0x27BF:
+                      bad.append(f'{path}: U+{cp:04X}')
+                      break
+          print('\n'.join(bad) or 'clean')
+          sys.exit(1 if bad else 0)
+          PY
+
+  agents:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Linux packages
+        timeout-minutes: 15
+        uses: nodemode-dev/formcompiler/actions/linux-packages@main
+        with:
+          packages: libdbus-1-dev
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: engine
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Install the engine
+        run: setup/install_backend
+      - name: Check the catalogue, the manifest, the references and the mirrors
+        run: ./formstarter agents check
+
+  shell:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Linux packages
+        timeout-minutes: 15
+        uses: nodemode-dev/formcompiler/actions/linux-packages@main
+        with:
+          packages: libwebkit2gtk-4.1-dev librsvg2-dev libdbus-1-dev
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: |
+            src-tauri
+            engine
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: Check the desktop shell
+        run: |
+          mkdir -p frontend/dist src-tauri/engine
+          cp frontend/public/splash.html frontend/dist/splash.html
+          touch src-tauri/engine/.placeholder
+          if [ ! -f src-tauri/icons/32x32.png ]; then
+            mkdir -p src-tauri/icons
+            python3 -c "import struct, sys, zlib; c = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d)); sys.stdout.buffer.write(b'\x89PNG\r\n\x1a\n' + c(b'IHDR', struct.pack('>IIBBBBB', 32, 32, 8, 6, 0, 0, 0)) + c(b'IDAT', zlib.compress((b'\0' + b'\0' * 128) * 32)) + c(b'IEND', b''))" > src-tauri/icons/32x32.png
+          fi
+          cargo check --locked --manifest-path src-tauri/Cargo.toml

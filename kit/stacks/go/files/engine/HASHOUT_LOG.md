@@ -1,0 +1,20 @@
+# HASHOUT_LOG · engine
+
+Why the engine is as it is, newest entry first.
+
+## 2026-12-21 · 0.1.0 · the engine is one Go program
+
+- **The window cannot tell it from the Python engine.** Routes, events, sentences, file formats and exit codes are the template's. `notes.json`, `history.json`, `preferences.json` and `agents.json` read the same in both.
+- **Four direct dependencies.** The standard library has no WebSocket, no pseudo-terminal and no way into the system's password store; coder/websocket, creack/pty, x/sys and zalando/go-keyring fill those, all permissive, none with cgo. Without cgo one computer builds the engine for every system and Linux needs no particular C library.
+- **The window and the skill packs are inside the program** (`bundle.go`). `setup/freeze_backend` copies them into `bundle/` for the length of the build and takes them out again; `.gitkeep` keeps the folder there, because an embed of nothing does not compile. A program in `engine/bin` of a checkout reads `frontend/dist` and `skills/` from the disk instead, so a change to either needs no build.
+- **The source folder is found from the program's own place** (`config.EngineFolder`: a `bin` folder beside `go.mod`), never from the working folder, so an installed program never reads a checkout it happens to be started in.
+- **A command works on a draft.** `Document.Change` hands the command a copy and swaps it in only when the command and the save both succeed, so an error or a full disk leaves the notes, the history and the revision as they were.
+- **`Harmless` is the exception, not the rule.** A changing command that says nothing is shown to agents as destructive; the zero value of a Go field must be the careful answer.
+- **MCP on stdio looks for the running engine at every message.** The app can be opened or closed while an agent stays connected. With no engine for this data folder the program answers from the files itself: lists and reads work, changes are refused unless the person's standing choice is allowed. An engine that serves another data folder counts as not running, so a stray one on the same port never stops the tool list.
+- **The protocol version sent on to the engine is the one it agreed to**, not the one the agent asked for: the engine refuses a version header it does not know.
+- **SIGPIPE is ignored while serving.** The shell stops reading once it has the address; the next line on standard output would otherwise end the engine.
+- **The web socket library's own origin check is off** because the guard has already checked Host, Origin and the key, and the development window arrives through Vite's proxy with another Host.
+- **Status answers from `keys.json`** (`internal/keys`), the names and last four characters, never from the keys themselves. The first status of an install reads the store's list of names once, never a key, so a key saved before `keys.json` existed is not shown as missing; `.adopted` marks that as done, and is not written when a system store that should be there refused, so the next run asks again. An app that declares no key never touches the store. A save is read back before it counts. A key the store refuses goes to the sealed file, never to plain text; the sealed file's key is in the user config folder, apart from the data folder.
+- **Process times, not process ids alone, decide who holds the data folder**, since an id is used again after a restart. They come from /proc, sysctl and GetProcessTimes; nothing asks WMI or starts `ps`.
+- **The launcher compiles only when a source file is newer than the program**, because an agent that starts `run mcp` waits for its first answer and an empty Go cache takes minutes. A batch file cannot compare file times, so on Windows `run mcp` and `cli` use the program that is there, and `backend`, `install`, `agents` and a boot compile it again.
+- **Taken from FormNET** (Apache-2.0, same owner): `agentlookup` (the finder 1.2.0 with its Windows starter), the pseudo-terminals, `formsecrets` and `userfile`, cut to the five programs of the dock.

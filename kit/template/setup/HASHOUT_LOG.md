@@ -2,6 +2,16 @@
 
 Why the install, boot, build and check scripts are the way they are, newest first. Read before editing a script, and add an entry in the same commit as the change.
 
+## run mcp, one place for the engine's language, faster checks (stack.sh, stack.bat, stack.py, agents.py, the launchers, .github/workflows/ci.yml)
+
+`run mcp` is the family's one way to start the MCP server; `mcp` and `--mcp` stay for programs already set up. `run mcp --check` prints one line of JSON and ends. The manifest's `mcp.launch` is written from `packaged.rs` and the Tauri config, so it cannot name a program the package does not have.
+
+`stack.sh`, `stack.bat` and `stack.py` hold everything that depends on the engine being Python. The launcher, the wrappers and `agents.py` call them, so a kit with another engine brings three files instead of thirty. In `stack.bat` the person's words go through `%*` once, on a plain line, never through `call`, `set` or `for`, which would read `&`, `%` and `^` again.
+
+The checks take the Linux packages from formcompiler's `linux-packages` action, which picks the fastest mirror, and keep pip, npm and cargo caches. A run is cancelled by a newer one only on a pull request, so every commit on main keeps its result.
+
+`mcp_smoke.py` runs in a data folder of its own whose choice is "allow every agent": the engine trusts no client by its name.
+
 ## The arms start programs through finder 1.2.0, with the settings in a file · kit fix windows-starts (agent_launch.py, agents.py)
 
 `agent_launch.py` gives Claude Code its server in a private 0600 file (`--mcp-config <file>`), its note in `--append-system-prompt-file` when the inline words would be refused, and types nothing it cannot pass: a first message that would be refused is not given, and the arm says to type it. The files are made with `tempfile.mkstemp` and removed when the program ends. `agents install` runs `claude mcp get` and `add` through the finder's `run`, and says the command to run by hand when the line would be refused. The template's own `batch_words.py`, which the arms loaded by path, is gone.

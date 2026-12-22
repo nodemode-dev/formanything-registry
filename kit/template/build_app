@@ -9,7 +9,7 @@ usage() {
   --no-install         macOS: leave the built app where it is instead of copying it to Applications
   --install            Linux: install the built .deb with apt (asks for your password)
   --open               open the app when the build is done
-  --clean              rebuild the Rust side and the frozen engine from nothing
+  --clean              rebuild the Rust side and the engine from nothing
   --config FILE        extra Tauri configuration, passed to tauri build exactly as given
 Every step's output goes to build_app.log beside this file.
 EOF
@@ -47,31 +47,31 @@ step "checking the tools"
 if [ "$os" = macos ]; then
   xcode-select -p >/dev/null 2>&1 || app_die "the Xcode command line tools are missing: run xcode-select --install, then ./build_app again"
 fi
-py="$(app_python)" || app_die "Python 3.12 or newer is required"
+app_engine_tools
 app_node_ok || app_die "Node 22.12 or newer is required"
 app_rust_env
 command -v rustc >/dev/null 2>&1 && command -v cargo >/dev/null 2>&1 || app_die "Rust is missing; install it from https://rustup.rs, then run ./build_app again"
 if [ "$os" = linux ] && ! pkg-config --exists webkit2gtk-4.1 dbus-1 2>/dev/null; then
   app_die "the desktop shell needs system libraries; on Debian or Ubuntu: sudo apt install build-essential pkg-config libwebkit2gtk-4.1-dev libdbus-1-dev"
 fi
-version="$("$py" -c 'import json, sys; print(json.load(open(sys.argv[1]))["version"])' src-tauri/tauri.conf.json)"
+version="$(node -p 'require("./src-tauri/tauri.conf.json").version')"
 app_say "building FormStarter $version from $(pwd)"
-app_say "python $("$py" -c 'import platform; print(platform.python_version())'), node $(node -v), $(rustc -V), $(cargo -V | awk '{print $1, $2}')"
+app_say "node $(node -v), $(rustc -V), $(cargo -V | awk '{print $1, $2}')"
 
 step "installing the engine and the window"
-{ { [ -f backend/venv/bin/activate ] || [ -f backend/venv/Scripts/activate ]; } && [ -d frontend/node_modules ]; } || setup/install_all
-step "installing the desktop packages (PyInstaller, the Tauri command line)"
+{ app_engine_installed && [ -d frontend/node_modules ]; } || setup/install_all
+step "installing the desktop packages"
 setup/install_desktop
 
 if [ "$clean" = 1 ]; then
   step "cleaning earlier builds"
   ( cd src-tauri && cargo clean )
-  rm -rf backend/build/pyinstaller backend/dist-engine src-tauri/engine
+  app_engine_clean
 fi
 
 step "building the window"
 setup/build_frontend
-step "freezing the engine"
+step "building the engine"
 setup/freeze_backend
 
 tauri_args=(build)

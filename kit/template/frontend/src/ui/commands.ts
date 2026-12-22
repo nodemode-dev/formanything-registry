@@ -7,6 +7,10 @@ export interface WindowCommand {
   icon: string;
   group: string;
   keys?: string;
+  section?: number;
+  submenu?: string;
+  short?: string;
+  checked?(): boolean;
   enabled?(): boolean;
   run(): void;
 }

@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
 set -e
 source "$(dirname "$0")/lib.sh"
-app_venv
-cd "$FORMSTARTER_ROOT/backend"
 [ $# -gt 0 ] || set -- help
-exec python formstarter_engine.py "$@"
+app_engine_run "$@"

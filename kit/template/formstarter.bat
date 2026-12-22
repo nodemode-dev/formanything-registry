@@ -10,6 +10,8 @@ if /i "%CMD%"=="antigravity" goto :arm
 if /i "%CMD%"=="grok" goto :arm
 if /i "%CMD%"=="cli" goto :to_engine
 if /i "%CMD%"=="mcp" goto :to_engine
+if /i "%CMD%"=="--mcp" goto :to_engine
+if /i "%CMD%"=="run" if /i "%~2"=="mcp" goto :to_engine
 if /i "%CMD%"=="agents" goto :to_agents
 set "ARG=%~2"
 if "%CMD%"=="" set "CMD=boot"
@@ -37,22 +39,16 @@ exit /b 2
 :done
 exit /b %ERRORLEVEL%
 :arm
-if not exist "backend\venv\Scripts\python.exe" ( echo [formstarter] error: engine venv missing, run formstarter.bat install 1>&2 & exit /b 1 )
-"backend\venv\Scripts\python.exe" setup\agent_launch.py %*
-exit /b %ERRORLEVEL%
+setup\stack.bat python setup\agent_launch.py %*
 :to_engine
-if not exist "backend\venv\Scripts\python.exe" ( echo [formstarter] error: engine venv missing, run formstarter.bat install 1>&2 & exit /b 1 )
-"backend\venv\Scripts\python.exe" backend\formstarter_engine.py %*
-exit /b %ERRORLEVEL%
+setup\stack.bat run %*
 :to_agents
-if not exist "backend\venv\Scripts\python.exe" ( echo [formstarter] error: engine venv missing, run formstarter.bat install 1>&2 & exit /b 1 )
-"backend\venv\Scripts\python.exe" setup\agents.py %*
-exit /b %ERRORLEVEL%
+setup\stack.bat python setup\agents.py %*
 :version
 for /f "tokens=2 delims='" %%v in ('findstr /b /c:"export const VERSION" frontend\src\version.ts') do echo FormStarter %%v
 exit /b 0
 :usage
 echo formstarter.bat [command]
 echo   boot ^| install [--lite] ^| install-desktop ^| backend ^| frontend ^| build ^| serve ^| freeze
-echo   desktop dev ^| desktop build [--config file] ^| doctor ^| mcp ^| cli [command] ^| agents sync^|check^|status^|install [--dry-run] ^| claude^|codex^|cursor^|antigravity^|grok [--print-config] ^| clean [--all] ^| version ^| help
+echo   desktop dev ^| desktop build [--config file] ^| doctor ^| run mcp [--check] ^| cli [command] ^| agents sync^|check^|status^|install [--dry-run] ^| claude^|codex^|cursor^|antigravity^|grok [--print-config] ^| clean [--all] ^| version ^| help
 exit /b 0

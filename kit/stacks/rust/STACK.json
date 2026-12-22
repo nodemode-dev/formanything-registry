@@ -1,0 +1,15 @@
+{
+  "format": "form-app-stack",
+  "format_version": 1,
+  "id": "rust",
+  "name": "Rust engine",
+  "summary": "The engine is a Rust crate inside the app's own process. Best for speed, large files, graphics and small memory.",
+  "good_for": ["speed and heavy computing", "large files", "graphics and audio", "small memory and small downloads", "system tools"],
+  "not_for": ["machine learning in Python", "quick experiments"],
+  "languages": ["Rust", "TypeScript"],
+  "engine": {"program": "formstarter-engine", "folder": "engine"},
+  "needs": {"rust": "1.88"},
+  "without": ["backend", "setup/install_backend", "setup/install_backend.bat", "setup/freeze_backend", "setup/freeze_backend.bat"],
+  "copy": {"backend/app/services/agent_lookup.py": "setup/agent_lookup.py"},
+  "mcp": {"binary": "formstarter-engine", "args": ["run", "mcp"]}
+}

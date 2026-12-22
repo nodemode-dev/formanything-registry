@@ -1,0 +1,47 @@
+[package]
+name = "formstarter-engine"
+version = "0.1.0"
+description = "FormStarter's engine: the document, the commands, the MCP server and the agent dock. No window."
+license = "Apache-2.0"
+edition = "2021"
+rust-version = "1.88"
+publish = false
+
+[lib]
+name = "engine"
+
+[[bin]]
+name = "formstarter-engine"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+aes-gcm = "0.10"
+base64 = "0.22"
+getrandom = "0.2"
+hmac = "0.12"
+sha1 = "0.10"
+sha2 = "0.10"
+regex = "1"
+portable-pty = "0.9"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Registry", "Win32_System_Threading"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3.6.3", features = ["apple-native"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+keyring = { version = "3.6.3", features = ["windows-native"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+keyring = { version = "3.6.3", features = ["sync-secret-service", "crypto-rust"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

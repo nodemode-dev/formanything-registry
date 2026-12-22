@@ -1,3 +1,5 @@
+import { request } from './transport';
+
 export interface Note { id: string; text: string }
 export interface NotesDoc { notes: Note[]; revision: number }
 export interface Health { ok: boolean; version?: string; started?: number; restart?: boolean }
@@ -47,7 +49,7 @@ export async function claimKey(): Promise<void> {
   if (!found) return;
   history.replaceState(history.state, '', location.pathname + location.search);
   try {
-    const res = await fetch('/api/window/key', { method: 'POST', headers: { 'X-FormStarter-Claim': found[1] } });
+    const res = await request('/api/window/key', { method: 'POST', headers: { 'X-FormStarter-Claim': found[1] } });
     if (!res.ok) return;
     const body = (await res.json()) as { key?: unknown };
     if (typeof body.key === 'string' && /^[A-Za-z0-9_-]+$/.test(body.key)) {
@@ -96,7 +98,7 @@ export async function call<T>(method: string, path: string, body?: unknown): Pro
   const timer = window.setTimeout(() => ctl.abort(), TIMEOUT_MS);
   let res: Response;
   try {
-    res = await fetch(path, { method, headers, body: body === undefined ? null : JSON.stringify(body), signal: ctl.signal });
+    res = await request(path, { method, headers, body: body === undefined ? null : JSON.stringify(body), signal: ctl.signal });
   } catch (e) {
     throw new ApiError(0, e instanceof DOMException && e.name === 'AbortError' ? 'The engine did not answer in time' : 'The engine is not reachable');
   } finally {

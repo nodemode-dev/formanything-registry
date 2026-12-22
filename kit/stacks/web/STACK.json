@@ -1,0 +1,15 @@
+{
+  "format": "form-app-stack",
+  "format_version": 1,
+  "id": "web",
+  "name": "Web, no engine",
+  "summary": "HTML, CSS and TypeScript with no engine process; it also builds as a static page. Best for small tools and viewers.",
+  "good_for": ["small tools and calculators", "viewers", "single-page helpers", "pages to put on a website"],
+  "not_for": ["machine learning", "heavy or long work", "running other programs", "a terminal or agent dock"],
+  "languages": ["TypeScript", "HTML", "CSS"],
+  "engine": {"program": "formstarter", "folder": "frontend/src/engine"},
+  "needs": {},
+  "without": ["backend", "setup/install_backend", "setup/install_backend.bat", "setup/freeze_backend", "setup/freeze_backend.bat", "frontend/src/dock-adapter.ts", "frontend/src/dock-outside.ts", "frontend/src/dock-tour.ts", "frontend/src/ui/prefs-agents.ts", "frontend/src/io/chat-api.ts", "frontend/src/io/terminal-api.ts"],
+  "copy": {"backend/app/services/agent_lookup.py": "setup/agent_lookup.py"},
+  "mcp": {"binary": "formstarter", "args": ["run", "mcp"]}
+}

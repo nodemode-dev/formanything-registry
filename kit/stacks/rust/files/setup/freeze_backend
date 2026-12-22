@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -e
+source "$(dirname "$0")/lib.sh"
+app_engine_tools
+target="${FORMSTARTER_ENGINE_TARGET:-}"
+ext="$(app_exe)"
+if [ -n "$target" ]; then
+  app_engine_compile --target "$target" || app_die "the engine did not compile"
+  program="$FORMSTARTER_ROOT/engine/target/$target/release/formstarter-engine$ext"
+else
+  app_engine_compile || app_die "the engine did not compile"
+  program="$(app_engine_program)"
+fi
+out="$FORMSTARTER_ROOT/src-tauri/engine"
+rm -rf "$out"
+mkdir -p "$out"
+cp "$program" "$out/formstarter-engine$ext"
+cp -R "$FORMSTARTER_ROOT/skills" "$out/skills"
+if [ "$(app_os)" = macos ]; then
+  identity="${APPLE_SIGNING_IDENTITY:--}"
+  flags=(--force --options runtime)
+  if [ "$identity" = "-" ]; then flags+=(--timestamp=none); else flags+=(--timestamp); fi
+  codesign "${flags[@]}" --entitlements "$FORMSTARTER_ROOT/src-tauri/entitlements.plist" --sign "$identity" "$out/formstarter-engine"
+  codesign --verify "$out/formstarter-engine" || app_die "the engine program failed its signature check"
+fi
+if [ -z "$target" ]; then "$out/formstarter-engine$ext" --selfcheck; fi
+app_say "engine folder ready: $out"

@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -e
+source "$(dirname "$0")/lib.sh"
+app_engine_tools
+app_engine_ready
+app_say "engine compiled: engine/target/release/formstarter-engine$(app_exe)"

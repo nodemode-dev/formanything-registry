@@ -1,0 +1,70 @@
+{
+  "app": "formstarter",
+  "repository": "nodemode-dev/formstarter",
+  "title": "FormStarter",
+  "enabled": true,
+  "release": "draft",
+  "version": {
+    "file": "src-tauri/tauri.conf.json",
+    "pattern": ""
+  },
+  "checks": ["ci.yml"],
+  "platforms": ["macos-arm64", "macos-x64", "linux-x64", "windows-x64"],
+  "toolchain": {
+    "node": "22",
+    "python": "",
+    "rust": true,
+    "rust_targets": "",
+    "rust_cache": ["src-tauri"],
+    "go": "",
+    "linux_packages": "libdbus-1-dev",
+    "windows_msvc": false
+  },
+  "build": {
+    "mode": "contract",
+    "cli": "formstarter",
+    "install": true,
+    "install_args": "--lite",
+    "install_desktop": true,
+    "windows_shell": "bash",
+    "macos": "",
+    "linux": "",
+    "windows": "",
+    "tauri_config": ""
+  },
+  "setup": {"macos": "", "linux": "", "windows": ""},
+  "post_build": {"macos": "", "linux": "", "windows": ""},
+  "artifacts": [],
+  "extras": [],
+  "assets": "",
+  "notes": "",
+  "updater": {
+    "tauri": false,
+    "tag_json": false,
+    "files": []
+  },
+  "signing": {
+    "macos": "apple",
+    "windows": "certificate"
+  },
+  "agents": {
+    "skills": "skills",
+    "mcp": true
+  },
+  "catalog": {
+    "id": "formstarter",
+    "name": "FormStarter",
+    "kind": "starter",
+    "summary": "The smallest real Form app: an engine, a window and a list of notes, ready to become a new app.",
+    "identifier": "ai.nodemode.formstarter",
+    "licence": "Apache-2.0",
+    "state": "prelaunch",
+    "project_extensions": [],
+    "minimum_os": {
+      "macos": "macOS 14",
+      "windows": "",
+      "linux": "glibc 2.35"
+    }
+  },
+  "notes_for_owner": "Made from FormAnything's template. Windows runs ./formstarter in Git Bash; if that fails on its first run, set windows_shell to cmd (formstarter.bat passes --config on). There is no engine process: the engine is in the window, and the app's own program serves MCP with run mcp. install_args --lite installs everything, as the app has no optional part. The bundle needs the app's icons in src-tauri/icons. minimum_os repeats FormCAD's, built by the same pipeline."
+}

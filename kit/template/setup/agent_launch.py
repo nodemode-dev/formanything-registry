@@ -13,8 +13,9 @@ ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
 import agents
+import stack
 
-LOOKUP = os.path.join(ROOT, "backend", "app", "services", "agent_lookup.py")
+LOOKUP = stack.LOOKUP
 KINDS = ("claude", "codex", "cursor", "antigravity", "grok")
 OVERRIDES = {"claude": "FORMSTARTER_CLAUDE_BIN", "codex": "FORMSTARTER_CODEX_BIN", "cursor": "FORMSTARTER_CURSOR_BIN", "antigravity": "FORMSTARTER_ANTIGRAVITY_BIN", "grok": "FORMSTARTER_GROK_BIN"}
 FILES = {"cursor": (".cursor", "mcp.json"), "antigravity": (".agents", "mcp_config.json"), "grok": (".mcp.json",)}

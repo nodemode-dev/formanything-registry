@@ -1,16 +1,19 @@
 import type { Note } from '../io/api';
+import { DOCK } from '../io/transport';
 import { commands } from './commands';
+import { contextMenu } from './context-menu';
 import { docStore } from './doc-store';
 import { addPage, setCount, showPage } from './pages';
 import { el, patchList, q, setDisabled, setHidden, setText } from './dom';
 import { icon } from './icons';
+import type { MenuRow } from './menu';
 import { runCommand } from './run';
 
 const VIEW = `<div class="ui-page-inner ui-notes">
 <div class="ui-page-head"><div><h1 class="ui-h1">Notes <span class="ui-caps ui-notes-count">0 notes</span></h1><p class="ui-lede">Every note lives in the engine. Add, remove and clear them here, from the palette, the command line or an agent; undo and redo walk back through every change.</p></div>
 <button class="ui-btn ui-notes-clear" type="button" disabled>${icon('clear')}<span>Clear</span></button></div>
 <form class="ui-notes-add"><input class="ui-input" type="text" name="text" placeholder="Write a note and press Enter" aria-label="New note" autocomplete="off" maxlength="2000"><button class="ui-btn ui-btn-primary" type="submit">${icon('add')}<span>Add</span></button></form>
-<ol class="ui-notes-list" aria-label="Notes"></ol><div class="ui-empty ui-notes-empty">No notes yet. Add one above, from the palette, or ask an agent in the dock.</div>
+<ol class="ui-notes-list" aria-label="Notes"></ol><div class="ui-empty ui-notes-empty">No notes yet. Add one above or from the palette${DOCK ? ', or ask an agent in the dock' : ''}.</div>
 </div>`;
 
 const ROW = `<li class="ui-note-row"><span class="ui-note-text"></span><button class="ui-icon-btn ui-note-remove" type="button" title="Remove this note" aria-label="Remove this note">${icon('delete')}</button></li>`;
@@ -72,6 +75,25 @@ addPage({
   });
 
   clear.addEventListener('click', () => { void runCommand('note.clear'); });
+
+  contextMenu(main, 'Note', (target) => {
+    const id = target.closest<HTMLElement>('.ui-note-row')?.dataset.key;
+    const note = docStore.doc.notes.find((n) => n.id === id);
+    const some = docStore.doc.notes.length > 0;
+    const row = (key: string, label: string, enabled: boolean, run: () => void, why = ''): MenuRow => ({ key, label, meta: '', why, enabled, checkable: false, checked: false, run });
+    return [
+      ...(note ? [
+        row('copy', 'Copy Note', true, () => { void navigator.clipboard?.writeText(note.text).catch(() => undefined); }),
+        row('remove', 'Remove Note', true, () => { void runCommand('note.remove', { id: note.id }); }),
+        '-' as const,
+      ] : []),
+      row('new', 'New Note', true, () => { commands.run('note.new'); }),
+      row('clear', 'Clear Notes', some, () => { void runCommand('note.clear'); }, some ? '' : 'There are no notes to clear'),
+      '-',
+      row('undo', 'Undo', true, () => { commands.run('edit.undo'); }),
+      row('redo', 'Redo', true, () => { commands.run('edit.redo'); }),
+    ];
+  });
 
   docStore.onChange(({ doc, changed }) => {
     const before = new Map<HTMLElement, number>();

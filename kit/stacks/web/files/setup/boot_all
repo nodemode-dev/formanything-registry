@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -e
+source "$(dirname "$0")/lib.sh"
+cd "$FORMSTARTER_ROOT"
+app_port_free "$FORMSTARTER_WINDOW_PORT"
+app_say "open the window at http://localhost:$FORMSTARTER_WINDOW_PORT (the engine is in the page; this browser keeps the notes)"
+exec setup/boot_frontend

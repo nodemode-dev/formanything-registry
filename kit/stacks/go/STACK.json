@@ -1,0 +1,15 @@
+{
+  "format": "form-app-stack",
+  "format_version": 1,
+  "id": "go",
+  "name": "Go engine",
+  "summary": "One small static program. Best for servers, sync, networking and tools that start at once.",
+  "good_for": ["servers and sync", "networking", "small downloads", "command line tools"],
+  "not_for": ["machine learning", "heavy image or document libraries"],
+  "languages": ["Go", "TypeScript"],
+  "engine": {"program": "formstarter-engine", "folder": "engine"},
+  "needs": {"go": "1.26"},
+  "without": ["backend"],
+  "copy": {"backend/app/services/agent_lookup.py": "setup/agent_lookup.py"},
+  "mcp": {"binary": "formstarter-engine", "args": ["run", "mcp"]}
+}

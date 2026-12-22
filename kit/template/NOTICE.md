@@ -18,6 +18,7 @@ FormStarter was made from FormAnything's app template, which is FormCAD's skelet
 | --- | --- | --- |
 | FormCAD 0.31.0 (nodemode-dev/formCAD): the launcher, the setup scripts and their batch twins, the agents kit (`setup/agents.py`), the check workflow, the engine's entry, core layout and command registry, the root documents | Apache-2.0, Copyright 2026 NodeAgentc, Inc. | `formstarter`, `formstarter.bat`, `formstarter_oc_install`, `build_app`, `setup/`, `.github/workflows/ci.yml`, `backend/`, the root `.md` files |
 | FormVis (nodemode-dev/formvis): the design tokens, theme boot, shell, splash and window state | Apache-2.0, Copyright 2026 NodeAgentc, Inc. | `frontend/`, `src-tauri/` |
+| The family's shared key store (`form_secrets.py`), its index of saved keys (`key_index.py`) and the engine's first step (`engine_start.py`), copied unchanged | Apache-2.0, Copyright 2026 NodeAgentc, Inc. | `backend/app/core/form_secrets.py`, `backend/app/core/key_index.py`, `backend/engine_start.py` |
 | The family's shared agent dock module, copied unchanged and listed file by file in its `MANIFEST.json` | Apache-2.0, Copyright 2026 NodeAgentc, Inc. | `frontend/src/dock/` |
 
 ### Window (frontend)
@@ -36,6 +37,8 @@ FormStarter was made from FormAnything's app template, which is FormCAD's skelet
 | fastapi 0.141.1 (with starlette and pydantic) | MIT (fastapi, pydantic), BSD-3-Clause (starlette) | `backend/requirements.txt` |
 | uvicorn 0.53.0 with its standard extra (uvloop, httptools, watchfiles, websockets, python-dotenv, PyYAML) | BSD-3-Clause (uvicorn, websockets, python-dotenv), MIT OR Apache-2.0 (uvloop), MIT (httptools, watchfiles, PyYAML) | `backend/requirements.txt` |
 | pytest 9.2.0 and httpx 0.29.0 (with httpcore, iniconfig, pluggy, packaging), for the check workflow's tests only, never in a build | MIT (pytest, iniconfig, pluggy); BSD-3-Clause (httpx, httpcore); Apache-2.0 OR BSD-2-Clause (packaging) | `backend/requirements-dev.txt` |
+| keyring 25.7.0 (with jaraco.classes, jaraco.context, jaraco.functools, more-itertools; jeepney and SecretStorage on Linux, pywin32-ctypes on Windows) | MIT; BSD-3-Clause (SecretStorage, pywin32-ctypes) | `backend/requirements.txt`; keeps a key in the computer's own password store |
+| cryptography 51.0.1 (with cffi and pycparser) | Apache-2.0 OR BSD-3-Clause (its wheel bundles OpenSSL 3, Apache-2.0); MIT-0 (cffi); BSD-3-Clause (pycparser) | `backend/requirements.txt`; seals the key file used where there is no password store |
 | ptyprocess 0.7.0 | ISC; pure Python, the agent dock's pseudo-terminals on macOS and Linux | `backend/requirements.txt` (macOS and Linux only) |
 | pywinpty 3.0.5 | MIT; the agent dock's pseudo-terminals on Windows | `backend/requirements.txt` (Windows only) |
 | PyInstaller 6.22.3 | GPL-2.0-or-later with the bootloader exception | build tool only; the exception covers the bootloader inside the frozen engine |

@@ -1,0 +1,14 @@
+{
+  "format": "form-app-stack",
+  "format_version": 1,
+  "id": "python",
+  "name": "Python engine",
+  "summary": "An engine in Python and FastAPI. Best for documents, data, AI and imaging, with the widest choice of libraries.",
+  "good_for": ["documents and text", "data and tables", "machine learning and AI", "images and imaging"],
+  "not_for": ["very small downloads", "tools that must start at once"],
+  "languages": ["Python", "TypeScript"],
+  "engine": {"program": "formstarter-engine", "folder": "backend"},
+  "needs": {"python": "3.12"},
+  "without": [],
+  "mcp": {"binary": "formstarter-engine", "args": ["run", "mcp"]}
+}

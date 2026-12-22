@@ -2,6 +2,12 @@
 
 Why the registry's tools, schemas, data files and workflows are the way they are. Newest entry first.
 
+## A candidate gets the Go its entry asks for, and its Linux packages from the fastest mirror · 0.14.0 (registry.py, ../.github/workflows/candidate.yml)
+
+FormAnything 0.14.0 makes apps with a Go engine, whose `apps/[id].json` names the version in `toolchain.go`. `candidate` passed on Node, Python and Rust only, so such an app would have been built with whatever Go the runner has. It passes `go` too, held to digits and dots like the others, and the build sets it up when it is not empty. No cache: a candidate is an unreviewed app, and nothing it writes is kept for a later run.
+
+The packages come through formcompiler's `actions/linux-packages`, which measures the runner's mirrors, takes the fastest and keeps the others behind it; a plain `apt-get` spends every retry on one stalled mirror before the next. `keep: "false"` for the same reason as above. The action refuses anything but package names, which the step used to do itself, and `CANDIDATE_SAFE` still holds the list to those characters first.
+
 ## Check 2 notes a credit that still names the template's holder · 0.12.1 (check.py, ../docs/REVIEWING.md, ../SUBMITTING.md)
 
 An app made with FormAnything's New starts with the kit template's notice, whose copyright line names NodeAgentc, Inc., and Submit read the author from it. A person outside nodemode-dev who changed nothing there submitted `"author": "NodeAgentc, Inc."`, in `author` and in `origin.author`, and all eight checks passed: no check can know who made an app, and none said the credit looked like the template's. Found by taking an app made with New, in a repository of `example-person`, through FormAnything's Submit against these tools with formcompiler, formadaptor and FormPortal beside them.

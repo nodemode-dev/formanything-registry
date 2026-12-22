@@ -1,3 +1,5 @@
+import { SUMMARY } from '../about';
+import { AGENTS_HELP, ENGINE_HELP } from '../io/transport';
 import { VERSION } from '../version';
 import { commands, keyLabel } from './commands';
 import { Dialog } from './dialogs';
@@ -5,15 +7,13 @@ import { el, patchList, q, setText } from './dom';
 import { icon } from './icons';
 import { addPage } from './pages';
 
-const SUMMARY = 'The smallest real Form app: an engine, a window and a list of notes, ready to become a new app.';
-
 const VIEW = `<div class="ui-page-inner">
 <div class="ui-page-head"><div><h1 class="ui-h1">Help</h1><p class="ui-lede">How FormStarter works, its keys, and the agents that can work in it.</p></div>
 <button class="ui-btn" type="button" data-cmd="help.about">${icon('info')}<span>About FormStarter</span></button></div>
 <div class="ui-cards ui-cards-3">
-<article class="ui-card"><span class="ui-caps">The engine</span><p>One program on this computer, listening on 127.0.0.1 only, owns every note and every change. Nothing is sent anywhere, and there is no account.</p></article>
+<article class="ui-card"><span class="ui-caps">The engine</span><p>${ENGINE_HELP}</p></article>
 <article class="ui-card"><span class="ui-caps">The window</span><p>Shows the engine's state and sends it commands. The palette (Ctrl or Cmd and K), the menus and the pages all run the same commands.</p></article>
-<article class="ui-card"><span class="ui-caps">Agents</span><p>Claude Code, Codex, Cursor, Antigravity and Grok reach FormStarter through its MCP server: in the agent dock, or from a terminal with ./formstarter claude (or codex, cursor, antigravity, grok).</p></article>
+<article class="ui-card"><span class="ui-caps">Agents</span><p>${AGENTS_HELP}</p></article>
 </div>
 <h2 class="ui-h2">Keys</h2>
 <div class="ui-keys" data-part="keys"></div>

@@ -29,6 +29,7 @@ jobs:
       cli: ${{ steps.entry.outputs.cli }}
       node: ${{ steps.entry.outputs.node }}
       python: ${{ steps.entry.outputs.python }}
+      go: ${{ steps.entry.outputs.go }}
       rust: ${{ steps.entry.outputs.rust }}
       linux_packages: ${{ steps.entry.outputs.linux_packages }}
       windows_shell: ${{ steps.entry.outputs.windows_shell }}
@@ -100,19 +101,22 @@ jobs:
         if: needs.resolve.outputs.python != ''
         with:
           python-version: ${{ needs.resolve.outputs.python }}
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: needs.resolve.outputs.go != ''
+        with:
+          go-version: ${{ needs.resolve.outputs.go }}
+          cache: false
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
         if: needs.resolve.outputs.rust == 'true'
         with:
           toolchain: stable
       - name: Linux packages
         if: runner.os == 'Linux'
-        env:
-          PACKAGES: ${{ needs.resolve.outputs.linux_packages }}
-        run: |
-          case "$PACKAGES" in *[!a-z0-9.+:\ -]*) echo "::error::linux packages may hold only package names"; exit 1 ;; esac
-          sudo apt-get update
-          read -r -a list <<< "$PACKAGES"
-          sudo apt-get install -y --no-install-recommends "${list[@]}"
+        timeout-minutes: 15
+        uses: nodemode-dev/formcompiler/actions/linux-packages@main
+        with:
+          packages: ${{ needs.resolve.outputs.linux_packages }}
+          keep: "false"
       - name: Build with the app's own launcher
         if: runner.os != 'Windows' || needs.resolve.outputs.windows_shell == 'bash'
         shell: bash

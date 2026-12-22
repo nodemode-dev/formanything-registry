@@ -505,6 +505,94 @@
         "look": ["frontend/src/**/*.ts"],
         "present": ["by nodemode\\.ai", "menubar"]
       }
+    },
+    {
+      "id": "summary-literal",
+      "since": "0.14.0",
+      "title": "An apostrophe in the app's summary breaks the window's build",
+      "sees": "The type check or the build of the window stops in frontend/src/ui/home.ts and frontend/src/ui/help.ts when the app's one-line summary holds an apostrophe, because the summary stands in single quotes there. Changing the summary later brings it back.",
+      "files": ["frontend/src/about.ts", "frontend/src/ui/home.ts", "frontend/src/ui/help.ts"],
+      "how": [
+        "Make frontend/src/about.ts with one line, export const SUMMARY = \"...\"; with the app's summary in double quotes: write a double quote in it as \\\" and a backslash as \\\\.",
+        "In home.ts and help.ts remove their own const SUMMARY and import it from ../about.",
+        "Everywhere the summary is shown it goes in as text (textContent, setText), never as HTML.",
+        "Check: npm run typecheck in frontend/ passes with an apostrophe, a double quote, a backslash and an accented letter in the summary. Log it in frontend/HASHOUT_LOG.md."
+      ],
+      "probe": {
+        "look": ["frontend/src/**/*.ts"],
+        "absent": ["const SUMMARY\\s*=\\s*'"]
+      }
+    },
+    {
+      "id": "engine-start-windows",
+      "since": "0.14.0",
+      "title": "On Windows two things can hold the app's start for ever",
+      "sees": "The splash stays and the window never comes, with nothing in the engine's log. One cause stopped FormWav on a PC: while a thread waits in a read of the engine's stdin, a library that looks at stdin as it loads (NumPy's OpenBLAS does), or a program that inherits the pipe, waits for ever. The other has not been reported: Python's platform module asks Windows' WMI service with no time limit while the engine loads.",
+      "files": ["backend/engine_start.py", "backend/formstarter_engine.py", "src-tauri/src/engine_start.rs", "src-tauri/src/engine.rs"],
+      "how": [
+        "Copy backend/engine_start.py from the template unchanged beside the engine's entry.",
+        "In the entry, import engine_start at the top, and make engine_start.prepare() the first line of main(), before anything of the app is imported. It turns the WMI question off and moves the stdin pipe to a private place; read the pipe through sys.stdin, never through descriptor 0 or the standard input handle.",
+        "Once the engine's log is open, starting = engine_start.watch_start(\"<the log's name>\"), and starting.set() just before the server runs: a start that takes over 30 seconds then writes where it stands.",
+        "The shell gives up after 90 seconds and shows the engine's last log lines and the log's path (src-tauri/src/engine_start.rs in the template); if yours waits without a limit, take it over.",
+        "Check: the engine's --selfcheck and a normal start still work. Log it in backend/HASHOUT_LOG.md and src-tauri/HASHOUT_LOG.md."
+      ],
+      "probe": {
+        "look": ["backend/*.py"],
+        "present": ["engine_start\\.prepare\\(", "def own_stdin\\("]
+      }
+    },
+    {
+      "id": "run-mcp",
+      "since": "0.14.0",
+      "title": "The app's MCP server has no run mcp, and nothing says how to start it",
+      "sees": "FormMCP, FormPortal and the family's documents start every app's MCP server with run mcp, and this app answers unknown command; its agents/manifest.json does not say which program and words start the server, so an installed app may not be found.",
+      "files": ["formstarter", "formstarter.bat", "backend/engine_start.py", "backend/formstarter_engine.py", "setup/agents.py", "agents/manifest.json"],
+      "how": [
+        "With engine_start.prepare() first in the engine's main() (kit fix engine-start-windows), the engine already reads run mcp, mcp and --mcp as one command, and run mcp --check prints one line and exits 0 when the server answers.",
+        "In the launcher, let the exact pair run mcp start setup/mcp as mcp does; in the batch twin the same with \"%CMD%\"==\"run\" and \"%~2\"==\"mcp\". mcp keeps working.",
+        "In setup/agents.py write mcp.launch into the manifest, {\"binary\": \"<id>-engine\", \"args\": [\"run\", \"mcp\"]}, read from the code (the bundled program in tauri.conf.json), then run ./<app> agents sync.",
+        "Check: ./<app> run mcp --check names the app, its version and its number of tools with no window open, and ./<app> agents check passes. Log it in setup/HASHOUT_LOG.md."
+      ],
+      "probe": {
+        "look": ["agents/manifest.json", "setup/agents.py"],
+        "present": ["\"launch\"\\s*:"]
+      }
+    },
+    {
+      "id": "key-store",
+      "since": "0.14.0",
+      "title": "There is no safe place for a key the app needs",
+      "sees": "The app has nowhere to keep an API key or a token but a file of its own, so a key a person enters can end in plain text in the data folder.",
+      "files": ["backend/app/core/form_secrets.py", "backend/app/core/key_index.py", "backend/app/services/keys.py", "backend/app/routers/keys.py", "backend/requirements.txt", "setup/freeze_backend"],
+      "how": [
+        "Copy form_secrets.py and key_index.py from the template unchanged: a key goes into the system's password store, or, where there is none, into a file sealed with AES-GCM. It is never written in plain text, logged or answered; a reply says whether it is set, its last four characters at most, and where it is kept.",
+        "Add keyring and cryptography to backend/requirements.txt at the template's versions, their rows to NOTICE.md, and --collect-submodules keyring to both freeze scripts: without it the packaged engine finds no password store.",
+        "Declare the keys the app uses in services/keys.py and mount routers/keys.py. A status answers from the index and never opens the password store, so opening the app raises no password question.",
+        "If the app already keeps a key in a file, put it into the store at the engine's start, read it back, and only then delete the file.",
+        "Check with PYTHON_KEYRING_BACKEND=keyring.backends.fail.Keyring that a saved key is in no file of the data folder as text and still works. An app that uses no key at all writes kit fix key-store in backend/HASHOUT_LOG.md instead, saying so."
+      ],
+      "probe": {
+        "look": ["backend/app/**/*.py"],
+        "present": ["(?:import|from)\\s+[\\w., ]*\\b(?:form_secrets|key_index|keyring)\\b"]
+      }
+    },
+    {
+      "id": "menus-windows-linux",
+      "since": "0.14.0",
+      "title": "Menus behave differently from the rest of the family on Windows and Linux",
+      "sees": "On Windows and Linux the menus are not in the title row with the window's own buttons, Alt, F10 and the arrow keys do not walk them, and a long menu runs out of the window or gives no sign that there is more below.",
+      "files": ["frontend/src/ui/menu.ts", "frontend/src/ui/menubar.ts", "frontend/src/ui/context-menu.ts", "frontend/src/ui/dropdown.ts", "frontend/src/ui/titlebar.ts", "frontend/src/ui/native-menu.ts", "frontend/src/app.ts", "frontend/index.html", "src-tauri/src/titlebar.rs", "src-tauri/src/main.rs"],
+      "how": [
+        "Take the template's modules: ui/menu.ts (the one popup every menu uses: capped to the window, scrolled, with a mark while there is more below), ui/menubar.ts, ui/context-menu.ts, ui/dropdown.ts, ui/titlebar.ts and ui/native-menu.ts, with their styles and the overlay-root element of index.html.",
+        "In the shell take src-tauri/src/titlebar.rs and the window builder's part of main.rs: no system frame on Windows, none on Linux unless the person chose the desktop's own, and the system's menu bar on a Mac.",
+        "Build every menu from the same list of commands, the Mac's system menu too. Keep the app's own menus and add nothing twice.",
+        "Escape closes one level, a press outside closes all, the arrows wrap over the rows that can be used, and a letter goes to the next row that begins with it.",
+        "Check in a window 500 pixels high that the longest menu stays inside it and scrolls, and that nothing else moves when a menu opens. Log it in frontend/HASHOUT_LOG.md and src-tauri/HASHOUT_LOG.md."
+      ],
+      "probe": {
+        "look": ["frontend/index.html", "frontend/src/**/*.ts"],
+        "present": ["overlay-root", "\\bbarFloor\\b|\\bPopupMenu\\b"]
+      }
     }
   ]
 }
