@@ -167,9 +167,9 @@ sentences.
   something does not meet [POLICY.md](POLICY.md).
 - When the app is worth trying on all three systems, an owner starts the `candidate` workflow for your submission.
   It builds the pinned commit unsigned with your app's own launcher on macOS, Windows and Linux, with no secrets
-  and a read-only token, and keeps the installers for seven days. For a pull request from a fork, the owner first
-  puts your `submission.json` on a branch of this repository. The owners install and use them; you may be
-  asked to fix what they find.
+  and a read-only token, and keeps the installers for seven days. While your pull request is
+  open, the owner gives the workflow its number, and it takes only your `submission.json` from it. The owners
+  install and use them; you may be asked to fix what they find.
 - The owner approves: before merging, the owner runs `tools/handoff.py <id>` on your pull request's branch, which
   writes the files the family needs and your app's approved row, adds that row to `registry/approved.json` in the
   same pull request, and merges. Or the owner declines and closes the pull request, saying which rule or standard it does not meet. A declined app is

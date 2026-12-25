@@ -21,7 +21,7 @@ How the registry's own tools, workflows and documents change, what CI runs, and 
 |---|---|---|
 | `.github/workflows/verify.yml` | Every pull request | The kit copy's hash check, `tools/registry.py check`, the three family checkouts, `tools/check.py --changed`, and the report as the job summary |
 | `.github/workflows/self-check.yml` | Every push, or by hand | The kit copy's hash check, the tools compile, every JSON file is well formed, `tools/registry.py check`, and every submission still passes |
-| `.github/workflows/candidate.yml` | Started by an owner | Reads the submission (`tools/registry.py candidate`), checks the app out at its commit and builds it unsigned on macOS, Windows and Linux with its own launcher; installers kept seven days |
+| `.github/workflows/candidate.yml` | Started by an owner | Reads the submission (`tools/registry.py candidate`; with `pull_request`, only that pull request's `submission.json`, with the tools of `main`), checks the app out at its commit and builds it unsigned on macOS, Windows and Linux with its own launcher; installers kept seven days |
 | `.github/workflows/wiki.yml` | Pushes to `main` touching `.docs/wiki`, or by hand | Publishes `.docs/wiki` to the GitHub wiki |
 
 `wiki.yml` is the family's copy and uses actions/checkout@v4 by tag, which the pinning rule above does not allow; pinning it to the same commit `candidate.yml` uses is a one-line follow-up for the owner.
