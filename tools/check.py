@@ -1046,7 +1046,7 @@ def check_dependencies(ctx: Context, out: Outcome) -> None:
             out.error("deps.lockfile", "go.mod has no go.sum beside it: commit the file go writes", ctx.tree_file(p.relative_to(tree).as_posix()))
     if toolchain.get("go") and not go_mods:
         out.notes.append("the entry asks for Go but the repository has no go.mod")
-    notice =tree / "NOTICE.md"
+    notice = tree / "NOTICE.md"
     if not notice.is_file():
         out.error("deps.notice", "NOTICE.md is missing; it has a row for every direct dependency", ctx.tree_file("NOTICE.md"))
         return
