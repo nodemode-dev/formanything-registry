@@ -97,6 +97,9 @@ pull request into `main`. A pull request merges when its checks pass on an up-to
 approved it after its last push. Pull requests are merged with a merge commit, so the history of every submission
 is kept.
 
+So that GitHub credits the work to you, read the organization's
+[contributing page](https://github.com/nodemode-dev/.github/blob/main/CONTRIBUTING.md) before you commit.
+
 ## Licensing
 
 The registry's own files are licensed under the Apache License 2.0 ([LICENSE](LICENSE), SPDX `Apache-2.0`); a
