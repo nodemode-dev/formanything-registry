@@ -1193,12 +1193,12 @@ def check_refusals(ctx: Context, out: Outcome) -> None:
             out.notes.append(f"{rule}: {count - SHOWN_PER_RULE} more not shown")
 
 
-def taken_names(ctx: Context, approved: bool, selves: list[str]) -> list[dict]:
+def taken_names(ctx: Context, approved: str, selves: list[str]) -> list[dict]:
     sub_id = ctx.submission["id"]
     own = registry.fork_repository(ctx.submission["repository"]).lower() if registry.in_organisation(ctx.submission["repository"]) else ""
 
     def mine(where: str, app_id, repository) -> bool:
-        if approved and app_id == sub_id:
+        if approved and app_id == sub_id and str(repository or "").lower().removeprefix("https://github.com/") == approved:
             return True
         if own and app_id == sub_id and str(repository or "").lower().removeprefix("https://github.com/") == own:
             selves.append(where)
@@ -1262,7 +1262,9 @@ def check_names(ctx: Context, out: Outcome) -> None:
         out.error("names.taken", f"{ctx.args.formcompiler} has no apps/; --formcompiler must be a checkout of formcompiler")
         return
     sub = ctx.submission
-    approved = registry.approved_row(registry.load_approved()[0], sub["id"]) is not None
+    rows = getattr(ctx.args, "approved_rows", None)
+    row = registry.approved_row(registry.load_approved()[0] if rows is None else rows, sub["id"])
+    approved = str(row.get("repository") or "").lower() if row else ""
     if approved:
         out.notes.append(f"{sub['id']} is on registry/approved.json, so its own entries in the family are not counted as taken")
     fork = registry.fork_repository(sub["repository"]) or ""
@@ -1445,11 +1447,20 @@ def git(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["git", "-C", str(registry.ROOT), *args], capture_output=True, text=True)
 
 
+def approved_at(base: str) -> list[dict]:
+    shown = git("show", f"{base}:registry/approved.json")
+    try:
+        rows = json.loads(shown.stdout).get("approved") or [] if shown.returncode == 0 else []
+    except (ValueError, AttributeError):
+        return []
+    return [r for r in rows if isinstance(r, dict)]
+
+
 def changed_folders(base: str, header: list[str], problems: list[str]) -> list[Path]:
-    out = git("diff", "--name-only", "--no-renames", f"{base}...HEAD")
+    out = git("diff", "--name-only", "--no-renames", "-z", f"{base}...HEAD")
     if out.returncode != 0:
         raise SystemExit(f"git diff --name-only {base}...HEAD failed: {out.stderr.strip()}")
-    names = [n for n in out.stdout.splitlines() if n]
+    names = [n for n in out.stdout.split("\0") if n]
     ids = sorted({n.split("/")[1] for n in names if n.startswith("submissions/") and n != "submissions/README.md"})
     header.append(f"{len(names)} changed files against {base}; submissions changed: {', '.join(ids) or 'none'}")
     for i in ids:
@@ -1457,11 +1468,7 @@ def changed_folders(base: str, header: list[str], problems: list[str]) -> list[P
         if f.is_symlink() or (f.exists() and not f.is_dir()):
             problems.append(f"submissions/{i} is not a folder; a submission is a folder of plain files")
     if "registry/approved.json" in names:
-        shown = git("show", f"{base}:registry/approved.json")
-        try:
-            before = json.loads(shown.stdout).get("approved") or [] if shown.returncode == 0 else []
-        except (ValueError, AttributeError):
-            before = []
+        before = approved_at(base)
         for row in registry.load_approved()[0]:
             if row not in before and row.get("id") not in ids:
                 problems.append(f"registry/approved.json approves {row.get('id')} in this change, but submissions/{row.get('id')}/ is not part of it: the approved row goes into the pull request that adds or changes the submission, after the hand-off has run on its branch")
@@ -1524,6 +1531,7 @@ def main() -> int:
         if git("rev-parse", "--verify", "--quiet", args.base).returncode != 0:
             raise SystemExit(f"--changed needs {args.base}; fetch it first (git fetch origin main)")
         folders = changed_folders(args.base, header, registry_problems)
+        args.approved_rows = approved_at(args.base)
     elif args.all:
         folders = registry.submission_dirs()
     elif args.folders:
