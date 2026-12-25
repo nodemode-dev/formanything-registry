@@ -1,4 +1,9 @@
 <!-- FormAnything's Submit step fills this template by the start of its lines: keep the headings and line beginnings as they are unless FormAnything changes with them (CLAUDE.md, rule 14). -->
+<!--
+Commit under your own name and your own GitHub email.
+Tick "Allow edits by maintainers".
+Pull requests are merged with a merge commit, so your commits reach main as you made them.
+-->
 
 ## What this pull request is
 
