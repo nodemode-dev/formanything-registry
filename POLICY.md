@@ -74,7 +74,8 @@ decision: that never fails the check, and the owners decide it before approving.
    file itself instead.
 7. **Names.** The `id`, the `name` and the `identifier` are not taken in formcompiler's registry, and none of them
    holds another vendor's product or company name. The one field that may name other products is `alt_of`, which
-   says what the app is an alternative to, for FormPortal.
+   says what the app is an alternative to, for FormPortal. A vendor's name standing as a word of its own fails;
+   the same letters inside a longer word are left to the owners' decision.
 8. **Block list.** The id and version are not on `registry/blocklist.json`.
 
 The checks never install, build or run anything from the submission or its repository. They read files. That is

@@ -836,6 +836,7 @@ CARGO_SECTIONS = ("dependencies", "build-dependencies", "dev-dependencies")
 PY_LOCKS = ("uv.lock", "poetry.lock", "pdm.lock", "Pipfile.lock")
 REQUIREMENT = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*(\[[^\]]*\])?\s*(.*)$")
 PIP_HASH = re.compile(r"\s+--hash[=\s]\s*[a-z0-9]+:[0-9a-fA-F]+(?=\s|$)")
+NAME_WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+")
 FLAGGED_LICENCE = re.compile(r"\b(AGPL|GPL|LGPL|SSPL|EUPL|CC-BY-NC)", re.I)
 MANIFEST_MAX = 1 << 20
 LOCK_MAX = 64 << 20
@@ -1288,9 +1289,13 @@ def check_names(ctx: Context, out: Outcome) -> None:
     fields = {"id": sub["id"], "name": sub["name"], "identifier": sub["identifier"], "repository": fork.partition("/")[2]}
     for key, value in fields.items():
         norm = registry.normalise_name(value)
+        words = [w.lower() for w in NAME_WORD.findall(value)]
+        runs = {"".join(words[i:j]) for i in range(len(words)) for j in range(i + 1, len(words) + 1)}
         for vendor in sorted(vendors):
-            if vendor in norm:
+            if vendor in runs:
                 out.error("names.vendor", f"{key} {value!r} holds another vendor's product or company name", sub_file, json_line(ctx.text, key))
+            elif vendor in norm:
+                out.decisions.append(f"{key} {value!r} has the letters {vendor!r} inside a longer word; the owners decide whether it reads as another vendor's name")
     if not ctx.args.formadaptor or not ctx.args.formportal:
         out.notes.append("formadaptor's ids.json and FormPortal's products.json are also read when --formadaptor and --formportal are given")
 
