@@ -4,13 +4,13 @@ Why the registry's tools, schemas, data files and workflows are the way they are
 
 ## The checks judge the four kits' apps, approvals and names as they are · after 0.14.0 (check.py, registry.py, ../.github/workflows/candidate.yml, ../POLICY.md)
 
-Check 5 asks no `NOTICE.md` row for a crate in the app's own folder, reads the direct requirements of `go.mod` and reads hashed pins. The kit's clause 4.11 (check 3) still refuses the hashed form, so a whole submission with hashes does not pass until the kit does: do not announce it.
+Check 5 asks no `NOTICE.md` row for a crate in the app's own folder, reads the direct requirements of `go.mod` and reads hashed pins. The kit's clause 4.11 (check 3) reads one physical line at a time and refuses the hashed form. `kit/` is never edited here, so the registry's own reader decides: a 4.11 refusal of `backend/requirements.txt` whose joined line, `--hash` values removed, meets the kit's own pattern is not counted, and a note says how many. An unpinned line with a hash is still refused, and `formapp.py validate` run on its own still refuses the hashed form until FormAnything's kit changes. A hashed file lists the packages under its direct ones too, and check 5 asks a `NOTICE.md` row for every line of it.
 
 Check 7 trusts an approved row only for the family entries of the repository it names, and with `--changed` reads the rows from the base branch. A vendor's name fails as a word of its own; inside a longer word, a lower-case id such as `excelhelper` included, it is the owners' decision.
 
-Check 4 marks a `linux_packages` without WebKitGTK for the owners and does not refuse it, so untouched kit apps still pass. The Rust and Web kits still need the whole list in FormAnything.
+The Rust and Web kits' `apps/[id].json` name only `libdbus-1-dev` in `linux_packages`, which used to replace the default list, so their Linux candidate had no WebKitGTK. `candidate` now adds a list that names no `webkit2gtk` package to the default list and takes one that names such a package as it is; check 4 marks, without refusing, a list that names one and leaves out `libwebkit2gtk-4.1-dev`. The kit folder is unchanged.
 
-`candidate` takes `go.mod` as the Go version. A fork's submission is built from a branch here holding only its `submission.json`; whether the workflow should read a pull request by number is the owners' decision.
+`candidate` takes `go.mod` as the Go version. It also takes an optional `pull_request` number, so a submission that is only on an open pull request can be built: the job checks out `main` for the tools, accepts digits only, passes the number through `env`, fetches `refs/pull/[number]/head` and takes nothing from it but `submissions/[id]/submission.json` with `git show`. The head can move after a review, so the first job prints it for the owner to compare.
 
 No release: the version follows FormAnything's kit, which these changes do not touch.
 
