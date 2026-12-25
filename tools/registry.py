@@ -362,7 +362,7 @@ CANDIDATE_SAFE = {
     "cli": re.compile(r"^[A-Za-z0-9._-]+$"),
     "node": re.compile(r"^[0-9.x]*$"),
     "python": re.compile(r"^[0-9.]*$"),
-    "go": re.compile(r"^[0-9.]*$"),
+    "go": re.compile(r"^(go\.mod|[0-9.]*)$"),
     "rust": re.compile(r"^(true|false)$"),
     "linux_packages": re.compile(r"^[a-z0-9.+: -]*$"),
     "windows_shell": re.compile(r"^(cmd|bash)$"),

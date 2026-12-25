@@ -41,6 +41,9 @@ rule, the file and the line.
       Linux within their seven days, and use the app. It needs an environment named `candidate` in this
       repository's settings with both owners as required reviewers, made before its first run, since GitHub
       otherwise makes the environment on first use with no protection.
+- [ ] For a pull request from a fork, `candidate` cannot see the submission yet. Make a branch here from `main`, add
+      only that pull request's `submissions/<id>/submission.json` to it, and start `candidate` on that branch. Never
+      push the pull request's own branch here: the workflow runs the tools of the branch it is started on.
 - [ ] It starts, does its main job, saves and opens its files, and closes cleanly with nothing left running.
 - [ ] Every network call is named in the README's Network section; first-run downloads ask first.
 - [ ] No tracking, telemetry, advertising or updater of its own.
