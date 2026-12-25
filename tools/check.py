@@ -823,6 +823,10 @@ def check_entry(ctx: Context, out: Outcome) -> None:
         out.error("entry.missing", problem, ctx.tree_file(ctx.entry_rel))
         return
     compare_entry(ctx, out)
+    toolchain = ctx.entry.get("toolchain") if isinstance(ctx.entry.get("toolchain"), dict) else {}
+    packages = str(toolchain.get("linux_packages") or "")
+    if packages and "libwebkit2gtk-4.1-dev" not in packages.split():
+        out.decisions.append(f"{ctx.entry_rel} sets linux_packages to {packages!r}, which replaces the default list and leaves out libwebkit2gtk-4.1-dev, so a Linux build is likely to fail; write the whole list the app needs")
     check_products_row(ctx, out)
     if not ctx.args.formcompiler:
         out.not_run = "no formcompiler checkout (--formcompiler), so its own registry check was not run"
