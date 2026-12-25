@@ -52,11 +52,13 @@ decision: that never fails the check, and the owners decide it before approving.
    schema reads the row: it must be `#rrggbb` in lower case, and one another app already has there is marked for the
    owners' decision.
 5. **Dependencies.** A lock file is present for each toolchain the entry names: `package-lock.json` for Node, a
-   pinned requirements file for Python, `Cargo.lock` for Rust. `NOTICE.md` has a row for every direct dependency,
+   pinned requirements file for Python (with or without `--hash` values), `Cargo.lock` for Rust, `go.sum` for a
+   Go module that requires anything. `NOTICE.md` has a row for every direct dependency,
    build tools included: the `dependencies`, `devDependencies` and `optionalDependencies` of every `package.json`
    (the window's), every requirement of every `requirements*.txt` (the engine's), and the `dependencies`,
    `build-dependencies` and `dev-dependencies` of every `Cargo.toml` with its `target` tables (the desktop
-   shell's). A row is a table row whose first cell names the dependency, or a list item that names it; each one
+   shell's), and every `require` line of every `go.mod` that is not marked `// indirect`. A crate the app keeps in
+   a folder of its own, named by `path` alone, needs no row; its own `Cargo.toml` is read. A row is a table row whose first cell names the dependency, or a list item that names it; each one
    without a row is reported by name, section and file. The manifests are read, never installed or run, and only
    up to 1 MiB each (64 MiB for `package-lock.json`); a larger one fails this check. Shipped (non-development)
    packages in `package-lock.json` whose `license` names the GPL, AGPL, LGPL or a similar licence the family

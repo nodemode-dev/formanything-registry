@@ -835,6 +835,7 @@ NPM_SECTIONS = ("dependencies", "devDependencies", "optionalDependencies")
 CARGO_SECTIONS = ("dependencies", "build-dependencies", "dev-dependencies")
 PY_LOCKS = ("uv.lock", "poetry.lock", "pdm.lock", "Pipfile.lock")
 REQUIREMENT = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*(\[[^\]]*\])?\s*(.*)$")
+PIP_HASH = re.compile(r"\s+--hash[=\s]\s*[a-z0-9]+:[0-9a-fA-F]+(?=\s|$)")
 FLAGGED_LICENCE = re.compile(r"\b(AGPL|GPL|LGPL|SSPL|EUPL|CC-BY-NC)", re.I)
 MANIFEST_MAX = 1 << 20
 LOCK_MAX = 64 << 20
@@ -918,8 +919,20 @@ def npm_flagged(ctx: Context, lock: Path, out: Outcome) -> None:
 def python_dependencies(ctx: Context, path: Path, out: Outcome) -> list[tuple[str, str, int, str]]:
     rel = path.relative_to(ctx.tree).as_posix()
     found = []
+    lines: list[tuple[int, str]] = []
+    held, start = "", 0
     for n, raw in enumerate((read_manifest(ctx, path, out) or "").splitlines(), 1):
+        start = start or n
+        if raw.endswith("\\") and not raw.lstrip().startswith("#"):
+            held += raw[:-1] + " "
+            continue
+        lines.append((start, held + raw))
+        held, start = "", 0
+    if held:
+        lines.append((start, held))
+    for n, raw in lines:
         line = raw.split(" #", 1)[0].split("\t#", 1)[0].strip()
+        line = PIP_HASH.sub("", line)
         if not line or line.startswith("#") or line.startswith(("-r ", "-c ", "--requirement", "--constraint")):
             continue
         if line.startswith("-"):
@@ -935,7 +948,7 @@ def python_dependencies(ctx: Context, path: Path, out: Outcome) -> list[tuple[st
     return found
 
 
-def cargo_dependencies(ctx: Context, path: Path, out: Outcome) -> tuple[list[tuple[str, str, int, str]], bool]:
+def cargo_dependencies(ctx: Context, path: Path, out: Outcome, crates: set[Path]) -> tuple[list[tuple[str, str, int, str]], bool]:
     import tomllib
 
     rel = path.relative_to(ctx.tree).as_posix()
@@ -954,9 +967,38 @@ def cargo_dependencies(ctx: Context, path: Path, out: Outcome) -> tuple[list[tup
         for section in CARGO_SECTIONS:
             deps = table.get(section)
             for name in deps if isinstance(deps, dict) else {}:
+                spec = deps[name]
+                if isinstance(spec, dict) and isinstance(spec.get("path"), str) and "git" not in spec and "registry" not in spec and (path.parent / spec["path"]).resolve() in crates:
+                    continue
                 m = re.search(r"^\s*(?:\[[^\]]*dependencies\.)?%s\b" % re.escape(name), text, flags=re.M)
                 found.append((name, rel, line_of(text, m.start()) if m else 1, section))
     return found, "workspace" in doc
+
+
+def go_dependencies(ctx: Context, path: Path, out: Outcome) -> tuple[list[tuple[str, str, int, str]], bool]:
+    rel = path.relative_to(ctx.tree).as_posix()
+    found = []
+    required = block = False
+    for n, raw in enumerate((read_manifest(ctx, path, out) or "").splitlines(), 1):
+        code, _, comment = raw.partition("//")
+        words = code.split()
+        if block:
+            if words[:1] == [")"]:
+                block = False
+                continue
+        elif words[:1] == ["require"] or code.strip().startswith("require("):
+            words = code.strip()[len("require"):].split()
+            if words[:1] == ["("]:
+                block = True
+                continue
+        else:
+            continue
+        if not words:
+            continue
+        required = True
+        if not re.match(r"\s*indirect\b", comment):
+            found.append((words[0].strip('"`'), rel, n, "require"))
+    return found, required
 
 
 @check(5, needs_tree=True)
@@ -983,14 +1025,23 @@ def check_dependencies(ctx: Context, out: Outcome) -> None:
     if toolchain.get("python") and not requirements and not any(p.name in PY_LOCKS for p in files):
         out.error("deps.lockfile", f"the entry asks for Python {toolchain.get('python')} but there is no pinned requirements file or lock file", ctx.tree_file(ctx.entry_rel), json_line(ctx.entry_text, "toolchain", "python"))
     cargo_tomls = [p for p in files if p.name == "Cargo.toml"]
+    crates = {p.parent.resolve() for p in cargo_tomls}
     for p in cargo_tomls:
-        found, _ = cargo_dependencies(ctx, p, out)
+        found, _ = cargo_dependencies(ctx, p, out, crates)
         deps += found
         if not any((d / "Cargo.lock").is_file() for d in [p.parent, *p.parent.parents] if d.is_relative_to(tree)):
             out.error("deps.lockfile", "Cargo.toml has no Cargo.lock beside it or above it: commit the lock file cargo writes", ctx.tree_file(p.relative_to(tree).as_posix()))
     if toolchain.get("rust") and not cargo_tomls:
         out.notes.append("the entry asks for Rust but the repository has no Cargo.toml")
-    notice = tree / "NOTICE.md"
+    go_mods = [p for p in files if p.name == "go.mod"]
+    for p in go_mods:
+        found, required = go_dependencies(ctx, p, out)
+        deps += found
+        if required and not (p.parent / "go.sum").is_file():
+            out.error("deps.lockfile", "go.mod has no go.sum beside it: commit the file go writes", ctx.tree_file(p.relative_to(tree).as_posix()))
+    if toolchain.get("go") and not go_mods:
+        out.notes.append("the entry asks for Go but the repository has no go.mod")
+    notice =tree / "NOTICE.md"
     if not notice.is_file():
         out.error("deps.notice", "NOTICE.md is missing; it has a row for every direct dependency", ctx.tree_file("NOTICE.md"))
         return
@@ -1006,7 +1057,7 @@ def check_dependencies(ctx: Context, out: Outcome) -> None:
         seen.add(name.lower())
         if not named_in_notice(name, names, body):
             out.error("deps.notice", f"{name}, in {section} of {rel}, has no row in NOTICE.md; add one with its licence and where it is used, since every direct dependency needs one, build tools included", ctx.tree_file(rel), line)
-    out.notes.append(f"{len(seen)} direct dependencies in {len(package_jsons)} package.json, {len(requirements)} requirements and {len(cargo_tomls)} Cargo.toml files")
+    out.notes.append(f"{len(seen)} direct dependencies in {len(package_jsons)} package.json, {len(requirements)} requirements, {len(cargo_tomls)} Cargo.toml and {len(go_mods)} go.mod files")
 
 
 SOURCE_EXT = {
