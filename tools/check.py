@@ -657,15 +657,18 @@ def check_contract(ctx: Context, out: Outcome) -> None:
         out.error("contract.kit", f"kit/tools/formapp.py validate --json exited {done.returncode} without a report the kit's report schema accepts: {said}", "kit/tools/formapp.py")
         return
     musts = [p for p in data["problems"] if p["level"] == "MUST"]
-    for p in musts:
+    kept = [p for p in musts if not only_hashed_or_joined(ctx, p)]
+    for p in kept:
         out.error(f"contract.{p['clause']}", f"{p['rule']}: {p['message']}", ctx.tree_file(p["file"]) if p["file"] else ctx.tree_label, p["line"] or 0)
+    if len(kept) < len(musts):
+        out.notes.append(f"the kit's clause 4.11 does not read hashed or joined requirement lines, so {len(musts) - len(kept)} of its refusals that rest only on that are not counted; check 5 reads those lines")
     if bool(musts) == data["ok"] or (done.returncode == 0) != data["ok"]:
         out.error("contract.kit", f"the kit's report is not consistent: ok is {data['ok']}, {len(musts)} MUST problems, exit {done.returncode}", "kit/tools/formapp.py")
     for m in data.get("marked") or []:
         where = f" ({ctx.tree_file(m['file'])}:{m['line']})" if m["file"] and m["line"] else f" ({ctx.tree_file(m['file'])})" if m["file"] else ""
         out.decisions.append(f"the kit marks clause {m['clause']}: {m['message']}{where}")
     c = data["counts"]
-    out.notes.append(f"Form App Contract {data['contract']} on {data['app'] or '(no app found)'} {data['version'] or ''}: {c['checked']} clauses checked, {c['must_failed']} MUST failed, {c['should_failed']} SHOULD not held, {c['review']} left to the owners' review".replace("  ", " "))
+    out.notes.append(f"Form App Contract {data['contract']} on {data['app'] or '(no app found)'} {data['version'] or ''}: {c['checked']} clauses checked, {len({p['clause'] for p in kept})} MUST failed, {c['should_failed']} SHOULD not held, {c['review']} left to the owners' review".replace("  ", " "))
     for p in data["problems"]:
         if p["level"] == "SHOULD":
             where = f" ({p['file']}:{p['line']})" if p["file"] and p["line"] else f" ({p['file']})" if p["file"] else ""
@@ -825,8 +828,8 @@ def check_entry(ctx: Context, out: Outcome) -> None:
     compare_entry(ctx, out)
     toolchain = ctx.entry.get("toolchain") if isinstance(ctx.entry.get("toolchain"), dict) else {}
     packages = str(toolchain.get("linux_packages") or "")
-    if packages and "libwebkit2gtk-4.1-dev" not in packages.split():
-        out.decisions.append(f"{ctx.entry_rel} sets linux_packages to {packages!r}, which replaces the default list and leaves out libwebkit2gtk-4.1-dev, so a Linux build is likely to fail; write the whole list the app needs")
+    if "webkit2gtk" in packages and "libwebkit2gtk-4.1-dev" not in packages.split():
+        out.decisions.append(f"{ctx.entry_rel} sets linux_packages to {packages!r}, which names a WebKitGTK package and so replaces the default list, but leaves out libwebkit2gtk-4.1-dev, so a Linux build is likely to fail")
     check_products_row(ctx, out)
     if not ctx.args.formcompiler:
         out.not_run = "no formcompiler checkout (--formcompiler), so its own registry check was not run"
@@ -840,6 +843,7 @@ CARGO_SECTIONS = ("dependencies", "build-dependencies", "dev-dependencies")
 PY_LOCKS = ("uv.lock", "poetry.lock", "pdm.lock", "Pipfile.lock")
 REQUIREMENT = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*(\[[^\]]*\])?\s*(.*)$")
 PIP_HASH = re.compile(r"\s+--hash[=\s]\s*[a-z0-9]+:[0-9a-fA-F]+(?=\s|$)")
+KIT_PINNED = re.compile(r"^[A-Za-z0-9._\-\[\],]+\s*==\s*[0-9A-Za-z.+!\-]+(\s*;.*)?$")
 NAME_WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+")
 FLAGGED_LICENCE = re.compile(r"\b(AGPL|GPL|LGPL|SSPL|EUPL|CC-BY-NC)", re.I)
 MANIFEST_MAX = 1 << 20
@@ -921,23 +925,34 @@ def npm_flagged(ctx: Context, lock: Path, out: Outcome) -> None:
         out.decisions.append(f"{rel} ships packages under licences the family limits in a distributed build: {', '.join(sorted(flagged))}")
 
 
-def python_dependencies(ctx: Context, path: Path, out: Outcome) -> list[tuple[str, str, int, str]]:
-    rel = path.relative_to(ctx.tree).as_posix()
-    found = []
-    lines: list[tuple[int, str]] = []
-    held, start = "", 0
-    for n, raw in enumerate((read_manifest(ctx, path, out) or "").splitlines(), 1):
+def requirement_lines(text: str) -> list[tuple[int, int, str]]:
+    lines: list[tuple[int, int, str]] = []
+    held, start, n = "", 0, 0
+    for n, raw in enumerate(text.splitlines(), 1):
         start = start or n
         if raw.endswith("\\") and not raw.lstrip().startswith("#"):
             held += raw[:-1] + " "
             continue
-        lines.append((start, held + raw))
+        lines.append((start, n, held + raw))
         held, start = "", 0
     if held:
-        lines.append((start, held))
-    for n, raw in lines:
-        line = raw.split(" #", 1)[0].split("\t#", 1)[0].strip()
-        line = PIP_HASH.sub("", line)
+        lines.append((start, n, held))
+    return [(first, last, PIP_HASH.sub("", raw.split(" #", 1)[0].split("\t#", 1)[0].strip()).strip()) for first, last, raw in lines]
+
+
+def only_hashed_or_joined(ctx: Context, problem: dict) -> bool:
+    if problem["clause"] != "4.11" or problem["file"] != "backend/requirements.txt" or not problem["line"]:
+        return False
+    for first, last, line in requirement_lines(read_text(ctx.tree / problem["file"]) or ""):
+        if first <= problem["line"] <= last:
+            return bool(KIT_PINNED.match(line))
+    return False
+
+
+def python_dependencies(ctx: Context, path: Path, out: Outcome) -> list[tuple[str, str, int, str]]:
+    rel = path.relative_to(ctx.tree).as_posix()
+    found = []
+    for n, _, line in requirement_lines(read_manifest(ctx, path, out) or ""):
         if not line or line.startswith("#") or line.startswith(("-r ", "-c ", "--requirement", "--constraint")):
             continue
         if line.startswith("-"):

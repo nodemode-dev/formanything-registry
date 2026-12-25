@@ -40,7 +40,9 @@ decision: that never fails the check, and the owners decide it before approving.
    `apps/products-row.json`. Each broken MUST clause is a line of the report with the clause, its rule, the file and
    the line. SHOULD clauses that do not hold are notes, and the clauses the kit leaves to people are listed for the
    owners' review. What the kit's report marks for the owners' decision, such as a licence it does not recognise
-   or one off the registry's list (clause 8.1), is marked for their decision here too. `agents/manifest.json` must also be valid against formadaptor's agent manifest schema. The
+   or one off the registry's list (clause 8.1), is marked for their decision here too. A refusal under clause 4.11 that
+   rests only on `--hash` values or lines joined by a backslash in `backend/requirements.txt` does not count: check 5
+   reads those lines. `agents/manifest.json` must also be valid against formadaptor's agent manifest schema. The
    contract changes only in FormAnything; its kit then reaches this repository as a whole new copy with its hash
    list, never by an edit here (see the [README](README.md)).
 4. **The proposed registry entry.** `apps/<id>.json` from the repository, with `repository` set to
@@ -50,7 +52,8 @@ decision: that never fails the check, and the owners decide it before approving.
    each oldest system they give in `minimum_os`, and the row passes FormPortal's products schema. The row's `hue`,
    which the kit writes from 0.11.0 and FormPortal keeps apart in `design/app-hues.json`, is set aside before that
    schema reads the row: it must be `#rrggbb` in lower case, and one another app already has there is marked for the
-   owners' decision.
+   owners' decision. In a candidate build, a `toolchain.linux_packages` that names no `webkit2gtk` package is added to
+   the default Linux list; one that names such a package is taken as it is.
 5. **Dependencies.** A lock file is present for each toolchain the entry names: `package-lock.json` for Node, a
    pinned requirements file for Python (with or without `--hash` values), `Cargo.lock` for Rust, `go.sum` for a
    Go module that requires anything. `NOTICE.md` has a row for every direct dependency,
