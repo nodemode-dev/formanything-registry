@@ -657,15 +657,18 @@ def check_contract(ctx: Context, out: Outcome) -> None:
         out.error("contract.kit", f"kit/tools/formapp.py validate --json exited {done.returncode} without a report the kit's report schema accepts: {said}", "kit/tools/formapp.py")
         return
     musts = [p for p in data["problems"] if p["level"] == "MUST"]
-    for p in musts:
+    kept = [p for p in musts if not only_hashed_or_joined(ctx, p)]
+    for p in kept:
         out.error(f"contract.{p['clause']}", f"{p['rule']}: {p['message']}", ctx.tree_file(p["file"]) if p["file"] else ctx.tree_label, p["line"] or 0)
+    if len(kept) < len(musts):
+        out.notes.append(f"the kit's clause 4.11 does not read hashed or joined requirement lines, so {len(musts) - len(kept)} of its refusals that rest only on that are not counted; check 5 reads those lines")
     if bool(musts) == data["ok"] or (done.returncode == 0) != data["ok"]:
         out.error("contract.kit", f"the kit's report is not consistent: ok is {data['ok']}, {len(musts)} MUST problems, exit {done.returncode}", "kit/tools/formapp.py")
     for m in data.get("marked") or []:
         where = f" ({ctx.tree_file(m['file'])}:{m['line']})" if m["file"] and m["line"] else f" ({ctx.tree_file(m['file'])})" if m["file"] else ""
         out.decisions.append(f"the kit marks clause {m['clause']}: {m['message']}{where}")
     c = data["counts"]
-    out.notes.append(f"Form App Contract {data['contract']} on {data['app'] or '(no app found)'} {data['version'] or ''}: {c['checked']} clauses checked, {c['must_failed']} MUST failed, {c['should_failed']} SHOULD not held, {c['review']} left to the owners' review".replace("  ", " "))
+    out.notes.append(f"Form App Contract {data['contract']} on {data['app'] or '(no app found)'} {data['version'] or ''}: {c['checked']} clauses checked, {len({p['clause'] for p in kept})} MUST failed, {c['should_failed']} SHOULD not held, {c['review']} left to the owners' review".replace("  ", " "))
     for p in data["problems"]:
         if p["level"] == "SHOULD":
             where = f" ({p['file']}:{p['line']})" if p["file"] and p["line"] else f" ({p['file']})" if p["file"] else ""
@@ -823,6 +826,10 @@ def check_entry(ctx: Context, out: Outcome) -> None:
         out.error("entry.missing", problem, ctx.tree_file(ctx.entry_rel))
         return
     compare_entry(ctx, out)
+    toolchain = ctx.entry.get("toolchain") if isinstance(ctx.entry.get("toolchain"), dict) else {}
+    packages = str(toolchain.get("linux_packages") or "")
+    if "webkit2gtk" in packages and "libwebkit2gtk-4.1-dev" not in packages.split():
+        out.decisions.append(f"{ctx.entry_rel} sets linux_packages to {packages!r}, which names a WebKitGTK package and so replaces the default list, but leaves out libwebkit2gtk-4.1-dev, so a Linux build is likely to fail")
     check_products_row(ctx, out)
     if not ctx.args.formcompiler:
         out.not_run = "no formcompiler checkout (--formcompiler), so its own registry check was not run"
@@ -835,6 +842,9 @@ NPM_SECTIONS = ("dependencies", "devDependencies", "optionalDependencies")
 CARGO_SECTIONS = ("dependencies", "build-dependencies", "dev-dependencies")
 PY_LOCKS = ("uv.lock", "poetry.lock", "pdm.lock", "Pipfile.lock")
 REQUIREMENT = re.compile(r"^\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*(\[[^\]]*\])?\s*(.*)$")
+PIP_HASH = re.compile(r"\s+--hash[=\s]\s*[a-z0-9]+:[0-9a-fA-F]+(?=\s|$)")
+KIT_PINNED = re.compile(r"^[A-Za-z0-9._\-\[\],]+\s*==\s*[0-9A-Za-z.+!\-]+(\s*;.*)?$")
+NAME_WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|[0-9]+")
 FLAGGED_LICENCE = re.compile(r"\b(AGPL|GPL|LGPL|SSPL|EUPL|CC-BY-NC)", re.I)
 MANIFEST_MAX = 1 << 20
 LOCK_MAX = 64 << 20
@@ -915,11 +925,34 @@ def npm_flagged(ctx: Context, lock: Path, out: Outcome) -> None:
         out.decisions.append(f"{rel} ships packages under licences the family limits in a distributed build: {', '.join(sorted(flagged))}")
 
 
+def requirement_lines(text: str) -> list[tuple[int, int, str]]:
+    lines: list[tuple[int, int, str]] = []
+    held, start, n = "", 0, 0
+    for n, raw in enumerate(text.splitlines(), 1):
+        start = start or n
+        if raw.endswith("\\") and not raw.lstrip().startswith("#"):
+            held += raw[:-1] + " "
+            continue
+        lines.append((start, n, held + raw))
+        held, start = "", 0
+    if held:
+        lines.append((start, n, held))
+    return [(first, last, PIP_HASH.sub("", raw.split(" #", 1)[0].split("\t#", 1)[0].strip()).strip()) for first, last, raw in lines]
+
+
+def only_hashed_or_joined(ctx: Context, problem: dict) -> bool:
+    if problem["clause"] != "4.11" or problem["file"] != "backend/requirements.txt" or not problem["line"]:
+        return False
+    for first, last, line in requirement_lines(read_text(ctx.tree / problem["file"]) or ""):
+        if first <= problem["line"] <= last:
+            return bool(KIT_PINNED.match(line))
+    return False
+
+
 def python_dependencies(ctx: Context, path: Path, out: Outcome) -> list[tuple[str, str, int, str]]:
     rel = path.relative_to(ctx.tree).as_posix()
     found = []
-    for n, raw in enumerate((read_manifest(ctx, path, out) or "").splitlines(), 1):
-        line = raw.split(" #", 1)[0].split("\t#", 1)[0].strip()
+    for n, _, line in requirement_lines(read_manifest(ctx, path, out) or ""):
         if not line or line.startswith("#") or line.startswith(("-r ", "-c ", "--requirement", "--constraint")):
             continue
         if line.startswith("-"):
@@ -935,7 +968,7 @@ def python_dependencies(ctx: Context, path: Path, out: Outcome) -> list[tuple[st
     return found
 
 
-def cargo_dependencies(ctx: Context, path: Path, out: Outcome) -> tuple[list[tuple[str, str, int, str]], bool]:
+def cargo_dependencies(ctx: Context, path: Path, out: Outcome, crates: set[Path]) -> tuple[list[tuple[str, str, int, str]], bool]:
     import tomllib
 
     rel = path.relative_to(ctx.tree).as_posix()
@@ -954,9 +987,38 @@ def cargo_dependencies(ctx: Context, path: Path, out: Outcome) -> tuple[list[tup
         for section in CARGO_SECTIONS:
             deps = table.get(section)
             for name in deps if isinstance(deps, dict) else {}:
+                spec = deps[name]
+                if isinstance(spec, dict) and isinstance(spec.get("path"), str) and "git" not in spec and "registry" not in spec and (path.parent / spec["path"]).resolve() in crates:
+                    continue
                 m = re.search(r"^\s*(?:\[[^\]]*dependencies\.)?%s\b" % re.escape(name), text, flags=re.M)
                 found.append((name, rel, line_of(text, m.start()) if m else 1, section))
     return found, "workspace" in doc
+
+
+def go_dependencies(ctx: Context, path: Path, out: Outcome) -> tuple[list[tuple[str, str, int, str]], bool]:
+    rel = path.relative_to(ctx.tree).as_posix()
+    found = []
+    required = block = False
+    for n, raw in enumerate((read_manifest(ctx, path, out) or "").splitlines(), 1):
+        code, _, comment = raw.partition("//")
+        words = code.split()
+        if block:
+            if words[:1] == [")"]:
+                block = False
+                continue
+        elif words[:1] == ["require"] or code.strip().startswith("require("):
+            words = code.strip()[len("require"):].split()
+            if words[:1] == ["("]:
+                block = True
+                continue
+        else:
+            continue
+        if not words:
+            continue
+        required = True
+        if not re.match(r"\s*indirect\b", comment):
+            found.append((words[0].strip('"`'), rel, n, "require"))
+    return found, required
 
 
 @check(5, needs_tree=True)
@@ -983,13 +1045,22 @@ def check_dependencies(ctx: Context, out: Outcome) -> None:
     if toolchain.get("python") and not requirements and not any(p.name in PY_LOCKS for p in files):
         out.error("deps.lockfile", f"the entry asks for Python {toolchain.get('python')} but there is no pinned requirements file or lock file", ctx.tree_file(ctx.entry_rel), json_line(ctx.entry_text, "toolchain", "python"))
     cargo_tomls = [p for p in files if p.name == "Cargo.toml"]
+    crates = {p.parent.resolve() for p in cargo_tomls}
     for p in cargo_tomls:
-        found, _ = cargo_dependencies(ctx, p, out)
+        found, _ = cargo_dependencies(ctx, p, out, crates)
         deps += found
         if not any((d / "Cargo.lock").is_file() for d in [p.parent, *p.parent.parents] if d.is_relative_to(tree)):
             out.error("deps.lockfile", "Cargo.toml has no Cargo.lock beside it or above it: commit the lock file cargo writes", ctx.tree_file(p.relative_to(tree).as_posix()))
     if toolchain.get("rust") and not cargo_tomls:
         out.notes.append("the entry asks for Rust but the repository has no Cargo.toml")
+    go_mods = [p for p in files if p.name == "go.mod"]
+    for p in go_mods:
+        found, required = go_dependencies(ctx, p, out)
+        deps += found
+        if required and not (p.parent / "go.sum").is_file():
+            out.error("deps.lockfile", "go.mod has no go.sum beside it: commit the file go writes", ctx.tree_file(p.relative_to(tree).as_posix()))
+    if toolchain.get("go") and not go_mods:
+        out.notes.append("the entry asks for Go but the repository has no go.mod")
     notice = tree / "NOTICE.md"
     if not notice.is_file():
         out.error("deps.notice", "NOTICE.md is missing; it has a row for every direct dependency", ctx.tree_file("NOTICE.md"))
@@ -1006,7 +1077,7 @@ def check_dependencies(ctx: Context, out: Outcome) -> None:
         seen.add(name.lower())
         if not named_in_notice(name, names, body):
             out.error("deps.notice", f"{name}, in {section} of {rel}, has no row in NOTICE.md; add one with its licence and where it is used, since every direct dependency needs one, build tools included", ctx.tree_file(rel), line)
-    out.notes.append(f"{len(seen)} direct dependencies in {len(package_jsons)} package.json, {len(requirements)} requirements and {len(cargo_tomls)} Cargo.toml files")
+    out.notes.append(f"{len(seen)} direct dependencies in {len(package_jsons)} package.json, {len(requirements)} requirements, {len(cargo_tomls)} Cargo.toml and {len(go_mods)} go.mod files")
 
 
 SOURCE_EXT = {
@@ -1142,12 +1213,12 @@ def check_refusals(ctx: Context, out: Outcome) -> None:
             out.notes.append(f"{rule}: {count - SHOWN_PER_RULE} more not shown")
 
 
-def taken_names(ctx: Context, approved: bool, selves: list[str]) -> list[dict]:
+def taken_names(ctx: Context, approved: str, selves: list[str]) -> list[dict]:
     sub_id = ctx.submission["id"]
     own = registry.fork_repository(ctx.submission["repository"]).lower() if registry.in_organisation(ctx.submission["repository"]) else ""
 
     def mine(where: str, app_id, repository) -> bool:
-        if approved and app_id == sub_id:
+        if approved and app_id == sub_id and str(repository or "").lower().removeprefix("https://github.com/") == approved:
             return True
         if own and app_id == sub_id and str(repository or "").lower().removeprefix("https://github.com/") == own:
             selves.append(where)
@@ -1211,7 +1282,9 @@ def check_names(ctx: Context, out: Outcome) -> None:
         out.error("names.taken", f"{ctx.args.formcompiler} has no apps/; --formcompiler must be a checkout of formcompiler")
         return
     sub = ctx.submission
-    approved = registry.approved_row(registry.load_approved()[0], sub["id"]) is not None
+    rows = getattr(ctx.args, "approved_rows", None)
+    row = registry.approved_row(registry.load_approved()[0] if rows is None else rows, sub["id"])
+    approved = str(row.get("repository") or "").lower() if row else ""
     if approved:
         out.notes.append(f"{sub['id']} is on registry/approved.json, so its own entries in the family are not counted as taken")
     fork = registry.fork_repository(sub["repository"]) or ""
@@ -1235,9 +1308,13 @@ def check_names(ctx: Context, out: Outcome) -> None:
     fields = {"id": sub["id"], "name": sub["name"], "identifier": sub["identifier"], "repository": fork.partition("/")[2]}
     for key, value in fields.items():
         norm = registry.normalise_name(value)
+        words = [w.lower() for w in NAME_WORD.findall(value)]
+        runs = {"".join(words[i:j]) for i in range(len(words)) for j in range(i + 1, len(words) + 1)}
         for vendor in sorted(vendors):
-            if vendor in norm:
+            if vendor in runs:
                 out.error("names.vendor", f"{key} {value!r} holds another vendor's product or company name", sub_file, json_line(ctx.text, key))
+            elif vendor in norm:
+                out.decisions.append(f"{key} {value!r} has the letters {vendor!r} inside a longer word; the owners decide whether it reads as another vendor's name")
     if not ctx.args.formadaptor or not ctx.args.formportal:
         out.notes.append("formadaptor's ids.json and FormPortal's products.json are also read when --formadaptor and --formportal are given")
 
@@ -1394,11 +1471,20 @@ def git(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["git", "-C", str(registry.ROOT), *args], capture_output=True, text=True)
 
 
+def approved_at(base: str) -> list[dict]:
+    shown = git("show", f"{base}:registry/approved.json")
+    try:
+        rows = json.loads(shown.stdout).get("approved") or [] if shown.returncode == 0 else []
+    except (ValueError, AttributeError):
+        return []
+    return [r for r in rows if isinstance(r, dict)]
+
+
 def changed_folders(base: str, header: list[str], problems: list[str]) -> list[Path]:
-    out = git("diff", "--name-only", "--no-renames", f"{base}...HEAD")
+    out = git("diff", "--name-only", "--no-renames", "-z", f"{base}...HEAD")
     if out.returncode != 0:
         raise SystemExit(f"git diff --name-only {base}...HEAD failed: {out.stderr.strip()}")
-    names = [n for n in out.stdout.splitlines() if n]
+    names = [n for n in out.stdout.split("\0") if n]
     ids = sorted({n.split("/")[1] for n in names if n.startswith("submissions/") and n != "submissions/README.md"})
     header.append(f"{len(names)} changed files against {base}; submissions changed: {', '.join(ids) or 'none'}")
     for i in ids:
@@ -1406,11 +1492,7 @@ def changed_folders(base: str, header: list[str], problems: list[str]) -> list[P
         if f.is_symlink() or (f.exists() and not f.is_dir()):
             problems.append(f"submissions/{i} is not a folder; a submission is a folder of plain files")
     if "registry/approved.json" in names:
-        shown = git("show", f"{base}:registry/approved.json")
-        try:
-            before = json.loads(shown.stdout).get("approved") or [] if shown.returncode == 0 else []
-        except (ValueError, AttributeError):
-            before = []
+        before = approved_at(base)
         for row in registry.load_approved()[0]:
             if row not in before and row.get("id") not in ids:
                 problems.append(f"registry/approved.json approves {row.get('id')} in this change, but submissions/{row.get('id')}/ is not part of it: the approved row goes into the pull request that adds or changes the submission, after the hand-off has run on its branch")
@@ -1473,6 +1555,7 @@ def main() -> int:
         if git("rev-parse", "--verify", "--quiet", args.base).returncode != 0:
             raise SystemExit(f"--changed needs {args.base}; fetch it first (git fetch origin main)")
         folders = changed_folders(args.base, header, registry_problems)
+        args.approved_rows = approved_at(args.base)
     elif args.all:
         folders = registry.submission_dirs()
     elif args.folders:

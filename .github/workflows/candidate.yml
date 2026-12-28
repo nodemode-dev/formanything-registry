@@ -7,6 +7,10 @@ on:
         description: "The submission id, the folder name under submissions/"
         required: true
         type: string
+      pull_request:
+        description: "The number of the open pull request, when the submission is not on this branch yet"
+        required: false
+        type: number
 
 permissions:
   contents: read
@@ -36,7 +40,22 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.pull_request != '' && 'main' || '' }}
           persist-credentials: false
+      - name: Take the submission from the pull request
+        if: inputs.pull_request != ''
+        shell: bash
+        env:
+          PULL_REQUEST: ${{ inputs.pull_request }}
+          SUBMISSION: ${{ inputs.submission }}
+        run: |
+          [[ "$PULL_REQUEST" =~ ^[1-9][0-9]*$ ]] || { echo "::error::pull_request must be a pull request number, digits only"; exit 1; }
+          [[ "$SUBMISSION" =~ ^[a-z][a-z0-9-]{1,31}$ ]] || { echo "::error::submission is not a submission id"; exit 1; }
+          git fetch --quiet --no-tags --depth=1 origin "refs/pull/$PULL_REQUEST/head"
+          file="submissions/$SUBMISSION/submission.json"
+          mkdir -p "submissions/$SUBMISSION"
+          git show "FETCH_HEAD:$file" > "$file" || { echo "::error::pull request $PULL_REQUEST holds no $file"; exit 1; }
+          echo "$file taken from pull request $PULL_REQUEST at $(git rev-parse FETCH_HEAD)"
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
@@ -104,7 +123,8 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: needs.resolve.outputs.go != ''
         with:
-          go-version: ${{ needs.resolve.outputs.go }}
+          go-version: ${{ needs.resolve.outputs.go != 'go.mod' && needs.resolve.outputs.go || '' }}
+          go-version-file: ${{ needs.resolve.outputs.go == 'go.mod' && 'go.mod' || '' }}
           cache: false
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
         if: needs.resolve.outputs.rust == 'true'

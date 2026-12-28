@@ -41,6 +41,11 @@ rule, the file and the line.
       Linux within their seven days, and use the app. It needs an environment named `candidate` in this
       repository's settings with both owners as required reviewers, made before its first run, since GitHub
       otherwise makes the environment on first use with no protection.
+- [ ] For an open pull request, from a fork or not, start `candidate` on `main` with the id and the pull request's
+      number in `pull_request`. It takes the tools from `main` and only `submissions/<id>/submission.json` from the
+      pull request. The first job prints the pull request's head commit and the app's commit: check that both are the
+      ones you reviewed. Never push the pull request's own branch here to build it: a run started on that branch runs
+      its tools.
 - [ ] It starts, does its main job, saves and opens its files, and closes cleanly with nothing left running.
 - [ ] Every network call is named in the README's Network section; first-run downloads ask first.
 - [ ] No tracking, telemetry, advertising or updater of its own.

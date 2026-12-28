@@ -30,7 +30,8 @@ yet, so `registry/approved.json` is empty.
 4. The owners, `@nodemode-ai` and `@gbarnai`, read the app and its clean-room statement and try it. Both are code
    owners, so nothing merges without one of them. When it is worth trying on all three systems, an owner starts the
    `candidate` workflow, which builds the pinned commit unsigned with the app's own launcher on macOS, Windows and
-   Linux, with no secrets, and keeps the installers for seven days.
+   Linux, with no secrets, and keeps the installers for seven days. For an open pull request, the owner gives the
+   workflow its number, and it takes only the `submission.json` from it ([docs/REVIEWING.md](docs/REVIEWING.md)).
 5. An owner approves. Before merging, on the pull request's branch, the owner runs `tools/handoff.py <id>`, which
    writes the files the family needs and the app's approved row, and adds that row to `registry/approved.json` in
    the same pull request. Then the owner merges.

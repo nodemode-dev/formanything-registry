@@ -362,11 +362,20 @@ CANDIDATE_SAFE = {
     "cli": re.compile(r"^[A-Za-z0-9._-]+$"),
     "node": re.compile(r"^[0-9.x]*$"),
     "python": re.compile(r"^[0-9.]*$"),
-    "go": re.compile(r"^[0-9.]*$"),
+    "go": re.compile(r"^(go\.mod|[0-9.]*)$"),
     "rust": re.compile(r"^(true|false)$"),
     "linux_packages": re.compile(r"^[a-z0-9.+: -]*$"),
     "windows_shell": re.compile(r"^(cmd|bash)$"),
 }
+
+DEFAULT_LINUX_PACKAGES = "libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf"
+
+
+def linux_packages(own: str) -> str:
+    extra = own.split()
+    if any("webkit2gtk" in name for name in extra):
+        return own
+    return " ".join(dict.fromkeys(DEFAULT_LINUX_PACKAGES.split() + extra))
 
 
 def candidate(app_id: str, app_folder: str | None) -> int:
@@ -403,7 +412,7 @@ def candidate(app_id: str, app_folder: str | None) -> int:
             "python": str(toolchain.get("python") or ""),
             "go": str(toolchain.get("go") or ""),
             "rust": "true" if toolchain.get("rust") else "false",
-            "linux_packages": str(toolchain.get("linux_packages") or "libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf"),
+            "linux_packages": linux_packages(str(toolchain.get("linux_packages") or "")),
             "windows_shell": str(build.get("windows_shell") or "bash"),
         })
         for key, pattern in CANDIDATE_SAFE.items():

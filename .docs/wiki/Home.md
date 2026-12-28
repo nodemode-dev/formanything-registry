@@ -2,7 +2,7 @@
 
 The FormAnything Registry is the public gate for whole apps in the Form family. Anyone proposes an app by pull request: a small folder under `submissions/` that points at a public GitHub repository and one commit of it. Read-only tools check the folder and the repository against the eight checks of `POLICY.md`, the owners review and try the app, and an approved app is handed to formcompiler (which builds and releases it), FormPortal (which lists it) and formadaptor (which describes it to agents). The registry builds nothing, signs nothing and holds no key. It is not an app: it is data (JSON), a copy of the Form App Contract kit, Python tools and GitHub workflows.
 
-**Current version:** v0.14.0 (the newest section of `CHANGELOG.md`, the repository's only version site; the version follows FormAnything's) · **Stack:** Python 3.12 tools with one pinned package (`jsonschema`), JSON data and schemas, GitHub Actions · **Platforms:** no app of its own; the tools run wherever Python 3.12 and git run, and the workflows on GitHub's runners (the `candidate` build uses macOS, Windows and Linux runners)
+**Current version:** v0.14.1 (the newest section of `CHANGELOG.md`, the repository's only version site; the version follows FormAnything's) · **Stack:** Python 3.12 tools with one pinned package (`jsonschema`), JSON data and schemas, GitHub Actions · **Platforms:** no app of its own; the tools run wherever Python 3.12 and git run, and the workflows on GitHub's runners (the `candidate` build uses macOS, Windows and Linux runners)
 
 ## Status at a glance
 

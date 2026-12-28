@@ -2,6 +2,18 @@
 
 Why the registry's tools, schemas, data files and workflows are the way they are. Newest entry first.
 
+## The checks judge the four kits' apps, approvals and names as they are · after 0.14.0 (check.py, registry.py, ../.github/workflows/candidate.yml, ../POLICY.md)
+
+Check 5 asks no `NOTICE.md` row for a crate in the app's own folder, reads the direct requirements of `go.mod` and reads hashed pins. The kit's clause 4.11 (check 3) reads one physical line at a time and refuses the hashed form. `kit/` is never edited here, so the registry's own reader decides: a 4.11 refusal of `backend/requirements.txt` whose joined line, `--hash` values removed, meets the kit's own pattern is not counted, and a note says how many. An unpinned line with a hash is still refused, and `formapp.py validate` run on its own still refuses the hashed form until FormAnything's kit changes. A hashed file lists the packages under its direct ones too, and check 5 asks a `NOTICE.md` row for every line of it.
+
+Check 7 trusts an approved row only for the family entries of the repository it names, and with `--changed` reads the rows from the base branch. A vendor's name fails as a word of its own; inside a longer word, a lower-case id such as `excelhelper` included, it is the owners' decision.
+
+The Rust and Web kits' `apps/[id].json` name only `libdbus-1-dev` in `linux_packages`, which used to replace the default list, so their Linux candidate had no WebKitGTK. `candidate` now adds a list that names no `webkit2gtk` package to the default list and takes one that names such a package as it is; check 4 marks, without refusing, a list that names one and leaves out `libwebkit2gtk-4.1-dev`. The kit folder is unchanged.
+
+`candidate` takes `go.mod` as the Go version. It also takes an optional `pull_request` number, so a submission that is only on an open pull request can be built: the job checks out `main` for the tools, accepts digits only, passes the number through `env`, fetches `refs/pull/[number]/head` and takes nothing from it but `submissions/[id]/submission.json` with `git show`. The head can move after a review, so the first job prints it for the owner to compare.
+
+No release: the version follows FormAnything's kit, which these changes do not touch.
+
 ## A candidate gets the Go its entry asks for, and its Linux packages from the fastest mirror · 0.14.0 (registry.py, ../.github/workflows/candidate.yml)
 
 FormAnything 0.14.0 makes apps with a Go engine, whose `apps/[id].json` names the version in `toolchain.go`. `candidate` passed on Node, Python and Rust only, so such an app would have been built with whatever Go the runner has. It passes `go` too, held to digits and dots like the others, and the build sets it up when it is not empty. No cache: a candidate is an unreviewed app, and nothing it writes is kept for a later run.

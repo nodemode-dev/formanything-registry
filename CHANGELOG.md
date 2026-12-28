@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.14.1 · 2026-12-28
+
+Fixes to checks 4, 5 and 7, and a candidate build that can take a submission straight from an open pull request. The kit copy is unchanged: FormAnything 0.14.0's.
+
+- Check 5 judges an app's dependencies by what really comes from outside: a crate in the app's own folder is no longer reported, Go requirements are read, and Python requirements pinned with hashes count as pinned.
+- Check 7 covers only the family entries of the repository an approved row names, and `--changed` reads the approved list from the base branch and no longer skips files with non-ASCII names. Another vendor's name is matched as a whole word; its letters inside a longer word are a point for the owners to decide.
+- Check 4 tells the owners when an entry's Linux package list leaves out WebKitGTK, and the build adds such a list to the default one instead of replacing it.
+- The `candidate` build accepts `go.mod` as an entry's Go version. Given the number of an open pull request, it takes the tools from `main` and only `submission.json` from the pull request.
+- The contributing page links the organization's page on credit for your work, and the pull request template says how your commits are credited.
+- Run for this version: `tools/check_kit.py` (538 files match), `tools/registry.py check` (0 problems) and the tools compile. While the fixes were made: all eight checks on a new app from each of the four kits, and `actionlint` on the workflows. Not run: the workflows on GitHub, and a Linux build.
+
 ## v0.14.0 · 2026-12-21
 
 FormAnything 0.14.0's kit, which makes apps with a Python, Go, Rust or Web engine, and a candidate build that is ready for them.
